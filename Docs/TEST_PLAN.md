@@ -24,3 +24,6 @@ build/Benchmark/SkyAgent.app/Contents/MacOS/SkyAgent
 Do not interact with the picker during the benchmark. The instrumented app selects only generated child windows by PID, tests switching, disappearance, restart and stop, then measures 15 and 30 FPS with identical moving bars. It prints aggregate metrics only. Check for frozen frames or cumulative memory growth, record final counters and observe 30 seconds of idle. Separately check manual settings, denial and display exclusion on an authorized nonprivate desktop.
 
 For cleanup fault injection rebuild with both CLEANUP_FAULT=1 and SYNTHETIC_TEST=1, then run the same benchmark executable. Expect 640 px width and both injected errors with retry enabled.
+
+## M2
+Run ./Scripts/test-core.sh and ./Scripts/test-perception.sh. With existing capture permission build the synthetic release as in M1, then run M2_ONLY=1 build/Benchmark/SkyAgent.app/Contents/MacOS/SkyAgent and sample process RSS every two seconds. Verify repeated upper-left label recognition, masked lower half, movement and session isolation. For ordinary release run ./Scripts/build-app.sh release and open build/SkyAgent.app. Refresh sources. If allowed, run build/direct/release/SyntheticPattern, refresh and select only SkyAgent Synthetic. Choose 5 Hz OCR and lower mask. Check live counts and stop clears observations. Never expand to a display.

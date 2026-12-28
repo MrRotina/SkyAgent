@@ -8,7 +8,8 @@ let package = Package(
     targets: [
         .target(name: "SkyAgentCore"),
         .target(name: "SkyAgentCapture", dependencies: ["SkyAgentCore"]),
-        .executableTarget(name: "SkyAgentApp", dependencies: ["SkyAgentCore", "SkyAgentCapture"]),
+        .target(name: "SkyAgentPerception"),
+        .executableTarget(name: "SkyAgentApp", dependencies: ["SkyAgentCore", "SkyAgentCapture", "SkyAgentPerception"]),
         .testTarget(name: "SkyAgentCoreTests", dependencies: ["SkyAgentCore"])
     ]
 )

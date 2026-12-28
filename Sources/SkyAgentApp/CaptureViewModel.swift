@@ -1,3 +1,4 @@
+import SkyAgentPerception
 import Foundation
 import SkyAgentCore
 import SkyAgentCapture
@@ -23,6 +24,18 @@ final class CaptureViewModel: ObservableObject {
     @Published var fps = 15
     @Published var maximumWidth = 1280
     @Published private(set) var latency = PreviewLatency()
+
+    @Published var ocrRate = 0
+    @Published var maskTop = false
+    @Published private(set) var perception = PerceptionSnapshot()
+    private var pipeline: PerceptionPipeline?
+
+    private func clearPerception() {
+        capture.frameSink = nil
+        pipeline?.cancel()
+        pipeline = nil
+        perception = PerceptionSnapshot()
+    }
 
     private let capture = MacScreenCapture()
     private var transition: Task<Void, Never>?
@@ -88,6 +101,15 @@ final class CaptureViewModel: ObservableObject {
         metrics = CaptureMetrics()
         lastMetricsUpdate = 0
         startupError = nil
+        clearPerception()
+        if ocrRate > 0 {
+            let mask = CGRect(x: 0, y: maskTop ? 0 : 0.5, width: 1, height: 0.5)
+            let worker = PerceptionPipeline(rate: ocrRate, masked: [mask])
+            pipeline = worker
+            capture.frameSink = { [weak worker] image, date, arrival in
+                worker?.offer(image, timestamp: date, arrival: arrival)
+            }
+        }
         state = .starting
         transition = Task { @MainActor in
             do {
@@ -118,12 +140,14 @@ final class CaptureViewModel: ObservableObject {
         let now = ProcessInfo.processInfo.systemUptime
         if now - lastMetricsUpdate >= 0.25 {
             metrics = capture.metrics()
+            if let pipeline { perception = pipeline.snapshot() }
             lastMetricsUpdate = now
         }
     }
 
     func shutdown() async {
         exiting = true
+        clearPerception()
         frame = nil
         await transition?.value
         if state == .running {
@@ -155,6 +179,7 @@ final class CaptureViewModel: ObservableObject {
     }
 
     private func beginStop(errorMessage: String?) {
+        clearPerception()
         state = .stopping
         frame = nil
         transition = Task { @MainActor in

@@ -43,6 +43,25 @@ struct CaptureView: View {
                 }.frame(width: 190)
             }.disabled(!model.canConfigure)
 
+            HStack {
+                Picker("本地 OCR", selection: $model.ocrRate) {
+                    Text("关闭").tag(0)
+                    ForEach([1, 2, 5, 10], id: \.self) { rate in Text("\(rate) Hz").tag(rate) }
+                }.pickerStyle(.segmented)
+                Picker("感知遮罩", selection: $model.maskTop) {
+                    Text("下半屏").tag(false)
+                    Text("上半屏").tag(true)
+                }.frame(width: 180)
+            }.disabled(!model.canConfigure)
+
+            if model.ocrRate > 0 {
+                let info = model.perception
+                HStack {
+                    Text(String(format: "OCR %.1f FPS · %.0f ms", info.fps, info.observation?.latencyMS ?? 0))
+                    Text("文字区域 \(info.observation?.elements.count ?? 0) · 变化块 \(info.observation?.changedRegions.count ?? 0) · 覆盖 \(info.replaced) · 失败 \(info.failures)")
+                }.font(.caption).monospacedDigit()
+                Text("遮罩仅用于感知，本地预览仍显示原画面。").font(.caption)
+            }
             preview
             if case let .failed(message) = model.state {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -78,10 +97,12 @@ struct CaptureView: View {
                 Spacer()
             }.font(.callout).monospacedDigit()
 
-            Divider()
-            Label("刷新来源后选择并开始。切换来源会停止采集，需重新开始。画面仅本地预览，不保存、不上传。", systemImage: "lock.shield")
-                .font(.footnote)
+                Group {
+                Divider()
+                Label("刷新来源后选择并开始。切换来源会停止采集，需重新开始。画面仅本地预览，不保存、不上传。", systemImage: "lock.shield")
+                    .font(.footnote)
                 .foregroundStyle(.secondary)
+        }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(20)

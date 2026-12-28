@@ -6,7 +6,7 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 |---|---|---|
 | M0 native local preview | Functional acceptance passed | Native arm64 app, 5/5 core tests, live capture 10+ min, 5 restart/stop cycles, exit and idle verified |
 | M1 stable frame pipelines and sources | Verified | See Docs/M1_VERIFICATION.md |
-| M2 local perception | Not started | Vision OCR, AX observation, changes and sensitive regions |
+| M2 local perception | Verified on synthetic windows | See Docs/M2_VERIFICATION.md |
 | M3 model providers | Research only | GPT-Live-1.2 and MiniCPM-o 5.5 identified; provider access, credentials, budget, synthetic input authorization and measured latency required |
 | M4 controlled actions | Not started | Validator, emergency stop, confirmations and action verification |
 | M5 real-time interaction | Not started | Audio/voice, tasks, memory, interruptions |
@@ -34,3 +34,6 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 - RSS follow-up complete. No sustained growth during 610 s synthetic capture. Release picker verified after permission renewal.
 
 - M1 release UI passed with dedicated synthetic windows, source loss, retry and clean idle. See Docs/M1_VERIFICATION.md.
+
+## M2 local perception
+- Synthetic checks and live benchmark passed. OCR disabled by default. After initial denial, existing permission worked on recheck. Release UI passed both mask tests, stop and restart. See Docs/M2_VERIFICATION.md.
