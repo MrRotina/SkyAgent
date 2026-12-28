@@ -22,7 +22,7 @@ Before starting, choose 本地 OCR (off by default or 1/2/5/10 Hz) and 感知遮
 
 ## Desktop model panel
 
-Build with `./Scripts/build-app.sh release`. Open the new app and choose 模型测试 → 离线模拟 to check the local path. No screen permission or credential is required. Cloud defaults off. For the paid synthetic path and remaining acceptance steps see [Desktop verification](Docs/M3_DESKTOP.md).
+Build with `./Scripts/build-app.sh release`. Open the new app and choose 模型测试 → 离线模拟 to check the local path. No screen permission or credential is required. Cloud defaults off. For the paid synthetic path and verified operator results see [Desktop verification](Docs/M3_DESKTOP.md).
 
 ## DeepSeek Flash CLI
 

@@ -1,7 +1,7 @@
 # Changelog
 
 ## M3 — desktop model panel preview
-- Shared FlashKit between the CLI and app. Added offline simulation, a default-off synthetic image test, temporary secure input, cancellation, usage and estimated cost. Live desktop verification pending.
+- Shared FlashKit between the CLI and app. Added offline simulation, a default-off synthetic image test, temporary secure input, cancellation, usage and estimated cost. Release GUI passed one synthetic trial and grant reset checks.
 
 ## M3 — DeepSeek Flash CLI
 - Added an isolated, opt-in synthetic image CLI with hidden terminal input, usage estimates, strict fixture checks and offline tests. One live synthetic CLI trial passed.
