@@ -5,7 +5,7 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 | Milestone | State | Evidence / remaining scope |
 |---|---|---|
 | M0 native local preview | Functional acceptance passed | Native arm64 app, 5/5 core tests, live capture 10+ min, 5 restart/stop cycles, exit and idle verified |
-| M1 stable frame pipelines and sources | Not started | Window/display picker, adjustable FPS/resolution, metrics, structured stop errors and synthetic benchmarks |
+| M1 stable frame pipelines and sources | Verified | See Docs/M1_VERIFICATION.md |
 | M2 local perception | Not started | Vision OCR, AX observation, changes and sensitive regions |
 | M3 model providers | Research only | GPT-Live-1.2 and MiniCPM-o 5.5 identified; provider access, credentials, budget, synthetic input authorization and measured latency required |
 | M4 controlled actions | Not started | Validator, emergency stop, confirmations and action verification |
@@ -25,3 +25,12 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 - Permission was explicitly approved and granted by user; app left idle, starts only on user action. No screen frames stored, no cloud or input control.
 - Full packet audit/leak profiler/source picker/30 FPS and model inference benchmarks still unverified. See Docs/M0_VERIFICATION.md.
 - Next recommended M1; then M2/M3 gated provider comparison with synthetic content and user-approved budget.
+
+## M1 implementation
+- Started on independent branch. Core rolling latency and separate drop counters added. Integration and acceptance pending.
+- Integration: 9 core checks passed, release app built and signature verified. Synthetic switching, disappearance and five restarts passed. Long run underway.
+- Synthetic validation passed including 614 s at 29.22 FPS, 30 s frozen idle and separate cleanup fault checks. Manual checks and acceptance pending. See Docs/M1_VERIFICATION.md.
+
+- RSS follow-up complete. No sustained growth during 610 s synthetic capture. Release picker verified after permission renewal.
+
+- M1 release UI passed with dedicated synthetic windows, source loss, retry and clean idle. See Docs/M1_VERIFICATION.md.

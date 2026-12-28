@@ -13,17 +13,24 @@ BUILD="$PWD/build/direct/$CONFIG"
 mkdir -p "$BUILD/ModuleCache"
 FLAGS=(-sdk "$SDK" -target arm64-apple-macos13.0 -swift-version 5 -module-cache-path "$BUILD/ModuleCache")
 if [[ "$CONFIG" == release ]]; then FLAGS+=(-O); else FLAGS+=(-Onone -g -enable-testing); fi
+if [[ "${SYNTHETIC_TEST:-0}" == 1 && "${CLEANUP_FAULT:-0}" == 1 ]]; then FLAGS+=(-D CLEANUP_FAULT); fi
 "$SWIFT" "${FLAGS[@]}" -parse-as-library -emit-module -emit-library -static -module-name SkyAgentCore \
   -emit-module-path "$BUILD/SkyAgentCore.swiftmodule" Sources/SkyAgentCore/*.swift -o "$BUILD/libSkyAgentCore.a"
 "$SWIFT" "${FLAGS[@]}" -parse-as-library -emit-module -emit-library -static -module-name SkyAgentCapture \
   -I "$BUILD" -emit-module-path "$BUILD/SkyAgentCapture.swiftmodule" Sources/SkyAgentCapture/*.swift -o "$BUILD/libSkyAgentCapture.a"
+APP="$PWD/build/SkyAgent.app"
+if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then
+  APP="$PWD/build/Benchmark/SkyAgent.app"
+  "$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/Pattern.swift -o "$BUILD/SyntheticPattern"
+  FLAGS+=(-D SYNTHETIC_TEST Tests/Benchmark/Run.swift)
+fi
 "$SWIFT" "${FLAGS[@]}" -parse-as-library -module-name SkyAgentApp -I "$BUILD" -L "$BUILD" \
   Sources/SkyAgentApp/*.swift -lSkyAgentCapture -lSkyAgentCore -o "$BUILD/SkyAgent"
-APP="$PWD/build/SkyAgent.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BUILD/SkyAgent" "$APP/Contents/MacOS/SkyAgent"
 cp "$PWD/Scripts/Info.plist" "$APP/Contents/Info.plist"
 # Local ad hoc signature, not a distribution certificate.
+if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then cp "$BUILD/SyntheticPattern" "$APP/Contents/MacOS/"; fi
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
 echo "Built: $APP"

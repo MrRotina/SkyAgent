@@ -16,7 +16,11 @@ let tests: [(String, () throws -> Void)] = [
     ("latest wins", CaptureChecks.latestWins),
     ("reset", CaptureChecks.reset),
     ("initial metrics", CaptureChecks.metrics),
-    ("concurrent publication", CaptureChecks.concurrentPublish)
+    ("concurrent publication", CaptureChecks.concurrentPublish),
+    ("slow consumer", CaptureChecks.slowConsumer),
+    ("session mailboxes", CaptureChecks.sessionMailboxes),
+    ("rolling latency", CaptureChecks.rollingLatency),
+    ("invalid latency", CaptureChecks.invalidLatency)
 ]
 var failures = 0
 for (name, test) in tests {

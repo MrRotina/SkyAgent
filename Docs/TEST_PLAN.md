@@ -12,3 +12,15 @@ Manual on the target Mac (after explicit screen recording consent):
 7. Network monitoring: verify lack of screen upload by code review and process socket snapshots; do not claim continuous packet audit unless actually performed.
 
 Record actual evidence, known limits, and test conditions. Do not claim M0 acceptance if live capture or 10-minute test remains unverified.
+
+## M1
+Run Scripts/test-core.sh and Scripts/build-app.sh release. For a local test with existing consent, run the following from the repository root.
+
+```sh
+SYNTHETIC_TEST=1 ./Scripts/build-app.sh release
+build/Benchmark/SkyAgent.app/Contents/MacOS/SkyAgent
+```
+
+Do not interact with the picker during the benchmark. The instrumented app selects only generated child windows by PID, tests switching, disappearance, restart and stop, then measures 15 and 30 FPS with identical moving bars. It prints aggregate metrics only. Check for frozen frames or cumulative memory growth, record final counters and observe 30 seconds of idle. Separately check manual settings, denial and display exclusion on an authorized nonprivate desktop.
+
+For cleanup fault injection rebuild with both CLEANUP_FAULT=1 and SYNTHETIC_TEST=1, then run the same benchmark executable. Expect 640 px width and both injected errors with retry enabled.

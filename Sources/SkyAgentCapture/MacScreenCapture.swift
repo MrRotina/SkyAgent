@@ -6,7 +6,27 @@ import Foundation
 import ScreenCaptureKit
 import SkyAgentCore
 
+public struct CaptureSource: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+
+    fileprivate init(_ display: SCDisplay) {
+        id = "display:\(display.displayID)"
+        name = "显示器 \(display.displayID) · \(display.width) × \(display.height)"
+    }
+
+    fileprivate init?(_ window: SCWindow) {
+        guard let app = window.owningApplication,
+              app.processID != ProcessInfo.processInfo.processIdentifier,
+              window.windowLayer == 0, window.isOnScreen,
+              window.frame.width >= 1, window.frame.height >= 1 else { return nil }
+        id = "window:\(app.processID):\(window.windowID)"
+        name = "窗口 #\(window.windowID) · \(app.applicationName) · \(window.title ?? "")"
+    }
+}
+
 public struct PreviewFrame {
+    public let receivedUptime: Double
     public let image: CGImage
     public let capturedAt: Date
 }
@@ -21,14 +41,24 @@ public final class MacScreenCapture {
 
     public init() {}
 
-    public func start(configuration: CaptureConfiguration) async throws {
+    private func shareableContent() async throws -> SCShareableContent {
+        guard CGPreflightScreenCaptureAccess() else { throw CaptureError.permissionDenied }
+        return try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+    }
+
+    public func sources() async throws -> [CaptureSource] {
+        let content = try await shareableContent()
+        return content.displays.map { CaptureSource($0) } + content.windows.compactMap { CaptureSource($0) }
+    }
+
+    public func start(configuration: CaptureConfiguration, source: CaptureSource) async throws {
         guard session == nil else { throw CaptureError.sessionBusy }
 
         let candidate = Session()
         session = candidate
         latestSessionID = candidate.id
         stoppedMetrics = CaptureMetrics()
-        let startTask = Task { try await configureAndStart(candidate, configuration: configuration) }
+        let startTask = Task { try await configureAndStart(candidate, configuration: configuration, source: source) }
         candidate.startTask = startTask
 
         do {
@@ -36,14 +66,14 @@ public final class MacScreenCapture {
             try Task.checkCancellation()
             guard candidate.stopTask == nil else { throw CancellationError() }
         } catch {
-            await stop(candidate)
+            try await stop(candidate)
             throw error
         }
     }
 
-    public func stop() async {
+    public func stop() async throws {
         if let session {
-            await stop(session)
+            try await stop(session)
         }
     }
 
@@ -55,26 +85,28 @@ public final class MacScreenCapture {
         session?.output?.metrics() ?? stoppedMetrics
     }
 
-    private func configureAndStart(_ session: Session, configuration: CaptureConfiguration) async throws {
+    private func configureAndStart(_ session: Session, configuration: CaptureConfiguration,
+                                   source: CaptureSource) async throws {
         guard session.stopTask == nil else { throw CancellationError() }
-        guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
-            throw CaptureError.permissionDenied
-        }
-
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        let content = try await shareableContent()
         guard session.stopTask == nil else { throw CancellationError() }
-        let mainDisplayID = CGMainDisplayID()
-        guard let display = content.displays.first(where: { $0.displayID == mainDisplayID }) else {
-            throw CaptureError.mainDisplayUnavailable
+        let filter: SCContentFilter
+        let nativeWidth: Int
+        let nativeHeight: Int
+        if let display = content.displays.first(where: { CaptureSource($0).id == source.id }) {
+            let currentPID = ProcessInfo.processInfo.processIdentifier
+            let own = content.applications.filter { $0.processID == currentPID }
+            guard !own.isEmpty else { throw CaptureError.applicationExclusionUnavailable }
+            filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+            nativeWidth = max(1, CGDisplayPixelsWide(display.displayID))
+            nativeHeight = max(1, CGDisplayPixelsHigh(display.displayID))
+        } else if let window = content.windows.first(where: { CaptureSource($0)?.id == source.id }) {
+            filter = SCContentFilter(desktopIndependentWindow: window)
+            nativeWidth = Int(window.frame.width)
+            nativeHeight = Int(window.frame.height)
+        } else {
+            throw CaptureError.sourceUnavailable
         }
-
-        let currentPID = ProcessInfo.processInfo.processIdentifier
-        let ownApplications = content.applications.filter { $0.processID == currentPID }
-        guard !ownApplications.isEmpty else { throw CaptureError.applicationExclusionUnavailable }
-
-        let filter = SCContentFilter(display: display, excludingApplications: ownApplications, exceptingWindows: [])
-        let nativeWidth = max(1, CGDisplayPixelsWide(mainDisplayID))
-        let nativeHeight = max(1, CGDisplayPixelsHigh(mainDisplayID))
         let width = min(nativeWidth, configuration.maximumWidth)
         let settings = SCStreamConfiguration()
         settings.width = width
@@ -90,10 +122,7 @@ public final class MacScreenCapture {
                 guard let self, let current = self.session, current.id == sessionID, current.stopTask == nil else {
                     return
                 }
-                await self.stop(current)
-                if self.latestSessionID == sessionID {
-                    self.onRuntimeError?(message)
-                }
+                await self.fail(current, message: message)
             }
         }
         let stream = SCStream(filter: filter, configuration: settings, delegate: output)
@@ -102,24 +131,70 @@ public final class MacScreenCapture {
         session.stream = stream
         try await stream.startCapture()
         session.didStart = true
+        guard session.stopTask == nil else { return }
+        // A static window may emit no samples. Check identity rather than frame timeout.
+        session.monitor = Task { [weak self, weak session] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard let self else { return }
+                    let available = try await self.sources()
+                    guard available.contains(where: { $0.id == source.id }) else {
+                        throw CaptureError.sourceUnavailable
+                    }
+                } catch {
+                    guard !Task.isCancelled, let self, let session else { return }
+                    await self.fail(session, message: error.localizedDescription)
+                    return
+                }
+            }
+        }
     }
 
-    private func stop(_ candidate: Session) async {
+    private func fail(_ candidate: Session, message: String) async {
+        guard session === candidate, candidate.stopTask == nil else { return }
+        candidate.output?.close()
+        onRuntimeError?(message)
+        do {
+            try await stop(candidate)
+        } catch {
+            if latestSessionID == candidate.id {
+                onRuntimeError?("\(message) · \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func stop(_ candidate: Session) async throws {
         if let existingStop = candidate.stopTask {
-            await existingStop.value
+            try await existingStop.value
             return
         }
         guard session === candidate else { return }
 
+        candidate.monitor?.cancel()
+        candidate.monitor = nil
         candidate.output?.close()
-        let task = Task {
+        let task = Task<Void, Error> {
+            var failures: [String] = []
             // If Stop arrives during an async start, stop the stream immediately after start settles.
             _ = await candidate.startTask?.result
             if let stream = candidate.stream, let output = candidate.output {
                 if candidate.didStart {
-                    try? await stream.stopCapture()
+                    do {
+                        try await stream.stopCapture()
+                        #if CLEANUP_FAULT
+                        throw CaptureError.cleanup(["injected-stop"])
+                        #endif
+                    }
+                    catch { failures.append("停止采集失败：\(error.localizedDescription)") }
                 }
-                try? stream.removeStreamOutput(output, type: .screen)
+                do {
+                    try stream.removeStreamOutput(output, type: .screen)
+                    #if CLEANUP_FAULT
+                    throw CaptureError.cleanup(["injected-detach"])
+                    #endif
+                }
+                catch { failures.append("移除输出失败：\(error.localizedDescription)") }
                 await output.drain()
                 stoppedMetrics = output.metrics()
             }
@@ -127,15 +202,17 @@ public final class MacScreenCapture {
             candidate.output = nil
             candidate.startTask = nil
             session = nil
+            if !failures.isEmpty { throw CaptureError.cleanup(failures) }
         }
         candidate.stopTask = task
-        await task.value
+        try await task.value
     }
 
     private final class Session {
         let id = UUID()
         var startTask: Task<Void, Error>?
-        var stopTask: Task<Void, Never>?
+        var stopTask: Task<Void, Error>?
+        var monitor: Task<Void, Never>?
         var stream: SCStream?
         var output: FrameOutput?
         var didStart = false
@@ -145,7 +222,8 @@ public final class MacScreenCapture {
 private enum CaptureError: LocalizedError {
     case sessionBusy
     case permissionDenied
-    case mainDisplayUnavailable
+    case sourceUnavailable
+    case cleanup([String])
     case applicationExclusionUnavailable
 
     var errorDescription: String? {
@@ -154,8 +232,10 @@ private enum CaptureError: LocalizedError {
             return "已有采集会话正在启动、运行或停止。"
         case .permissionDenied:
             return "未取得屏幕录制权限。请在系统设置的「隐私与安全性」中授权 SkyAgent，必要时重新打开应用。"
-        case .mainDisplayUnavailable:
-            return "ScreenCaptureKit 未找到主显示器。"
+        case .sourceUnavailable:
+            return "所选来源已不可用，请刷新来源后重试。"
+        case .cleanup(let failures):
+            return failures.joined(separator: " · ")
         case .applicationExclusionUnavailable:
             return "无法从采集画面中排除 SkyAgent，请保持主窗口可见后重试。"
         }
@@ -213,7 +293,7 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
                 conversionFailures += 1
                 return
             }
-            mailbox.publish(PreviewFrame(image: image, capturedAt: capturedAt))
+            mailbox.publish(PreviewFrame(receivedUptime: arrival, image: image, capturedAt: capturedAt))
         }
     }
 
@@ -230,13 +310,16 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
     func metrics() -> CaptureMetrics {
         let now = ProcessInfo.processInfo.systemUptime
         return lock.withLock {
-            CaptureMetrics(
+            var result = CaptureMetrics(
                 receivedFrames: receivedFrames,
                 droppedFrames: mailbox.droppedFrames + conversionFailures,
                 framesPerSecond: isOpen ? Double(arrivals.lazy.filter { now - $0 < 1 }.count) : 0,
                 width: width,
                 height: height
             )
+            result.overwrites = mailbox.droppedFrames
+            result.conversionFailures = conversionFailures
+            return result
         }
     }
 

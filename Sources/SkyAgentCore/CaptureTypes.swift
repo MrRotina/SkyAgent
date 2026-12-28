@@ -15,6 +15,8 @@ public struct CaptureConfiguration: Equatable, Sendable {
 public struct CaptureMetrics: Equatable, Sendable {
     public var receivedFrames: UInt64
     public var droppedFrames: UInt64
+    public var overwrites: UInt64 = 0
+    public var conversionFailures: UInt64 = 0
     public var framesPerSecond: Double
     public var width: Int
     public var height: Int
@@ -65,4 +67,26 @@ public final class LatestFrameMailbox<Value> {
         slot = nil
         overwrites = 0
     }
+}
+
+/// Rolling frame-to-preview age, nearest-rank quantiles in milliseconds.
+public struct PreviewLatency {
+    private let capacity: Int
+    private var values = [Double]()
+    private var next = 0
+    public init(capacity: Int = 300) { self.capacity = max(1, capacity) }
+
+    public mutating func record(milliseconds value: Double) {
+        guard value.isFinite, value >= 0 else { return }
+        if values.count < capacity { values.append(value) }
+        else { values[next] = value }
+        next = (next + 1) % capacity
+    }
+
+    private func percentile(_ percent: Int) -> Double {
+        guard !values.isEmpty else { return 0 }
+        return values.sorted()[(values.count * percent - 1) / 100]
+    }
+    public var p50: Double { percentile(50) }
+    public var p95: Double { percentile(95) }
 }

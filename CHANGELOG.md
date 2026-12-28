@@ -1,5 +1,10 @@
 # Changelog
 
+## M1 — verified local preview
+- Explicit window/display selection, FPS and width settings, isolated switching and recoverable errors.
+- Split conversion failures and mailbox overwrites, rolling frame-to-preview quantiles and cleanup diagnostics.
+- Added synthetic window benchmark and slow-consumer, isolation and percentile tests.
+
 ## 0.1.0 — M0, 2026-12-28
 - Native SwiftUI and ScreenCaptureKit primary-display capture with local-only preview, session isolation, stop and retry, real frame metrics and bounded mailbox.
 - Toolchain-compatible direct ARM64 app build, ad hoc local signature, five shared automated checks.

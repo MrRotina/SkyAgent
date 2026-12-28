@@ -17,6 +17,11 @@ struct SkyAgentApp: App {
 @MainActor
 final class SkyAgentAppDelegate: NSObject, NSApplicationDelegate {
     let model = CaptureViewModel()
+    #if SYNTHETIC_TEST
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { await benchmark(model) }
+    }
+    #endif
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true

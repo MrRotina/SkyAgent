@@ -48,4 +48,53 @@ enum CaptureChecks {
         try expect(mailbox.takeLatest() != nil, "one publication retained")
         try expect(mailbox.takeLatest() == nil, "bounded after concurrent publishing")
     }
+
+    // Simulate one preview poll per eight arrivals without wall-clock sleeps.
+    static func slowConsumer() throws {
+        let mailbox = LatestFrameMailbox<Int>()
+        for frame in 1...8_000 {
+            mailbox.publish(frame)
+            if frame % 8 == 0 {
+                try expect(mailbox.takeLatest() == frame, "consumer caught up")
+                try expect(mailbox.takeLatest() == nil, "no backlog after poll")
+                try expect(mailbox.droppedFrames == UInt64(frame / 8 * 7), "exact overwrite count")
+            }
+        }
+    }
+
+    static func sessionMailboxes() throws {
+        let old = LatestFrameMailbox<Int>()
+        let current = LatestFrameMailbox<Int>()
+        old.publish(1)
+        old.reset()
+        current.publish(2)
+        old.publish(3)
+        old.publish(4)
+        try expect(current.takeLatest() == 2, "late old publication hidden")
+        try expect(current.droppedFrames == 0, "isolated drop counters")
+        old.publish(5)
+        try expect(current.takeLatest() == nil, "no stale preview")
+    }
+
+    static func rollingLatency() throws {
+        var samples = PreviewLatency(capacity: 20)
+        samples.record(milliseconds: 20)
+        try expect(samples.p50 == 20 && samples.p95 == 20, "single sample")
+        for value in 1...19 { samples.record(milliseconds: Double(value)) }
+        try expect(samples.p50 == 10 && samples.p95 == 19, "nearest ranks at exact boundary")
+        samples.record(milliseconds: 0)
+        try expect(samples.p50 == 9 && samples.p95 == 18, "evict oldest rather than smallest")
+        for _ in 1...20 { samples.record(milliseconds: 42) }
+        try expect(samples.p50 == 42 && samples.p95 == 42, "window replaced")
+    }
+
+    static func invalidLatency() throws {
+        var samples = PreviewLatency(capacity: 3)
+        for value in [0.0, 7, 21, -1, Double.infinity, -Double.infinity, Double.nan] {
+            samples.record(milliseconds: value)
+        }
+        try expect(samples.p50 == 7 && samples.p95 == 21, "invalid samples ignored")
+        samples.record(milliseconds: 3)
+        try expect(samples.p50 == 7 && samples.p95 == 21, "invalid samples do not advance window")
+    }
 }
