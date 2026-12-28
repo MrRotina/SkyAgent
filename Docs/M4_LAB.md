@@ -20,3 +20,11 @@ The built application was opened and exercised on the synthetic board. A mark at
 ## Remaining work
 
 No real executor, system input, AX permission, cross-app target verification or game interaction was implemented or tested. A future system executor needs explicit authorization, independent target identity and focus checks, and a separate safety review. Prior M3 work verifies single-image requests only. Native live video and local Ollama inference remain unverified.
+
+## Guarded execution checkpoint
+
+Run `./Scripts/run-actions.sh guard-test` for the injected port harness. The lab build remains simulation-only and displays system execution idle. GuardStatus renders the guarded state in isolation. No user-facing control can arm a native backend.
+
+The executor requires the immutable plan and pins the lab bundle, process ID, NSWindow number and per-view UUID. It checks trust without prompting, active first-responder focus, geometry and visibility. Logical top-left coordinates become AppKit screen-point cell centers. Point checks include the front window number and the exact hit-tested view. NativeBoard rechecks immediately before its own local state change. There is no system-wide event posting. Unrecognized targets, board clearing and unsupported geometry fail closed. Holds recheck at 25 ms intervals while scheduled and before completion. This is not a real-time guarantee.
+
+Two injected groups passed for changed identities, focus, missing trust, movement, occlusion, negative screen origins, duplicate execution, emergency stop, cancellation and partial failure. Each interrupted hold released exactly one simulated key and committed no action. Four original groups passed again. The optimized app compiled and signature verification passed. No native view was instantiated in these tests. Real focus, occlusion, Accessibility authorization and OS delivery remain untested. System-level input remains out of scope pending explicit approval.

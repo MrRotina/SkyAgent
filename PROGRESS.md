@@ -59,3 +59,8 @@ Defer cloud image masking and advanced pixel privacy filtering to the end of the
 
 ### M4 simulation checkpoint
 PR #7 merged at 1b6ec82. New m4/action-lab branch. Typed in-process commands only. Synthetic target whitelist, revision/time checks, plan consent, rate limits, release and audit implemented. Four test groups and a direct release UI exercise passed. Next boundary is review of any future executor and explicit authorization before system input. No system input or new permissions.
+
+### M4 guarded executor checkpoint
+Based on merged PR #8 at 948b596. One-plan grant, pinned surface identity and geometry, coordinate and ownership checks plus hold heartbeat wired to Lab. Port and fault tests pending. No system events enabled.
+
+Guard checkpoint b4163c0 continued with NativeBoard and injected port checks. Optimized lab build, guard-test (2 groups) and test (4 groups) passed. The shipped demo remains MockExecutor only. NativeBoard is compiled but not instantiated. No real OS input backend or live permissions tested. Next review the native fixture and obtain separate authorization before a focused synthetic-only trial.

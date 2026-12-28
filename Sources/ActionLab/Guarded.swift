@@ -1,0 +1,120 @@
+import Foundation
+import Combine
+
+/// Coordinates use the board's top-left origin and AppKit screen points.
+struct BindingID: Equatable {
+    var bundle: String
+    var pid: Int32
+    var window: Int
+    var instance: UUID
+}
+
+struct Surface: Equatable {
+    var identity: BindingID
+    var frame: CGRect
+    var focused: Bool
+    var trusted: Bool
+
+    func point(_ action: Action, pinned: BindingID) throws -> CGPoint? {
+        guard trusted else { throw Block.permission }
+        guard identity == pinned, focused, pinned.bundle == "com.skyagent.actionlab",
+              pinned.pid > 0, pinned.window > 0, frame.size == CGSize(width: 320, height: 160),
+              frame.minX.isFinite, frame.maxX.isFinite, frame.minY.isFinite, frame.maxY.isFinite
+        else { throw Block.target }
+        switch action {
+        case let .point(x, y):
+            guard (0..<320).contains(x), (0..<160).contains(y) else { throw Block.bounds }
+            let point = CGPoint(x: frame.minX + CGFloat(x) + 0.5, y: frame.maxY - CGFloat(y) - 0.5)
+            guard frame.contains(point) else { throw Block.bounds }
+            return point
+        case let .hold(_, ms):
+            guard (20...1500).contains(ms) else { throw Block.duration }
+            return nil
+        case .clearBoard: throw Block.forbidden
+        }
+    }
+}
+
+@MainActor protocol BoardPort: AnyObject {
+    var state: Board { get }
+    func snapshot() throws -> Surface
+    func owns(_ point: CGPoint) -> Bool
+    func begin(_ action: Action, at point: CGPoint?, expected: Surface) throws
+    func commit(_ action: Action, at point: CGPoint?, expected: Surface) throws
+    func release(_ key: Action.Key)
+}
+
+/// One grant per immutable plan. No event queue, global dispatch or text input.
+@MainActor final class GuardedExecutor: ActionExecutor, ObservableObject {
+    enum State: String { case idle, armed, active, blocked }
+    @Published private(set) var state: State = .idle
+    let target: Target
+    private let pinned: BindingID
+    private let port: BoardPort
+    private var grant: (Plan, Surface)?
+    private var checked = false
+    private var held: Action.Key?
+    var board: Board { port.state }
+
+    init(pinned: BindingID, port: BoardPort) {
+        self.port = port
+        self.pinned = pinned
+        target = Target(application: "SkyAgentActionLab", window: pinned.instance, width: 320, height: 160)
+    }
+
+    private func check(_ action: Action, _ surface: Surface) throws -> CGPoint? {
+        guard try port.snapshot() == surface else { throw Block.target }
+        let point = try surface.point(action, pinned: pinned)
+        if let point = point, !port.owns(point) { throw Block.obscured }
+        return point
+    }
+
+    func arm(_ plan: Plan) throws {
+        guard state == .idle, held == nil, board.held == nil else { throw Block.busy }
+        let surface = try port.snapshot()
+        try ActionValidator(allowed: target).check(plan, current: Observation(target: target,
+            revision: board.revision, time: ProcessInfo.processInfo.systemUptime),
+            now: ProcessInfo.processInfo.systemUptime, lastStart: nil, consent: nil)
+        _ = try check(plan.action, surface)
+        grant = (plan, surface)
+        state = .armed
+    }
+
+    func authorize(_ plan: Plan) throws {
+        guard state == .armed, grant?.0 == plan, !checked else { throw Block.confirmation }
+        checked = true
+    }
+
+    func start(_ action: Action) throws {
+        guard checked, state == .armed, let (plan, surface) = grant, plan.action == action else {
+            throw Block.confirmation
+        }
+        checked = false
+        let point = try check(action, surface)
+        state = .active
+        if case let .hold(key, _) = action { held = key }
+        try port.begin(action, at: point, expected: surface)
+    }
+
+    func heartbeat() throws {
+        guard state == .active, let (plan, surface) = grant else { throw Block.stopped }
+        _ = try check(plan.action, surface)
+    }
+
+    func finish(_ action: Action) throws {
+        guard state == .active, let (plan, surface) = grant, plan.action == action else { throw Block.stopped }
+        let point = try check(action, surface)
+        grant = nil
+        try port.commit(action, at: point, expected: surface)
+    }
+
+    func releaseAll() {
+        grant = nil
+        checked = false
+        if let key = held {
+            port.release(key)
+            if board.held == nil { held = nil }
+        }
+        state = held == nil ? .idle : .blocked
+    }
+}

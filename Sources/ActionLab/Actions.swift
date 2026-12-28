@@ -45,6 +45,7 @@ struct Plan: Equatable {
 }
 
 enum Block: String, Error {
+    case permission, forbidden, obscured
     case target, stale, bounds, duration, rate, confirmation, stopped, busy, verification, execution, cancelled
 }
 
@@ -78,9 +79,16 @@ struct Board: Equatable {
 @MainActor protocol ActionExecutor: AnyObject {
     var target: Target { get }
     var board: Board { get }
+    func authorize(_ plan: Plan) throws
+    func heartbeat() throws
     func start(_ action: Action) throws
     func finish(_ action: Action) throws
     func releaseAll()
+}
+
+extension ActionExecutor {
+    func authorize(_ plan: Plan) throws {}
+    func heartbeat() throws {}
 }
 
 // Deliberately no OS event, file, network or model interface.
@@ -140,6 +148,7 @@ struct Audit {
     func propose(_ action: Action) {
         guard !running, !stopped else { return }
         consent = nil
+        executor.releaseAll()
         plan = Plan(observation: observe(), action: action)
     }
     func confirm(_ id: UUID) {
@@ -160,6 +169,7 @@ struct Audit {
         do {
             try validator.check(pending, current: observe(), now: start, lastStart: lastStart, consent: approval)
         } catch {
+            executor.releaseAll()
             record(pending.action, error as? Block ?? .execution, from: start)
             return
         }
@@ -173,10 +183,18 @@ struct Audit {
             do {
                 try Task.checkCancellation()
                 try validator.check(pending, current: observe(), now: clock(), lastStart: nil, consent: approval)
+                try executor.authorize(pending)
                 try executor.start(action)
                 board = executor.board
                 if case let .hold(_, duration) = action {
-                    try await Task.sleep(nanoseconds: UInt64(duration) * 1_000_000)
+                    let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(duration) * 1_000_000
+                    while true {
+                        let now = DispatchTime.now().uptimeNanoseconds
+                        if now >= deadline { break }
+                        try await Task.sleep(nanoseconds: min(25_000_000, deadline - now))
+                        try Task.checkCancellation()
+                        try executor.heartbeat()
+                    }
                 }
                 try Task.checkCancellation()
                 guard ticket == generation, !stopped else { throw Block.cancelled }

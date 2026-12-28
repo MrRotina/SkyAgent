@@ -15,7 +15,7 @@ import SwiftUI
                     .keyboardShortcut(.escape, modifiers: [])
                     .buttonStyle(.borderedProminent).tint(.red)
             }
-            Text("仅模拟 · SkyAgentActionLab · 当前画板 320 × 160 · 不操作其他应用")
+            Text("系统执行 idle · 仅模拟 · SkyAgentActionLab · 当前画板 320 × 160 · 不操作其他应用")
             HStack(spacing: 18) {
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 8).fill(.indigo.opacity(0.10))

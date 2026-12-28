@@ -7,8 +7,10 @@ mkdir -p "$build/ModuleCache"
 flags=(-sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.0
        -swift-version 5 -parse-as-library -module-cache-path "$build/ModuleCache")
 case "${1:-build}" in
-    test)
-        xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,Panel}.swift Tests/Actions/Checks.swift -o "$build/Checks"
+    test|guard-test)
+        entry=Tests/Actions/Checks.swift
+        if [[ "$1" == guard-test ]]; then entry=Tests/Actions/GuardChecks.swift; fi
+        xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,Panel,Guarded,NativeBoard}.swift "$entry" -o "$build/Checks"
         exec "$build/Checks" ;;
     build)
         app="$PWD/build/SkyAgentActionLab.app"
