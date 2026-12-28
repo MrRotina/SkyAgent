@@ -20,6 +20,10 @@ if [[ "${SYNTHETIC_TEST:-0}" == 1 && "${CLEANUP_FAULT:-0}" == 1 ]]; then FLAGS+=
   -I "$BUILD" -emit-module-path "$BUILD/SkyAgentCapture.swiftmodule" Sources/SkyAgentCapture/*.swift -o "$BUILD/libSkyAgentCapture.a"
 "$SWIFT" "${FLAGS[@]}" -parse-as-library -emit-module -emit-library -static -module-name SkyAgentPerception \
   -emit-module-path "$BUILD/SkyAgentPerception.swiftmodule" Sources/SkyAgentPerception/*.swift -o "$BUILD/libSkyAgentPerception.a"
+"$SWIFT" "${FLAGS[@]}" -parse-as-library -emit-module -emit-library -static -module-name SkyAgentModels \
+  -emit-module-path "$BUILD/SkyAgentModels.swiftmodule" Sources/SkyAgentModels/*.swift -o "$BUILD/libSkyAgentModels.a"
+"$SWIFT" "${FLAGS[@]}" -parse-as-library -emit-module -emit-library -static -module-name SkyAgentFlashKit \
+  -I "$BUILD" -emit-module-path "$BUILD/SkyAgentFlashKit.swiftmodule" Sources/SkyAgentFlash/*.swift -o "$BUILD/libSkyAgentFlashKit.a"
 APP="$PWD/build/SkyAgent.app"
 if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then
   APP="$PWD/build/Benchmark/SkyAgent.app"
@@ -27,7 +31,7 @@ if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then
   FLAGS+=(-D SYNTHETIC_TEST Tests/Benchmark/Run.swift)
 fi
 "$SWIFT" "${FLAGS[@]}" -parse-as-library -module-name SkyAgentApp -I "$BUILD" -L "$BUILD" \
-  Sources/SkyAgentApp/*.swift -lSkyAgentCapture -lSkyAgentPerception -lSkyAgentCore -o "$BUILD/SkyAgent"
+  Sources/SkyAgentApp/*.swift -lSkyAgentFlashKit -lSkyAgentModels -lSkyAgentCapture -lSkyAgentPerception -lSkyAgentCore -o "$BUILD/SkyAgent"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BUILD/SkyAgent" "$APP/Contents/MacOS/SkyAgent"
 cp "$PWD/Scripts/Info.plist" "$APP/Contents/Info.plist"

@@ -34,6 +34,12 @@ The closed response schema accepts at most 4096 UTF-8 bytes with exactly four un
 
 ## M3 Flash CLI
 
-SkyAgentFlash depends only on SkyAgentModels. Its router requires cloud enablement, synthetic scope and a matching fixture grant. The one-shot actor checks consent again and reserves a single attempt before suspension. Cloud retry count is always zero. The only live CLI option selects the built-in image. The synthetic observation contains fixed color labels and has no interface to OCR, capture, files or Accessibility. No tools or actions are available.
+SkyAgentFlash and SkyAgentApp share SkyAgentFlashKit, which depends on SkyAgentModels. Its router requires cloud enablement, synthetic scope and a matching fixture grant. The one-shot actor checks consent again and reserves a single attempt before suspension. Cloud retry count is always zero. The only live CLI option selects the built-in image. The synthetic observation contains fixed color labels and has no interface to OCR, capture, files or Accessibility. No tools or actions are available.
 
 FlashTransport separates payload construction from the official HTTPS client. CredentialSource is the replacement point for a future authorized credential store. Current input is terminal-only. The transport uses an ephemeral session with no cookie, credential or URL cache storage, refuses redirects and bounds responses to 64 KiB. Only a strict two-color JSON answer is scored. API metadata is decoded separately and may include vendor extensions. The router receives a locally bound ID, one attempt unit and a binary fixture score. See M3_FLASH.md for estimates and limitations.
+
+## Desktop test boundary
+
+CaptureView hosts ModelButton without passing any data or bindings. Its StateObject lives outside the sheet, so closing and reopening the panel cannot replenish the one-attempt allowance. DesktopSession is main-actor isolated and submits a closed Fixture.image through the shared router. Offline simulation uses MockProvider. Only the explicit paid button creates an official client. No screen or OCR path exists in FlashKit. The panel displays local labels, token counts and estimates without rendering server error text. The answer cannot trigger actions.
+
+The secure field is cleared on dispatch, revocation or dismissal. A running transport may hold in-memory copies until cleanup. No credential storage is configured. Cancellation requests stop the client and do not refund a reserved attempt or guarantee server cancellation.

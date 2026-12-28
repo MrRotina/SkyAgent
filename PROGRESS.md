@@ -47,3 +47,6 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 Independent branch from offline baseline. Added fixture-specific cloud gate and isolated transport. Only the synthetic PNG generator was reused from the local experiment. Provider, CLI and offline checks pending. No live calls.
 
 Flash CLI implementation complete. Offline checks passed (three Flash groups, hidden-input PTY, five mock groups, nine core checks). Production CLI disabled by default. Confirmed live CLI success at 5d36c1a with 268 total tokens and one attempt. No real capture, private OCR or files authorized.
+
+### M3 desktop checkpoint
+PR #5 merged at 7f7a736. Desktop branch starts from the identical accepted tree. Shared FlashKit at f84c535, panel and tests at f3ba742. Release build and signature verified. Three desktop groups, three Flash groups and disabled CLI passed. Release 5f8b427 passed operator verification with one synthetic GUI request in 944 ms and 271 tokens. See Docs/M3_DESKTOP.md.

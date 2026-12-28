@@ -34,3 +34,7 @@ Use ./Scripts/run-mock.sh for the demo and ./Scripts/run-mock.sh test for the in
 ## M3 Flash
 
 Run ./Scripts/run-flash.sh test then python3 Scripts/test-flash-input.py. Run ./Scripts/run-mock.sh test and ./Scripts/test-core.sh for regressions. Confirm the no-argument build exits disabled. Do not run a paid trial as part of automated checks. See M3_FLASH.md.
+
+## Desktop model panel
+
+Use ./Scripts/run-flash.sh desktop-test for the in-process SwiftUI layout and injected state checks. Use ./Scripts/run-flash.sh test for transport regression. Follow M3_DESKTOP.md for manual acceptance, keeping capture idle.

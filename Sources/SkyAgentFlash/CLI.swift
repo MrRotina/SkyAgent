@@ -6,8 +6,8 @@ private struct Once: CredentialSource {
     func read() -> String { value }
 }
 
-@main enum FlashCLI {
-    static func main() async {
+public enum FlashCLI {
+    public static func run() async {
         guard Array(CommandLine.arguments.dropFirst()) == ["--cloud", "--synthetic-image"] else {
             print("Disabled. No request. Requires --cloud --synthetic-image")
             return
