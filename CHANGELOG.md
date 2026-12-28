@@ -1,5 +1,9 @@
 # Changelog
 
+## M2 — local perception, verified on synthetic windows
+- Opt-in Vision OCR, normalized observations, masked tile changes, bounded independent sampling and read-only AX adapter.
+- Added synthetic privacy, cancellation, performance and regression checks.
+
 ## M1 — verified local preview
 - Explicit window/display selection, FPS and width settings, isolated switching and recoverable errors.
 - Split conversion failures and mailbox overwrites, rolling frame-to-preview quantiles and cleanup diagnostics.

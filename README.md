@@ -1,6 +1,6 @@
 # SkyAgent
 
-A native, vendor-neutral macOS real-time desktop AI Agent foundation. Current milestone M1: explicit display or window capture and local preview, no cloud inference or action control yet.
+A native, vendor-neutral macOS real-time desktop AI Agent foundation. Current milestone M2: optional on-device visual perception, no cloud inference or action control yet.
 
 ## Build and test
 
@@ -13,6 +13,9 @@ Apple Silicon, macOS 13 or later. On the current Mac the Xcode 14.2 toolchain (S
 
 Open `build/SkyAgent.app`. With existing Screen Recording permission, click 刷新来源, choose a display or window, set 5/10/15/30 FPS and a maximum width, then click 开始采集. Stop before changing settings. Selecting another source clears the preview and stops capture. Start again explicitly. If access is unavailable, the app only reports it. Review Screen Recording in System Settings and relaunch if appropriate. No Accessibility access is needed.
 
-See Docs/TEST_PLAN.md and PROGRESS.md for verified and pending items. The original product spec remains authoritative. No API keys, model calls, network transmission, or recording in M1.
+See Docs/TEST_PLAN.md and PROGRESS.md for verified and pending items. The original product spec remains authoritative. No API keys, model calls, network transmission, or recording in M2.
 
 Width is capped at source size (display pixels or window points), preserving aspect ratio at start. 30 FPS is a target. A minimized or off-space window may be treated as unavailable. Refresh and reselect after loss. See Docs/M1_VERIFICATION.md for measured results and limitations.
+
+## Local perception
+Before starting, choose 本地 OCR (off by default or 1/2/5/10 Hz) and 感知遮罩 (lower half by default or upper half). Only the unmasked half is analyzed. Preview still shows the original image. The UI shows rates, last analysis latency, text-region and changed-tile counts, replacements and failures. No recognized strings are displayed or saved. Heuristics can miss sensitive data. Use synthetic content for testing. See Docs/M2_VERIFICATION.md for permission limitations.

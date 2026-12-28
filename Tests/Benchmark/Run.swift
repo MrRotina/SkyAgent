@@ -49,6 +49,43 @@ func benchmark(_ model: CaptureViewModel) async {
         await pause(500)
         guard model.metrics == frozen, model.frame == nil, frozen.framesPerSecond == 0 else { await fail("freeze") }
     }
+    if ProcessInfo.processInfo.environment["M2_ONLY"] == "1" {
+        model.ocrRate = 5
+        await start(0, 30)
+        let begin = ProcessInfo.processInfo.systemUptime
+        let cpu = clock()
+        var matches = 0
+        var seenChange = false
+        var previous = Date.distantPast
+        var latencies = [Double]()
+        for _ in 0..<80 {
+            await pause(250)
+            guard model.canStop else { await fail("stream") }
+            guard let obs = model.perception.observation, obs.timestamp > previous else { continue }
+            previous = obs.timestamp
+            guard obs.elements.allSatisfy({ $0.bounds.maxY <= 0.5 && !$0.text.uppercased().contains("SECRET") }) else { await fail("privacy") }
+            if obs.elements.contains(where: { $0.text.uppercased().contains("SKY ALPHA") && $0.confidence > 0 && $0.bounds.midX < 0.5 }) { matches += 1 }
+            seenChange = seenChange || !obs.changedRegions.isEmpty
+            latencies.append(obs.latencyMS)
+        }
+        let duration = ProcessInfo.processInfo.systemUptime - begin
+        let info = model.perception
+        guard matches >= 3, seenChange, info.failures == 0 else { await fail("observations") }
+        latencies.sort()
+        log("M2 duration=\(duration) captured=\(model.metrics.receivedFrames) previewP95=\(model.latency.p95) OCR=\(info.completed) repeats=\(matches) replaced=\(info.replaced) p50=\(latencies[(latencies.count-1)/2]) p95=\(latencies[(latencies.count*95-1)/100]) cpu=\(Double(clock()-cpu)*100/Double(CLOCKS_PER_SEC)/duration)")
+        model.select(ids[1])
+        await stopped()
+        guard model.perception.observation == nil else { await fail("stale perception") }
+        await start(1, 15)
+        await pause(2000)
+        guard let fresh = model.perception.observation, fresh.timestamp > previous else { await fail("switch") }
+        model.stop()
+        await stopped()
+        guard model.perception.observation == nil else { await fail("stop") }
+        for p in children where p.isRunning { p.terminate() }
+        log("PASS M2")
+        exit(0)
+    }
     if ProcessInfo.processInfo.environment["RSS_ONLY"] == "1" {
         await start(0, 30)
         log("sampling")

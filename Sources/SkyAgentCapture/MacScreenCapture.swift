@@ -34,6 +34,7 @@ public struct PreviewFrame {
 @MainActor
 public final class MacScreenCapture {
     public var onRuntimeError: ((String) -> Void)?
+    public var frameSink: (@Sendable (CGImage, Date, Double) -> Void)?
 
     private var session: Session?
     private var latestSessionID: UUID?
@@ -117,7 +118,7 @@ public final class MacScreenCapture {
         settings.capturesAudio = false
 
         let sessionID = session.id
-        let output = FrameOutput { [weak self] message in
+        let output = FrameOutput(sink: frameSink) { [weak self] message in
             Task { @MainActor [weak self] in
                 guard let self, let current = self.session, current.id == sessionID, current.stopTask == nil else {
                     return
@@ -257,8 +258,11 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
     private var width = 0
     private var height = 0
 
-    init(onError: @escaping @Sendable (String) -> Void) {
+    private let sink: (@Sendable (CGImage, Date, Double) -> Void)?
+
+    init(sink: (@Sendable (CGImage, Date, Double) -> Void)?, onError: @escaping @Sendable (String) -> Void) {
         self.onError = onError
+        self.sink = sink
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -294,6 +298,7 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
                 return
             }
             mailbox.publish(PreviewFrame(receivedUptime: arrival, image: image, capturedAt: capturedAt))
+            sink?(image, capturedAt, arrival)
         }
     }
 
