@@ -12,6 +12,14 @@ case "${1:-build}" in
         if [[ "$1" == guard-test ]]; then entry=Tests/Actions/GuardChecks.swift; fi
         xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,Panel,Guarded,NativeBoard}.swift "$entry" -o "$build/Checks"
         exec "$build/Checks" ;;
+    probe-build)
+        app="$PWD/build/SkyAgentActionProbe.app"
+        mkdir -p "$app/Contents/MacOS"
+        xcrun swiftc "${flags[@]}" -O Sources/ActionLab/{Actions,Guarded,NativeBoard}.swift Tests/NativeProbe/Probe.swift -o "$app/Contents/MacOS/SkyAgentActionProbe"
+        cp Tests/NativeProbe/Info.plist "$app/Contents/Info.plist"
+        codesign --force --sign - "$app"
+        codesign --verify --strict "$app"
+        echo "Built only. Native probe not launched." ;;
     build)
         app="$PWD/build/SkyAgentActionLab.app"
         mkdir -p "$app/Contents/MacOS"

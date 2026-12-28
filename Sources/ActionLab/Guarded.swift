@@ -17,7 +17,7 @@ struct Surface: Equatable {
 
     func point(_ action: Action, pinned: BindingID) throws -> CGPoint? {
         guard trusted else { throw Block.permission }
-        guard identity == pinned, focused, pinned.bundle == "com.skyagent.actionlab",
+        guard identity == pinned, focused, pinned.bundle == "com.skyagent.actionprobe",
               pinned.pid > 0, pinned.window > 0, frame.size == CGSize(width: 320, height: 160),
               frame.minX.isFinite, frame.maxX.isFinite, frame.minY.isFinite, frame.maxY.isFinite
         else { throw Block.target }
@@ -116,5 +116,45 @@ struct Surface: Equatable {
             if board.held == nil { held = nil }
         }
         state = held == nil ? .idle : .blocked
+    }
+}
+
+/// Single-use controller for the separate native fixture. Never accepts text.
+@MainActor final class ProbeSession {
+    let gate: GuardedExecutor
+    let lab: Lab
+    private(set) var ticket: UUID?
+
+    init(identity: BindingID, port: BoardPort) {
+        let executor = GuardedExecutor(pinned: identity, port: port)
+        gate = executor
+        lab = Lab(executor: executor)
+    }
+
+    func arm(hold: Bool) throws {
+        guard ticket == nil, !lab.running, !lab.stopped else { throw Block.busy }
+        lab.propose(hold ? .hold(.space, milliseconds: 1200) : .point(x: 160, y: 80))
+        guard let plan = lab.plan else { throw Block.stopped }
+        do {
+            try gate.arm(plan)
+            ticket = plan.id
+        } catch {
+            stop()
+            throw error
+        }
+    }
+
+    func confirm(_ id: UUID) {
+        guard ticket == id, lab.plan?.id == id, gate.state == .armed else {
+            stop()
+            return
+        }
+        ticket = nil
+        lab.execute()
+    }
+
+    func stop() {
+        ticket = nil
+        lab.cancel(emergency: true)
     }
 }

@@ -3,10 +3,20 @@ import ApplicationServices
 import SwiftUI
 
 /// A private board instance is the only sink. No global event posting or
-/// retargeting. This class is compiled but never instantiated by the demo.
+/// retargeting. Only the separate probe constructs this view.
 @MainActor final class NativeBoard: NSView, BoardPort {
     let instance = UUID()
     private(set) var state = Board()
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.controlBackgroundColor.setFill()
+        bounds.fill()
+        if state.marks > 0 {
+            NSColor.systemBlue.setFill()
+            NSBezierPath(ovalIn: NSRect(x: state.x - 6, y: 160 - state.y - 6, width: 12, height: 12)).fill()
+        }
+        let label = "标记 \(state.marks) · 空格完成 \(state.taps)"
+        (label as NSString).draw(at: NSPoint(x: 12, y: 12), withAttributes: [.foregroundColor: NSColor.labelColor])
+    }
     override var acceptsFirstResponder: Bool { true }
 
     func snapshot() throws -> Surface {

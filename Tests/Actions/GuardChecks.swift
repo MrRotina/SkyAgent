@@ -3,7 +3,7 @@ import SwiftUI
 
 @MainActor final class FakeBoard: BoardPort {
     var state = Board()
-    var surface = Surface(identity: BindingID(bundle: "com.skyagent.actionlab", pid: 123, window: 7,
+    var surface = Surface(identity: BindingID(bundle: "com.skyagent.actionprobe", pid: 123, window: 7,
         instance: UUID()), frame: CGRect(x: -400, y: 60, width: 320, height: 160), focused: true, trusted: true)
     var covered = false
     var failDown = false
@@ -40,6 +40,30 @@ import SwiftUI
     }
     static func main() async throws {
         _ = NSApplication.shared
+        for scenario in 0...3 {
+            let port = FakeBoard()
+            let probe = ProbeSession(identity: port.surface.identity, port: port)
+            precondition(probe.ticket == nil && port.starts == 0)
+            if scenario == 0 { port.surface.trusted = false }
+            do { try probe.arm(hold: scenario == 3) }
+            catch Block.permission {
+                precondition(scenario == 0 && probe.ticket == nil && port.starts == 0)
+                continue
+            }
+            let ticket = probe.ticket!
+            precondition(probe.gate.state == .armed && port.starts == 0)
+            probe.confirm(scenario == 1 ? UUID() : ticket)
+            if scenario == 3 {
+                for _ in 0..<100 where port.starts == 0 { try await Task.sleep(nanoseconds: 1_000_000) }
+                probe.stop()
+            }
+            try await wait(probe.lab)
+            precondition(probe.ticket == nil && port.commits == (scenario == 2 ? 1 : 0))
+            if scenario == 3 { precondition(port.releases == 1 && probe.lab.stopped) }
+            probe.confirm(ticket)
+            precondition(port.starts <= 1 && port.state.held == nil)
+        }
+        print("PASS probe permission, arm without dispatch, confirm, replay and release")
         let point = Action.point(x: 0, y: 159)
         for fault in 0...8 {
             let port = FakeBoard()
