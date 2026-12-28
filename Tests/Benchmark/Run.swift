@@ -30,7 +30,20 @@ func benchmark(_ model: CaptureViewModel) async {
         model.stop()
         guard !model.testing.hasFrozenWindow else { await fail("revoke") }
         await model.shutdown()
-        log("PASS dedicated capture, freeze, local analysis and revoke")
+        guard model.frame == nil, model.metrics.framesPerSecond == 0, model.selectedID.isEmpty,
+              !model.canStop else { await fail("residual capture") }
+        #if CLEANUP_FAULT
+        guard case .failed(let message) = model.state, message.contains("injected-stop"),
+              message.contains("injected-detach") else { await fail("lost cleanup failure") }
+        log("PASS retained stop and detach faults")
+        #else
+        guard model.state == .idle else { await fail("stop state") }
+        let count = model.metrics.receivedFrames
+        await pause(350)
+        model.poll()
+        guard count == model.metrics.receivedFrames else { await fail("late frames") }
+        log("PASS dedicated capture, freeze, revoke, idle and frozen counters")
+        #endif
         exit(0)
     }
     for _ in 0..<2 {

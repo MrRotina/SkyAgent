@@ -52,7 +52,7 @@ Flash CLI implementation complete. Offline checks passed (three Flash groups, hi
 PR #5 merged at 7f7a736. Desktop branch starts from the identical accepted tree. Shared FlashKit at f84c535, panel and tests at f3ba742. Release build and signature verified. Three desktop groups, three Flash groups and disabled CLI passed. Release 5f8b427 passed operator verification with one synthetic GUI request in 944 ms and 271 tokens. See Docs/M3_DESKTOP.md.
 
 ### M3 selected window
-PR #6 merged at 4b65c1c. The m3/synthetic-frame branch now supports explicitly confirmed original window frames. The early masked prototype was superseded. Checkpoints 304807f and 8744170 cover per-frame authorization, original PNG, real synthetic capture and offline checks. Release built. Resume with the dedicated window procedure in Docs/M3_WINDOW.md. Live window upload remains unverified. No real work content is authorized for testing.
+PR #6 merged at 4b65c1c. The m3/synthetic-frame branch now supports explicitly confirmed original window frames. The early masked prototype was superseded. Checkpoints 304807f and 8744170 cover per-frame authorization, original PNG, real synthetic capture and offline checks. Release GUI verified a single synthetic window upload in 1,051 ms, 395 tokens. Post-fix preview layout, stop ordering and cleanup fault tests passed. See Docs/M3_WINDOW.md. No real work content is authorized for testing.
 
 ### Final extension backlog
 Defer cloud image masking and advanced pixel privacy filtering to the end of the project. Preserve M2 local filters. Do not enable automatic paid sampling or actions.

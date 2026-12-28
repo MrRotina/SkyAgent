@@ -237,6 +237,14 @@ public struct ModelButton: View {
     }
 }
 
+struct FrozenPreview: View {
+    let image: CGImage
+    var body: some View {
+        Image(decorative: image, scale: 1).resizable().scaledToFit()
+            .frame(width: 490, height: 150)
+    }
+}
+
 @MainActor
 struct ModelPanel: View {
     @ObservedObject var session: DesktopSession
@@ -251,7 +259,7 @@ struct ModelPanel: View {
             if let sample = session.selected, let preview = sample.preview {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: sample.source).lineLimit(2)
-                    Image(decorative: preview, scale: 1).resizable().scaledToFit().frame(maxWidth: 490, maxHeight: 185)
+                    FrozenPreview(image: preview)
                     VStack(alignment: .leading) {
                         Text("本地原图 · 已冻结 · \(preview.width) × \(preview.height) · 无遮罩")
                         Text(sample.timestamp.formatted(date: .omitted, time: .standard))
@@ -259,7 +267,7 @@ struct ModelPanel: View {
                         if !sample.localRegions.isEmpty {
                             ScrollView {
                                 Text(verbatim: sample.localRegions.map { $0.text }.joined(separator: " · "))
-                            }.frame(maxHeight: 50)
+                            }.frame(height: 42)
                         }
                         if !sample.cloudSizeOK { Text("超出单帧预算限制，仅限本地解析") }
                     }
@@ -267,32 +275,36 @@ struct ModelPanel: View {
             } else if session.requiresFrame {
                 Text(session.preparing ? "本地原图解析中…" : "窗口帧不可用，禁止发送。")
             }
-            Toggle(session.requiresFrame ? "启用 DeepSeek Flash 云端原图解析" : "启用 DeepSeek Flash 云端合成图测试", isOn: Binding(
-                get: { session.enabled }, set: { session.setEnabled($0) }))
-                .disabled(!session.allowed || (!session.enabled && (session.reserved || session.busy)))
-            Text(session.requiresFrame ? "发送范围为完整原图（含可见文字）和固定提示。M2 本地遮罩不适用。" : "仅发送内置 128 × 64 红蓝图和固定提示。")
-            if session.enabled && !session.reserved {
-                if let sample = session.selected {
-                    Toggle("确认仅将此窗口当前预览的无遮挡原图发送给 DeepSeek 一次", isOn: Binding(
-                        get: { session.confirmed == sample.id },
-                        set: { session.confirm(sample.id, value: $0) }))
-                }
-                HStack {
-                    SecureField("临时凭证，仅本次使用", text: $session.credential)
-                    Button("清除") { session.credential = "" }
-                }
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("本次启动剩余云端名额 \(session.reserved ? 0 : 1) / 1 · 超时 25 秒 · 不重试")
-                Text("预估预算 $0.0004 · 最多输出 48 tokens · 实际费用以服务商为准")
-                Text(session.summary).monospacedDigit()
-            }.foregroundStyle(.secondary)
-            Divider()
-            if !session.caption.isEmpty {
-                Text(verbatim: "模型摘要 · " + session.caption)
-            } else {
-                Text(session.phase.label + (session.phase == .correct ? (session.selected?.redFirst == false ? " · 左蓝右红" : " · 左红右蓝") : "")).font(.headline)
-            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle(session.requiresFrame ? "启用 DeepSeek Flash 云端原图解析" : "启用 DeepSeek Flash 云端合成图测试", isOn: Binding(
+                        get: { session.enabled }, set: { session.setEnabled($0) }))
+                        .disabled(!session.allowed || (!session.enabled && (session.reserved || session.busy)))
+                    Text(session.requiresFrame ? "发送范围为完整原图（含可见文字）和固定提示。M2 本地遮罩不适用。" : "仅发送内置 128 × 64 红蓝图和固定提示。")
+                    if session.enabled && !session.reserved {
+                        if let sample = session.selected {
+                            Toggle("确认仅将此窗口当前预览的无遮挡原图发送给 DeepSeek 一次", isOn: Binding(
+                                get: { session.confirmed == sample.id },
+                                set: { session.confirm(sample.id, value: $0) }))
+                        }
+                        HStack {
+                            SecureField("临时凭证，仅本次使用", text: $session.credential)
+                            Button("清除") { session.credential = "" }
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("本次启动剩余云端名额 \(session.reserved ? 0 : 1) / 1 · 超时 25 秒 · 不重试")
+                        Text("预估预算 $0.0004 · 最多输出 48 tokens · 实际费用以服务商为准")
+                        Text(session.summary).monospacedDigit()
+                    }.foregroundStyle(.secondary)
+                    Divider()
+                    if !session.caption.isEmpty {
+                        Text(verbatim: "模型摘要 · " + session.caption)
+                    } else {
+                        Text(session.phase.label + (session.phase == .correct ? (session.selected?.redFirst == false ? " · 左蓝右红" : " · 左红右蓝") : "")).font(.headline)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(height: session.requiresFrame ? 170 : 245)
             HStack {
                 Button("离线模拟") { session.run(cloud: false) }
                     .disabled(session.enabled || session.busy || session.requiresFrame)
@@ -301,6 +313,6 @@ struct ModelPanel: View {
                 Button(session.requiresFrame ? "发送原图（计费）" : "发送合成图（计费）") { session.run(cloud: true) }
                     .buttonStyle(.borderedProminent).disabled(!session.canSend)
             }
-        }.padding(24).frame(width: 550)
+        }.padding(20).frame(width: 550).fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -211,7 +211,6 @@ final class CaptureViewModel: ObservableObject {
     func shutdown() async {
         exiting = true
         revokeFrame()
-        synthetic.stop()
         clearPerception()
         frame = nil
         await transition?.value
@@ -219,6 +218,7 @@ final class CaptureViewModel: ObservableObject {
             state = .stopping
             await finish(nil)
         }
+        synthetic.stop()
     }
 
     private func handleRuntimeError(_ message: String) {
@@ -233,7 +233,6 @@ final class CaptureViewModel: ObservableObject {
     private func finish(_ message: String?) async {
         revokeFrame()
         if synthetic.id != nil { sources = []; selectedID = "" }
-        synthetic.stop()
         frame = nil
         var failures = [message].compactMap { $0 }
         do {
@@ -241,6 +240,8 @@ final class CaptureViewModel: ObservableObject {
         } catch {
             failures.append("停止清理失败：\(error.localizedDescription)")
         }
+        // Keep the captured window alive until ScreenCaptureKit has detached.
+        synthetic.stop()
         metrics = capture.metrics()
         metrics.framesPerSecond = 0
         state = failures.isEmpty ? .idle : .failed(failures.joined(separator: " · "))

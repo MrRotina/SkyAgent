@@ -1,7 +1,7 @@
 # Changelog
 
 ## M3 — selected-window preview
-- Added manual original-resolution window selection, local OCR and a separate single-frame DeepSeek grant. No automatic sampling or display fallback. Live selected-window cloud trial pending.
+- Added manual original-resolution window selection, local OCR and a separate single-frame DeepSeek grant. No automatic sampling or display fallback. Verified a dedicated synthetic window end to end. Fixed collapsed preview and helper shutdown order.
 
 ## M3 — desktop model panel preview
 - Shared FlashKit between the CLI and app. Added offline simulation, a default-off synthetic image test, temporary secure input, cancellation, usage and estimated cost. Release GUI passed one synthetic trial and grant reset checks.

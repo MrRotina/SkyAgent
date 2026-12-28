@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import SkyAgentModels
 
 private actor Receiver: FlashTransport {
@@ -70,6 +71,12 @@ private actor Receiver: FlashTransport {
         precondition(empty && stale.selected == nil && !stale.enabled)
         let ui = DesktopSession { _ in spy }
         try await prepare(ui, valid: true)
+        _ = NSApplication.shared
+        let preview = NSHostingView(rootView: FrozenPreview(image: ui.selected!.preview!))
+        precondition(preview.fittingSize.height >= 150 && preview.fittingSize.width == 490)
+        let panel = NSHostingView(rootView: ModelPanel(session: ui))
+        precondition(panel.fittingSize.height >= 500 && panel.fittingSize.height <= 700)
+        print("PASS pinned preview with scrollable controls")
         let expected = ui.selected!.png
         ui.run(cloud: true)
         try await settle(ui)
