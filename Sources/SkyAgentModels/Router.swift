@@ -9,10 +9,11 @@ public struct Usage: Sendable {
     public fileprivate(set) var remaining: Int
 }
 
-/// One session, one selected adapter. No implicit rerouting or live transports.
+/// One session, one selected adapter. No implicit rerouting or cloud access.
 public actor ModelRouter {
     private let provider: ModelProvider
     public nonisolated let cloudEnabled: Bool
+    private let localEnabled: Bool
     private let timeout: UInt64
     private let retryLimit: Int
     private var totals: Usage
@@ -23,8 +24,9 @@ public actor ModelRouter {
     private var waiter: CheckedContinuation<Data, Error>?
 
     public init(provider: ModelProvider = MockProvider(), cloudEnabled: Bool = false,
-                budget: Int = 8, timeoutMS: Int = 500, retries: Int = 1) {
+                localEnabled: Bool = false, budget: Int = 8, timeoutMS: Int = 500, retries: Int = 1) {
         self.provider = provider
+        self.localEnabled = localEnabled
         // A preference cannot grant live transport permission in the offline build.
         self.cloudEnabled = false
         totals = Usage(remaining: max(0, budget))
@@ -37,7 +39,7 @@ public actor ModelRouter {
     public func run(_ request: ModelRequest) async throws -> ModelResponse {
         totals.requests += 1
         guard !request.cancelled, !Task.isCancelled else { throw ModelError.cancelled }
-        guard request.scope == .syntheticOnly, provider.location == .mock else {
+        guard request.scope == .syntheticOnly, provider.location == .mock || (localEnabled && provider.location == .local) else {
             throw ModelError.forbidden
         }
         guard request.required.isSubset(of: provider.capabilities) else { throw ModelError.unsupported }

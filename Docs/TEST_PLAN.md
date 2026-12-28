@@ -30,3 +30,7 @@ Run ./Scripts/test-core.sh and ./Scripts/test-perception.sh. With existing captu
 
 ## M3 offline
 Use ./Scripts/run-mock.sh for the demo and ./Scripts/run-mock.sh test for the independent suite. Confirm three successful simulated units and a fourth-request stop. Verify denied routes never invoke a spy, malformed replies cannot become results, and a timed-out worker cannot release its slot until it exits. See M3_VERIFICATION.md for scope.
+
+## M3 local
+
+Run ./Scripts/run-local.sh test and ./Scripts/run-mock.sh test. Check the default local CLI exits disabled. Follow M3_LOCAL.md for read-only preflight and the separately gated single-image trial. Stop if memory is tight or a model is already active.

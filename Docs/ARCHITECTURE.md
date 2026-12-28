@@ -31,3 +31,9 @@ Provider selection is by initializer injection. The offline policy rejects both 
 A router owns one in-flight slot and a per-instance ledger. Requests count every submission. An admitted attempt reserves one simulated unit before suspension, including failures and retries. A task cancellation or per-attempt deadline releases the caller. A late worker retains the slot until exit and cannot publish success. Only transient errors retry, at most twice. The default timeout is 500 ms per attempt, bounded to 1–60000 ms. Each run of the CLI creates a fresh router. This is not a billing system.
 
 The closed response schema accepts at most 4096 UTF-8 bytes with exactly four unique fields. IDs must match, verdict must fit the goal, confidence must be numeric in [0,1] and units must be the integer literal 1. Escaped keys, extra fields and actions are rejected. No executable output exists.
+
+## M3 local route
+
+SkyAgentLocal opts into the router's local location for one synthetic image only. The app and mock executable do not link this adapter. Cloud remains disabled. The local CLI uses a fixed tag, native Ollama JSON schema, nonstreaming generation and a per-run budget of one with zero retries. The adapter binds request ID and simulated units locally before strict validation. Only a completed stop with the requested model can yield a result. An unchanged verdict fails the fixture check.
+
+The ephemeral HTTP client pins the numeric loopback origin, disables proxies, redirects, cookies, cache and credential storage, and limits metadata to 512 KiB per reply and generation to 16 KiB. It trusts the operator's local offline daemon. Metadata checks cannot attest daemon behavior. Client cancellation cannot guarantee immediate server cleanup. See M3_LOCAL.md.

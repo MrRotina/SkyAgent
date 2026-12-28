@@ -34,7 +34,7 @@ public struct ModelRequest: Sendable {
     }
 }
 public enum ModelError: Error, Equatable, Sendable {
-    case forbidden, unsupported, invalidResponse, transient, timeout, budget, cancelled, busy
+    case forbidden, unsupported, invalidResponse, transient, timeout, budget, cancelled, busy, insufficientMemory
 }
 public enum Verdict: String, Codable, Sendable { case described, changed, unchanged }
 public struct ModelResponse: Codable, Sendable {
