@@ -1,5 +1,8 @@
 # Changelog
 
+## M3 — DeepSeek Flash preview
+- Added an isolated, opt-in synthetic image CLI with hidden terminal input, usage estimates, strict fixture checks and offline tests. Live integration pending.
+
 ## M3 — offline simulation only
 - Added an isolated provider contract, synthetic fixtures, strict response checks and a CLI with cancellation, timeouts, bounded retries and simulated budgets. Live adapters remain out of scope.
 

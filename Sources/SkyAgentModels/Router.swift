@@ -9,10 +9,11 @@ public struct Usage: Sendable {
     public fileprivate(set) var remaining: Int
 }
 
-/// One session, one selected adapter. No implicit rerouting or live transports.
+/// One session, one selected adapter. No implicit rerouting or cloud retries.
 public actor ModelRouter {
     private let provider: ModelProvider
     public nonisolated let cloudEnabled: Bool
+    private let cloudFixture: Capability?
     private let timeout: UInt64
     private let retryLimit: Int
     private var totals: Usage
@@ -23,13 +24,13 @@ public actor ModelRouter {
     private var waiter: CheckedContinuation<Data, Error>?
 
     public init(provider: ModelProvider = MockProvider(), cloudEnabled: Bool = false,
-                budget: Int = 8, timeoutMS: Int = 500, retries: Int = 1) {
+                cloudFixture: Capability? = nil, budget: Int = 8, timeoutMS: Int = 500, retries: Int = 1) {
         self.provider = provider
-        // A preference cannot grant live transport permission in the offline build.
-        self.cloudEnabled = false
+        self.cloudEnabled = cloudEnabled
+        self.cloudFixture = cloudFixture
         totals = Usage(remaining: max(0, budget))
         timeout = UInt64(min(60_000, max(1, timeoutMS))) * 1_000_000
-        retryLimit = min(2, max(0, retries))
+        retryLimit = provider.location == .cloud ? 0 : min(2, max(0, retries))
     }
 
     public func usage() -> Usage { totals }
@@ -37,7 +38,9 @@ public actor ModelRouter {
     public func run(_ request: ModelRequest) async throws -> ModelResponse {
         totals.requests += 1
         guard !request.cancelled, !Task.isCancelled else { throw ModelError.cancelled }
-        guard request.scope == .syntheticOnly, provider.location == .mock else {
+        let permitted = provider.location == .cloud && cloudEnabled &&
+            cloudFixture == request.context.capability && [.image, .observation].contains(request.context.capability)
+        guard request.scope == .syntheticOnly, provider.location == .mock || permitted else {
             throw ModelError.forbidden
         }
         guard request.required.isSubset(of: provider.capabilities) else { throw ModelError.unsupported }
