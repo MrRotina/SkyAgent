@@ -1,5 +1,8 @@
 # Changelog
 
+## M3 — local adapter preview
+- Added an opt-in Ollama image CLI, memory and route checks, bounded output and injected transport tests. Real generation remains pending.
+
 ## M3 — offline simulation only
 - Added an isolated provider contract, synthetic fixtures, strict response checks and a CLI with cancellation, timeouts, bounded retries and simulated budgets. Live adapters remain out of scope.
 

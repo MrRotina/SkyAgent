@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+    test) entry=Tests/Models/LocalChecks.swift ;;
+    *) entry=Sources/SkyAgentLocal/Local.swift ;;
+esac
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+build="$PWD/build/direct/local"
+mkdir -p "$build/ModuleCache"
+flags=(-sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.0
+       -swift-version 5 -parse-as-library -module-cache-path "$build/ModuleCache")
+xcrun swiftc "${flags[@]}" -emit-module -emit-library -static -module-name SkyAgentModels \
+    -emit-module-path "$build/SkyAgentModels.swiftmodule" Sources/SkyAgentModels/*.swift \
+    -o "$build/libSkyAgentModels.a"
+xcrun swiftc "${flags[@]}" -I "$build" -L "$build" -lSkyAgentModels Sources/SkyAgentLocal/Ollama.swift "$entry" -o "$build/$(basename "$entry" .swift)"
+exec "$build/$(basename "$entry" .swift)" "$@"
