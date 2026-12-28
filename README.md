@@ -22,7 +22,7 @@ Before starting, choose 本地 OCR (off by default or 1/2/5/10 Hz) and 感知遮
 
 ## DeepSeek Flash preview
 
-Run `./Scripts/run-flash.sh` to build in disabled mode and `./Scripts/run-flash.sh test` for offline tests. No credentials are required for either. See [Flash verification and limits](Docs/M3_FLASH.md) before any paid trial. Live adapter verification is pending.
+Run `./Scripts/run-flash.sh` to build in disabled mode and `./Scripts/run-flash.sh test` for offline tests. No credentials are required for either. See [Flash verification and limits](Docs/M3_FLASH.md) before any paid trial. The CLI passed one live synthetic image trial.
 
 ## Offline provider demo
 

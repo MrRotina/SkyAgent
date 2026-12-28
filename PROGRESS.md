@@ -7,7 +7,7 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 | M0 native local preview | Functional acceptance passed | Native arm64 app, 5/5 core tests, live capture 10+ min, 5 restart/stop cycles, exit and idle verified |
 | M1 stable frame pipelines and sources | Verified | See Docs/M1_VERIFICATION.md |
 | M2 local perception | Verified on synthetic windows | See Docs/M2_VERIFICATION.md |
-| M3 model providers | Mock verified, Flash offline checks passed | See Docs/M3_VERIFICATION.md and Docs/M3_FLASH.md. Live adapter trial pending. |
+| M3 model providers | Mock and Flash CLI verified | See Docs/M3_VERIFICATION.md and Docs/M3_FLASH.md. One live synthetic image passed in 778 ms. |
 | M4 controlled actions | Not started | Validator, emergency stop, confirmations and action verification |
 | M5 real-time interaction | Not started | Audio/voice, tasks, memory, interruptions |
 | M6 Windows/game research | Not started | Cross-platform capture and permissible game perception/control |
@@ -46,4 +46,4 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 ### M3 Flash checkpoint
 Independent branch from offline baseline. Added fixture-specific cloud gate and isolated transport. Only the synthetic PNG generator was reused from the local experiment. Provider, CLI and offline checks pending. No live calls.
 
-Flash CLI implementation complete. Offline checks passed (three Flash groups, hidden-input PTY, five mock groups, nine core checks). Production CLI disabled by default. Pending separate authorization and interactive credential for one live trial.
+Flash CLI implementation complete. Offline checks passed (three Flash groups, hidden-input PTY, five mock groups, nine core checks). Production CLI disabled by default. Confirmed live CLI success at 5d36c1a with 268 total tokens and one attempt. No real capture, private OCR or files authorized.
