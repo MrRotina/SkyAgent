@@ -27,3 +27,6 @@ For cleanup fault injection rebuild with both CLEANUP_FAULT=1 and SYNTHETIC_TEST
 
 ## M2
 Run ./Scripts/test-core.sh and ./Scripts/test-perception.sh. With existing capture permission build the synthetic release as in M1, then run M2_ONLY=1 build/Benchmark/SkyAgent.app/Contents/MacOS/SkyAgent and sample process RSS every two seconds. Verify repeated upper-left label recognition, masked lower half, movement and session isolation. For ordinary release run ./Scripts/build-app.sh release and open build/SkyAgent.app. Refresh sources. If allowed, run build/direct/release/SyntheticPattern, refresh and select only SkyAgent Synthetic. Choose 5 Hz OCR and lower mask. Check live counts and stop clears observations. Never expand to a display.
+
+## M3 offline
+Use ./Scripts/run-mock.sh for the demo and ./Scripts/run-mock.sh test for the independent suite. Confirm three successful simulated units and a fourth-request stop. Verify denied routes never invoke a spy, malformed replies cannot become results, and a timed-out worker cannot release its slot until it exits. See M3_VERIFICATION.md for scope.

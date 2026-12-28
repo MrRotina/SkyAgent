@@ -21,3 +21,13 @@ Each session owns its serial output, queueDepth 3 stream, monitor and one-slot m
 Each capture output retains a fixed sink with a weak reference to its own perception session. The callback offers the converted image without consuming the preview mailbox. Admission uses monotonic time. A serial worker takes one image with one replaceable pending slot per session. Stop clears the pending slot and latest result, cancels Vision and rejects late completions. A new session owns fresh detector state.
 
 The worker masks pixels before Vision and tile comparison. Invalid masks abort processing. A second filter removes intersecting regions and likely sensitive lines. ScreenObservation holds the source timestamp, normalized top-left bounds, confidence, filtered text and changed tiles. The UI polls latest statistics. No model consumer or persistence is configured. The separate read-only AX adapter returns allowlisted roles in breadth-first order for one explicit PID, up to depth 4 and 64 nodes. Permission denial throws without prompting. No automatic AX traversal or text extraction.
+
+## M3 offline model boundary
+
+SkyAgentMock → ModelRouter → MockProvider → MockTransport → validated ModelResponse. This executable depends only on SkyAgentModels. It has no connection to the GUI, frame mailbox, ScreenObservation, Accessibility or an executor. Fixture is a closed enum of synthetic text, grayscale pixels and aggregate counts. A request carries a UUID, creation time, goal, scope, required capabilities and a cancellation flag. A running task can also be cancelled.
+
+Provider selection is by initializer injection. The offline policy rejects both local and cloud locations before dispatch, including when a caller requests cloud mode. No fallback route exists. Provider implementations are trusted compiled code. A location label cannot sandbox arbitrary injected code. Only the built-in mock is wired into the CLI. No external plug-ins are loaded.
+
+A router owns one in-flight slot and a per-instance ledger. Requests count every submission. An admitted attempt reserves one simulated unit before suspension, including failures and retries. A task cancellation or per-attempt deadline releases the caller. A late worker retains the slot until exit and cannot publish success. Only transient errors retry, at most twice. The default timeout is 500 ms per attempt, bounded to 1–60000 ms. Each run of the CLI creates a fresh router. This is not a billing system.
+
+The closed response schema accepts at most 4096 UTF-8 bytes with exactly four unique fields. IDs must match, verdict must fit the goal, confidence must be numeric in [0,1] and units must be the integer literal 1. Escaped keys, extra fields and actions are rejected. No executable output exists.

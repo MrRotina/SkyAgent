@@ -1,6 +1,6 @@
 # SkyAgent
 
-A native, vendor-neutral macOS real-time desktop AI Agent foundation. Current milestone M2: optional on-device visual perception, no cloud inference or action control yet.
+A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 includes an offline provider simulation. The macOS app retains optional on-device visual perception. There is no live model inference or action control.
 
 ## Build and test
 
@@ -19,3 +19,14 @@ Width is capped at source size (display pixels or window points), preserving asp
 
 ## Local perception
 Before starting, choose 本地 OCR (off by default or 1/2/5/10 Hz) and 感知遮罩 (lower half by default or upper half). Only the unmasked half is analyzed. Preview still shows the original image. The UI shows rates, last analysis latency, text-region and changed-tile counts, replacements and failures. No recognized strings are displayed or saved. Heuristics can miss sensitive data. Use synthetic content for testing. See Docs/M2_VERIFICATION.md for permission limitations.
+
+## Offline provider demo
+
+Run these commands from the repository root on the target Mac. They use the existing toolchain and a separate CLI. The GUI need not run.
+
+```sh
+./Scripts/run-mock.sh
+./Scripts/run-mock.sh test
+```
+
+The demo submits three built-in fixtures and reports a budget stop on the fourth request. Units are simulated attempts. It accepts no custom payload, model endpoint or credentials. It does not consume capture or OCR output. See [M3 verification](Docs/M3_VERIFICATION.md).
