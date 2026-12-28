@@ -15,7 +15,11 @@ struct CaptureView: View {
                 Label(status, systemImage: statusIcon)
                     .foregroundStyle(statusColor)
                 Spacer()
-                ModelButton()
+                Button("专用合成采集") { model.startSynthetic() }
+                    .disabled(!model.canConfigure)
+                    .help("仅使用已授权的 SkyAgent Synthetic")
+                ModelButton(session: model.testing, capturing: model.canStop, prepare: model.prepareFrame)
+                    .disabled(!(model.canConfigure || (model.canStop && model.selectedID.hasPrefix("window:"))))
                 Button("停止采集") { model.stop() }
                     .disabled(!model.canStop)
                 Button("开始采集") { model.start() }

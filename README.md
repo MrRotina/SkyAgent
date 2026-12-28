@@ -1,6 +1,6 @@
 # SkyAgent
 
-A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 includes an offline provider simulation. The macOS app retains optional on-device visual perception. The desktop panel and DeepSeek CLI can send a built-in synthetic image with explicit opt-in. Neither accepts capture frames or OCR. There is no action control.
+A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 includes an offline provider simulation. The macOS app retains optional on-device visual perception. The desktop panel and DeepSeek CLI can send a built-in synthetic image with explicit opt-in. The desktop panel can also freeze an explicitly selected window for local analysis. Sending its full unmasked PNG to DeepSeek requires a separate per-frame confirmation. There is no action control.
 
 ## Build and test
 
@@ -18,7 +18,11 @@ See Docs/TEST_PLAN.md and PROGRESS.md for verified and pending items. The origin
 Width is capped at source size (display pixels or window points), preserving aspect ratio at start. 30 FPS is a target. A minimized or off-space window may be treated as unavailable. Refresh and reselect after loss. See Docs/M1_VERIFICATION.md for measured results and limitations.
 
 ## Local perception
-Before starting, choose 本地 OCR (off by default or 1/2/5/10 Hz) and 感知遮罩 (lower half by default or upper half). Only the unmasked half is analyzed. Preview still shows the original image. The UI shows rates, last analysis latency, text-region and changed-tile counts, replacements and failures. No recognized strings are displayed or saved. Heuristics can miss sensitive data. Use synthetic content for testing. See Docs/M2_VERIFICATION.md for permission limitations.
+Before starting, choose 本地 OCR (off by default or 1/2/5/10 Hz) and 感知遮罩 (lower half by default or upper half). Only the unmasked half is analyzed. Preview still shows the original image. The UI shows rates, last analysis latency, text-region and changed-tile counts, replacements and failures. The continuous M2 panel displays counts only. The separate manual window panel shows local OCR in memory. Heuristics can miss sensitive data. Use synthetic content for testing. See Docs/M2_VERIFICATION.md for permission limitations.
+
+## Manual window analysis
+
+Select a window and start capture, then choose 选帧预览. The frozen image and local text remain on device by default. This path uses the entire frame at capture resolution, including visible sensitive information. M2 masks do not apply. Review the source and preview before granting any upload. Full displays are excluded. See [scope and acceptance](Docs/M3_WINDOW.md).
 
 ## Desktop model panel
 

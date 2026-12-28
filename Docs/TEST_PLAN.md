@@ -38,3 +38,6 @@ Run ./Scripts/run-flash.sh test then python3 Scripts/test-flash-input.py. Run ./
 ## Desktop model panel
 
 Use ./Scripts/run-flash.sh desktop-test for the in-process SwiftUI layout and injected state checks. Use ./Scripts/run-flash.sh test for transport regression. Follow M3_DESKTOP.md for manual acceptance, keeping capture idle.
+
+## Manual window bridge
+Run ./Scripts/run-flash.sh bridge-test with generated pixels. Test only the dedicated helper for actual capture. See M3_WINDOW.md for the existing-permission check and separate operator trial.

@@ -13,6 +13,26 @@ func benchmark(_ model: CaptureViewModel) async {
         for p in children where p.isRunning { p.terminate() }
         exit(1)
     }
+    if CommandLine.arguments.contains("--bridge-check") {
+        model.startSynthetic()
+        for _ in 0..<120 where model.frame == nil {
+            model.poll()
+            await pause(100)
+        }
+        guard model.canStop, model.selectedID.hasPrefix("window:"), model.frame != nil
+        else { await fail("dedicated source") }
+        await pause(500)
+        model.poll()
+        if let image = model.frame?.image { log("synthetic size \(image.width)x\(image.height)") }
+        model.prepareFrame()
+        for _ in 0..<100 where !model.testing.hasFrozenWindow { await pause(100) }
+        guard model.testing.hasFrozenWindow else { await fail("selected window " + model.testing.frameCheckStatus) }
+        model.stop()
+        guard !model.testing.hasFrozenWindow else { await fail("revoke") }
+        await model.shutdown()
+        log("PASS dedicated capture, freeze, local analysis and revoke")
+        exit(0)
+    }
     for _ in 0..<2 {
         let p = Process()
         p.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("SyntheticPattern")

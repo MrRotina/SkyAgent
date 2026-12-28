@@ -4,7 +4,7 @@ public enum Capability: String, Codable, Sendable, CaseIterable {
     case text, image, observation, structured, video
 }
 public enum Location: String, Sendable { case mock, local, cloud }
-public enum Scope: Sendable { case syntheticOnly, denied }
+public enum Scope: Sendable, Equatable { case syntheticOnly, denied, confirmedWindow(UUID) }
 public enum Goal: String, Sendable { case describe, detectChange }
 public enum Fixture: Sendable {
     case text, image, observation
