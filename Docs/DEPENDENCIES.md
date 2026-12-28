@@ -1,0 +1,2 @@
+# Dependencies and license
+M0 uses Apple SDK frameworks and Swift standard libraries only. No runtime third-party dependencies, copied external code, or paid provider integrations. Research repositories and their noted license boundaries are listed in Docs/Research/CPM-o-Desktop.md and Docs/PROVIDERS.md. Project distribution license is not selected; user retains ownership and no public license is assumed.

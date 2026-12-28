@@ -1,0 +1,27 @@
+# SkyAgent — project progress
+
+Updated 2026-12-28, M0 verified on target Mac. The original specification requires staged delivery; do not treat later milestones as implemented.
+
+| Milestone | State | Evidence / remaining scope |
+|---|---|---|
+| M0 native local preview | Functional acceptance passed | Native arm64 app, 5/5 core tests, live capture 10+ min, 5 restart/stop cycles, exit and idle verified |
+| M1 stable frame pipelines and sources | Not started | Window/display picker, adjustable FPS/resolution, metrics, structured stop errors and synthetic benchmarks |
+| M2 local perception | Not started | Vision OCR, AX observation, changes and sensitive regions |
+| M3 model providers | Research only | GPT-Live-1.2 and MiniCPM-o 5.5 identified; provider access, credentials, budget, synthetic input authorization and measured latency required |
+| M4 controlled actions | Not started | Validator, emergency stop, confirmations and action verification |
+| M5 real-time interaction | Not started | Audio/voice, tasks, memory, interruptions |
+| M6 Windows/game research | Not started | Cross-platform capture and permissible game perception/control |
+
+## Team results
+- Desktop research/capture Agent: public source review, ScreenCaptureKit capture, production bounded latest-frame mailbox and session isolation.
+- Stream research Agent: provider docs and ADR, official protocol links and comparison experiment.
+- Environment/UI Agent: compiler smoke tests, native SwiftUI app, state/preview/metrics, independent read-only review.
+- Lead: architecture decision, core, packaging and integration, five checks, end-to-end live verification, acceptance record.
+
+## Verified limits
+- macOS 26.0.1, M1 Pro 32 GB; Xcode 14.2 Swift 5.7.2 SDK 13.1 direct compiler. CLT 6.0.3 duplicate SwiftBridging module; SwiftPM manifest sandbox blocked. No global toolchain change.
+- Verified native app; source build via direct compiler, not an Xcode IDE project build. No distribution signing.
+- Live window observed 15:44:07–15:54:10 (10 min 3 sec), final stop 9397 frames / 9 app-level drops; sample 13–15 FPS at 1280×827. Process memory 42.2–50.4 MB sampled; after stop 25.5 MB. CPU 39.4–43.4% sampled (per-core Activity Monitor scale), fell to 0.0–0.1% after stop. Network process counter 0 B/0 B at sampled points.
+- Permission was explicitly approved and granted by user; app left idle, starts only on user action. No screen frames stored, no cloud or input control.
+- Full packet audit/leak profiler/source picker/30 FPS and model inference benchmarks still unverified. See Docs/M0_VERIFICATION.md.
+- Next recommended M1; then M2/M3 gated provider comparison with synthetic content and user-approved budget.
