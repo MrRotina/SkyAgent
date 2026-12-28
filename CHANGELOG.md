@@ -1,5 +1,8 @@
 # Changelog
 
+## M3 — offline simulation only
+- Added an isolated provider contract, synthetic fixtures, strict response checks and a CLI with cancellation, timeouts, bounded retries and simulated budgets. Live adapters remain out of scope.
+
 ## M2 — local perception, verified on synthetic windows
 - Opt-in Vision OCR, normalized observations, masked tile changes, bounded independent sampling and read-only AX adapter.
 - Added synthetic privacy, cancellation, performance and regression checks.

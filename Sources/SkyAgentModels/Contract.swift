@@ -1,0 +1,56 @@
+import Foundation
+
+public enum Capability: String, Codable, Sendable, CaseIterable {
+    case text, image, observation, structured, video
+}
+public enum Location: String, Sendable { case mock, local, cloud }
+public enum Scope: Sendable { case syntheticOnly, denied }
+public enum Goal: String, Sendable { case describe, detectChange }
+public enum Fixture: Sendable {
+    case text, image, observation
+    public var capability: Capability {
+        switch self {
+        case .text: return .text
+        case .image: return .image
+        case .observation: return .observation
+        }
+    }
+}
+public struct ModelRequest: Sendable {
+    public let id = UUID()
+    public let timestamp = Date()
+    public let goal: Goal
+    public let context: Fixture
+    public let scope: Scope
+    public let required: Set<Capability>
+    public let cancelled: Bool
+    public init(goal: Goal = .describe, context: Fixture = .text,
+                scope: Scope = .syntheticOnly, required: Set<Capability> = [], cancelled: Bool = false) {
+        self.goal = goal
+        self.context = context
+        self.scope = scope
+        self.required = required.union([context.capability, .structured])
+        self.cancelled = cancelled
+    }
+}
+public enum ModelError: Error, Equatable, Sendable {
+    case forbidden, unsupported, invalidResponse, transient, timeout, budget, cancelled, busy
+}
+public enum Verdict: String, Codable, Sendable { case described, changed, unchanged }
+public struct ModelResponse: Codable, Sendable {
+    public let id: UUID
+    public let verdict: Verdict
+    public let confidence: Double
+    public let units: Int
+    public init(id: UUID, verdict: Verdict, confidence: Double, units: Int) {
+        self.id = id
+        self.verdict = verdict
+        self.confidence = confidence
+        self.units = units
+    }
+}
+public protocol ModelProvider: Sendable {
+    var location: Location { get }
+    var capabilities: Set<Capability> { get }
+    func send(_ request: ModelRequest) async throws -> Data
+}
