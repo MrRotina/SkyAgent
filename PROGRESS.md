@@ -8,7 +8,7 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 | M1 stable frame pipelines and sources | Verified | See Docs/M1_VERIFICATION.md |
 | M2 local perception | Verified on synthetic windows | See Docs/M2_VERIFICATION.md |
 | M3 model providers | Mock and Flash CLI verified | See Docs/M3_VERIFICATION.md and Docs/M3_FLASH.md. One live synthetic image passed in 778 ms. |
-| M4 controlled actions | Not started | Validator, emergency stop, confirmations and action verification |
+| M4 controlled actions | First simulation slice verified | See Docs/M4_LAB.md. No system executor or permissions. |
 | M5 real-time interaction | Not started | Audio/voice, tasks, memory, interruptions |
 | M6 Windows/game research | Not started | Cross-platform capture and permissible game perception/control |
 
@@ -56,3 +56,6 @@ PR #6 merged at 4b65c1c. The m3/synthetic-frame branch now supports explicitly c
 
 ### Final extension backlog
 Defer cloud image masking and advanced pixel privacy filtering to the end of the project. Preserve M2 local filters. Do not enable automatic paid sampling or actions.
+
+### M4 simulation checkpoint
+PR #7 merged at 1b6ec82. New m4/action-lab branch. Typed in-process commands only. Synthetic target whitelist, revision/time checks, plan consent, rate limits, release and audit implemented. Four test groups and a direct release UI exercise passed. Next boundary is review of any future executor and explicit authorization before system input. No system input or new permissions.

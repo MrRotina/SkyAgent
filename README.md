@@ -1,6 +1,6 @@
 # SkyAgent
 
-A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 includes an offline provider simulation. The macOS app retains optional on-device visual perception. The desktop panel and DeepSeek CLI can send a built-in synthetic image with explicit opt-in. The desktop panel can also freeze an explicitly selected window for local analysis. Sending its full unmasked PNG to DeepSeek requires a separate per-frame confirmation. There is no action control.
+A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 includes an offline provider simulation. The macOS app retains optional on-device visual perception. The desktop panel and DeepSeek CLI can send a built-in synthetic image with explicit opt-in. The desktop panel can also freeze an explicitly selected window for local analysis. Sending its full unmasked PNG to DeepSeek requires a separate per-frame confirmation. The desktop app has no system action control. A separate M4 lab simulates actions in memory.
 
 ## Build and test
 
@@ -19,6 +19,10 @@ Width is capped at source size (display pixels or window points), preserving asp
 
 ## Local perception
 Before starting, choose 本地 OCR (off by default or 1/2/5/10 Hz) and 感知遮罩 (lower half by default or upper half). Only the unmasked half is analyzed. Preview still shows the original image. The UI shows rates, last analysis latency, text-region and changed-tile counts, replacements and failures. The continuous M2 panel displays counts only. The separate manual window panel shows local OCR in memory. Heuristics can miss sensitive data. Use synthetic content for testing. See Docs/M2_VERIFICATION.md for permission limitations.
+
+## Action lab (M4 simulation)
+
+Run `./Scripts/run-actions.sh test` for checks and `./Scripts/run-actions.sh` to build. Open `build/SkyAgentActionLab.app`. Select a plan, review it, then execute the simulation. Esc stops it while the lab is active. The lab has no connection to capture, model output or OS events. See [lab verification](Docs/M4_LAB.md).
 
 ## Manual window analysis
 
