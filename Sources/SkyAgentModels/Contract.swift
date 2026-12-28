@@ -34,6 +34,7 @@ public struct ModelRequest: Sendable {
     }
 }
 public enum ModelError: Error, Equatable, Sendable {
+    case missingCredential, authentication, rateLimited, server, transport, redirected, httpFailure
     case forbidden, unsupported, invalidResponse, transient, timeout, budget, cancelled, busy
 }
 public enum Verdict: String, Codable, Sendable { case described, changed, unchanged }

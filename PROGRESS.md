@@ -7,7 +7,7 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 | M0 native local preview | Functional acceptance passed | Native arm64 app, 5/5 core tests, live capture 10+ min, 5 restart/stop cycles, exit and idle verified |
 | M1 stable frame pipelines and sources | Verified | See Docs/M1_VERIFICATION.md |
 | M2 local perception | Verified on synthetic windows | See Docs/M2_VERIFICATION.md |
-| M3 model providers | Offline subset verified | See Docs/M3_VERIFICATION.md. Real providers require separate approval. |
+| M3 model providers | Mock and Flash CLI verified | See Docs/M3_VERIFICATION.md and Docs/M3_FLASH.md. One live synthetic image passed in 778 ms. |
 | M4 controlled actions | Not started | Validator, emergency stop, confirmations and action verification |
 | M5 real-time interaction | Not started | Audio/voice, tasks, memory, interruptions |
 | M6 Windows/game research | Not started | Cross-platform capture and permissible game perception/control |
@@ -42,3 +42,8 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 - Contract frozen. Lead owns Contract.swift, Router.swift, CLI, scripts and integration. Capture specialist owns Mock.swift, UI specialist owns Validation.swift, checks specialist owns Tests/Models. No live providers, permission changes or capture. Next integrate, test and review. Resume from the current branch and inspect uncommitted work first.
 - Integration checkpoint. All three specialist files delivered. Scripts/run-mock.sh stopped after three simulated units. Scripts/run-mock.sh test passed four groups including concurrency and offline gates. Next add adversarial response checks, review public diff and publish feature branch only. Real adapters unimplemented.
 - Contract checkpoint 10f2008 and integration checkpoint c0de9fc are local history markers. Final suite passed all five groups. The M3 feature PR is the review boundary. Resume by checking git status and the PR head before editing. Do not repeat completed setup. Await separate approval for main merge and any real adapter, credential or cost.
+
+### M3 Flash checkpoint
+Independent branch from offline baseline. Added fixture-specific cloud gate and isolated transport. Only the synthetic PNG generator was reused from the local experiment. Provider, CLI and offline checks pending. No live calls.
+
+Flash CLI implementation complete. Offline checks passed (three Flash groups, hidden-input PTY, five mock groups, nine core checks). Production CLI disabled by default. Confirmed live CLI success at 5d36c1a with 268 total tokens and one attempt. No real capture, private OCR or files authorized.

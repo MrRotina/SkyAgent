@@ -1,6 +1,6 @@
 # SkyAgent
 
-A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 includes an offline provider simulation. The macOS app retains optional on-device visual perception. There is no live model inference or action control.
+A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 includes an offline provider simulation. The macOS app retains optional on-device visual perception. The app has no model connection or action control. A separate experimental DeepSeek CLI can send one built-in synthetic image with explicit opt-in.
 
 ## Build and test
 
@@ -19,6 +19,10 @@ Width is capped at source size (display pixels or window points), preserving asp
 
 ## Local perception
 Before starting, choose 本地 OCR (off by default or 1/2/5/10 Hz) and 感知遮罩 (lower half by default or upper half). Only the unmasked half is analyzed. Preview still shows the original image. The UI shows rates, last analysis latency, text-region and changed-tile counts, replacements and failures. No recognized strings are displayed or saved. Heuristics can miss sensitive data. Use synthetic content for testing. See Docs/M2_VERIFICATION.md for permission limitations.
+
+## DeepSeek Flash preview
+
+Run `./Scripts/run-flash.sh` to build in disabled mode and `./Scripts/run-flash.sh test` for offline tests. No credentials are required for either. See [Flash verification and limits](Docs/M3_FLASH.md) before any paid trial. The CLI passed one live synthetic image trial.
 
 ## Offline provider demo
 

@@ -30,3 +30,7 @@ Run ./Scripts/test-core.sh and ./Scripts/test-perception.sh. With existing captu
 
 ## M3 offline
 Use ./Scripts/run-mock.sh for the demo and ./Scripts/run-mock.sh test for the independent suite. Confirm three successful simulated units and a fourth-request stop. Verify denied routes never invoke a spy, malformed replies cannot become results, and a timed-out worker cannot release its slot until it exits. See M3_VERIFICATION.md for scope.
+
+## M3 Flash
+
+Run ./Scripts/run-flash.sh test then python3 Scripts/test-flash-input.py. Run ./Scripts/run-mock.sh test and ./Scripts/test-core.sh for regressions. Confirm the no-argument build exits disabled. Do not run a paid trial as part of automated checks. See M3_FLASH.md.
