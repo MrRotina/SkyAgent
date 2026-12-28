@@ -1,3 +1,4 @@
+import SkyAgentFlashKit
 import SwiftUI
 import SkyAgentCapture
 import SkyAgentCore
@@ -14,6 +15,7 @@ struct CaptureView: View {
                 Label(status, systemImage: statusIcon)
                     .foregroundStyle(statusColor)
                 Spacer()
+                ModelButton()
                 Button("停止采集") { model.stop() }
                     .disabled(!model.canStop)
                 Button("开始采集") { model.start() }
