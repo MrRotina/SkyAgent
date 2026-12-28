@@ -10,5 +10,5 @@
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSScreenCaptureUsageDescription</key><string>SkyAgent only displays your selected screen locally after you start capture. It does not upload or save frames in M0.</string>
+<key>NSScreenCaptureUsageDescription</key><string>SkyAgent only displays your selected screen or window locally after you start capture. It does not upload or save frames in M1.</string>
 </dict></plist>

@@ -1,4 +1,6 @@
 import SwiftUI
+import SkyAgentCapture
+import SkyAgentCore
 
 @MainActor
 struct CaptureView: View {
@@ -18,6 +20,28 @@ struct CaptureView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.canStart)
             }
+
+            HStack {
+                Button(model.refreshing ? "正在刷新…" : "刷新来源") { model.refresh() }
+                    .disabled(!model.canConfigure)
+                Picker("采集来源", selection: Binding(get: { model.selectedID }, set: { model.select($0) })) {
+                    Text("请选择显示器或窗口").tag("")
+                    ForEach(model.sources) { source in
+                        Text(source.name).tag(source.id)
+                    }
+                }
+                .disabled(model.sources.isEmpty || !(model.canConfigure || model.canStop))
+            }
+            HStack {
+                Picker("目标 FPS", selection: $model.fps) {
+                    ForEach([5, 10, 15, 30], id: \.self) { rate in Text(String(rate)).tag(rate) }
+                }.pickerStyle(.segmented)
+                Picker("最大宽度", selection: $model.maximumWidth) {
+                    ForEach([640, 960, 1280, 1920, 2560, 3840], id: \.self) { width in
+                        Text("\(String(width)) px").tag(width)
+                    }
+                }.frame(width: 190)
+            }.disabled(!model.canConfigure)
 
             preview
             if case let .failed(message) = model.state {
@@ -44,14 +68,24 @@ struct CaptureView: View {
             .monospacedDigit()
             .frame(maxWidth: .infinity, alignment: .leading)
 
+            HStack {
+                Text("帧到预览")
+                if model.frame != nil || model.latency.p95 > 0 {
+                    Text(String(format: "P50 %.1f ms    P95 %.1f ms", model.latency.p50, model.latency.p95))
+                } else {
+                    Text("等待样本")
+                }
+                Spacer()
+            }.font(.callout).monospacedDigit()
+
             Divider()
-            Label("仅在你点击开始后采集主显示器。预览仅在本机处理，不保存画面、不上传。", systemImage: "lock.shield")
+            Label("刷新来源后选择并开始。切换来源会停止采集，需重新开始。画面仅本地预览，不保存、不上传。", systemImage: "lock.shield")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(20)
-        .frame(minWidth: 580, minHeight: 420)
+        .frame(minWidth: 680, minHeight: 550)
         .background {
             if model.state == .running {
                 Color.clear.onReceive(clock) { _ in model.poll() }
@@ -66,7 +100,7 @@ struct CaptureView: View {
                 Image(decorative: frame.image, scale: 1)
                     .resizable()
                     .scaledToFit()
-                    .accessibilityLabel("主显示器实时预览")
+                    .accessibilityLabel("所选来源实时预览")
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: "display")
@@ -87,7 +121,8 @@ struct CaptureView: View {
     private var metricValues: some View {
         Text("FPS \(model.metrics.framesPerSecond, format: .number.precision(.fractionLength(1)))")
         Text("接收 \(model.metrics.receivedFrames)")
-        Text("丢帧 \(model.metrics.droppedFrames)")
+        Text("覆盖 \(model.metrics.overwrites)")
+        Text("转换失败 \(model.metrics.conversionFailures)")
         if model.metrics.width > 0, model.metrics.height > 0 {
             Text("\(model.metrics.width) × \(model.metrics.height)")
                 .accessibilityLabel("分辨率 \(model.metrics.width) 乘 \(model.metrics.height)")
@@ -107,7 +142,7 @@ struct CaptureView: View {
 
     private var previewPlaceholder: String {
         switch model.state {
-        case .idle: return "开始采集后显示主显示器画面"
+        case .idle: return "刷新来源，选择显示器或窗口后开始采集"
         case .starting: return "正在连接屏幕采集"
         case .running: return "正在等待第一帧"
         case .stopping: return "正在结束采集"

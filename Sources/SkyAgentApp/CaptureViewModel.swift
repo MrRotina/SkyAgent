@@ -17,6 +17,13 @@ final class CaptureViewModel: ObservableObject {
     @Published private(set) var frame: PreviewFrame?
     @Published private(set) var metrics = CaptureMetrics()
 
+    @Published private(set) var sources: [CaptureSource] = []
+    @Published private(set) var selectedID = ""
+    @Published private(set) var refreshing = false
+    @Published var fps = 15
+    @Published var maximumWidth = 1280
+    @Published private(set) var latency = PreviewLatency()
+
     private let capture = MacScreenCapture()
     private var transition: Task<Void, Never>?
     private var exiting = false
@@ -33,12 +40,40 @@ final class CaptureViewModel: ObservableObject {
         transition != nil || state == .running
     }
 
-    var canStart: Bool {
-        guard !exiting, transition == nil else { return false }
+    var canConfigure: Bool {
+        guard !exiting, !refreshing, transition == nil else { return false }
         switch state {
         case .idle, .failed: return true
         case .starting, .running, .stopping: return false
         }
+    }
+
+    var canStart: Bool {
+        canConfigure && sources.contains { $0.id == selectedID }
+    }
+
+    func refresh() {
+        guard canConfigure else { return }
+        refreshing = true
+        Task { @MainActor in
+            do {
+                sources = try await capture.sources()
+                if !sources.contains(where: { $0.id == selectedID }) { selectedID = "" }
+                state = sources.isEmpty ? .failed("没有可用来源，请刷新重试。") : .idle
+            } catch {
+                sources = []
+                selectedID = ""
+                state = .failed(error.localizedDescription)
+            }
+            refreshing = false
+        }
+    }
+
+    func select(_ id: String) {
+        guard (canConfigure || canStop), id != selectedID else { return }
+        selectedID = id
+        // A new source always requires a fresh Start, especially for displays.
+        if canStop { stop() }
     }
 
     var canStop: Bool {
@@ -46,23 +81,24 @@ final class CaptureViewModel: ObservableObject {
     }
 
     func start() {
-        guard canStart else { return }
+        guard canStart, let source = sources.first(where: { $0.id == selectedID }) else { return }
+        let config = CaptureConfiguration(framesPerSecond: fps, maximumWidth: maximumWidth)
+        latency = PreviewLatency()
+        frame = nil
         metrics = CaptureMetrics()
         lastMetricsUpdate = 0
         startupError = nil
         state = .starting
         transition = Task { @MainActor in
             do {
-                try await capture.start(configuration: CaptureConfiguration())
+                try await capture.start(configuration: config, source: source)
                 if let startupError {
-                    await capture.stop()
-                    state = .failed(startupError)
+                    await finish(startupError)
                 } else {
                     state = .running
                 }
             } catch {
-                await capture.stop()
-                state = .failed(error.localizedDescription)
+                await finish(error.localizedDescription)
             }
             transition = nil
         }
@@ -76,6 +112,7 @@ final class CaptureViewModel: ObservableObject {
     func poll() {
         guard state == .running, !exiting else { return }
         if let latest = capture.takeLatestFrame() {
+            latency.record(milliseconds: max(0, Date().timeIntervalSince(latest.capturedAt)) * 1000)
             frame = latest
         }
         let now = ProcessInfo.processInfo.systemUptime
@@ -91,8 +128,7 @@ final class CaptureViewModel: ObservableObject {
         await transition?.value
         if state == .running {
             state = .stopping
-            await capture.stop()
-            state = .idle
+            await finish(nil)
         }
     }
 
@@ -105,13 +141,24 @@ final class CaptureViewModel: ObservableObject {
         beginStop(errorMessage: message)
     }
 
+    private func finish(_ message: String?) async {
+        frame = nil
+        var failures = [message].compactMap { $0 }
+        do {
+            try await capture.stop()
+        } catch {
+            failures.append("停止清理失败：\(error.localizedDescription)")
+        }
+        metrics = capture.metrics()
+        metrics.framesPerSecond = 0
+        state = failures.isEmpty ? .idle : .failed(failures.joined(separator: " · "))
+    }
+
     private func beginStop(errorMessage: String?) {
         state = .stopping
         frame = nil
         transition = Task { @MainActor in
-            await capture.stop()
-            metrics = capture.metrics()
-            state = errorMessage.map(State.failed) ?? .idle
+            await finish(errorMessage)
             transition = nil
         }
     }
