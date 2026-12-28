@@ -1,5 +1,8 @@
 # Changelog
 
+## M4 — first simulation slice
+- Added a separate synthetic board with typed plans, single-use confirmation, cancellation, emergency latch, simulated key release, outcome verification and bounded audit metadata. No OS input.
+
 ## M3 — selected-window preview
 - Added manual original-resolution window selection, local OCR and a separate single-frame DeepSeek grant. No automatic sampling or display fallback. Verified a dedicated synthetic window end to end. Fixed collapsed preview and helper shutdown order.
 

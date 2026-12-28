@@ -41,3 +41,6 @@ Use ./Scripts/run-flash.sh desktop-test for the in-process SwiftUI layout and in
 
 ## Manual window bridge
 Run ./Scripts/run-flash.sh bridge-test with generated pixels. Test only the dedicated helper for actual capture. See M3_WINDOW.md for the existing-permission check and separate operator trial.
+
+## M4 simulation
+Run ./Scripts/run-actions.sh test and build with ./Scripts/run-actions.sh. In the lab only, plan a mark, confirm a board clear, then press Esc during a simulated hold. Confirm the latch, release and unchanged completion count. See M4_LAB.md.

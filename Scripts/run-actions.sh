@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+build="$PWD/build/direct/actions"
+mkdir -p "$build/ModuleCache"
+flags=(-sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.0
+       -swift-version 5 -parse-as-library -module-cache-path "$build/ModuleCache")
+case "${1:-build}" in
+    test)
+        xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,Panel}.swift Tests/Actions/Checks.swift -o "$build/Checks"
+        exec "$build/Checks" ;;
+    build)
+        app="$PWD/build/SkyAgentActionLab.app"
+        mkdir -p "$app/Contents/MacOS"
+        xcrun swiftc "${flags[@]}" -O Sources/ActionLab/*.swift -o "$app/Contents/MacOS/SkyAgentActionLab"
+        cat > "$app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>SkyAgentActionLab</string>
+<key>CFBundleIdentifier</key><string>com.skyagent.actionlab</string>
+<key>CFBundleName</key><string>SkyAgentActionLab</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+</dict></plist>
+PLIST
+        codesign --force --sign - "$app"
+        codesign --verify --strict "$app"
+        echo "Built build/SkyAgentActionLab.app" ;;
+    *) exit 2 ;;
+esac
