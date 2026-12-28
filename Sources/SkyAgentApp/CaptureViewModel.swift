@@ -1,3 +1,4 @@
+import SkyAgentFlashKit
 import SkyAgentPerception
 import Foundation
 import SkyAgentCore
@@ -35,6 +36,66 @@ final class CaptureViewModel: ObservableObject {
         pipeline?.cancel()
         pipeline = nil
         perception = PerceptionSnapshot()
+    }
+
+    let testing = DesktopSession()
+    private let synthetic = SyntheticSource()
+    private var epoch = UUID()
+
+    func startSynthetic() {
+        guard canConfigure else { return }
+        refreshing = true
+        selectedID = ""
+        sources = []
+        Task {
+            do {
+                try synthetic.launch()
+                for _ in 0..<20 {
+                    try await Task.sleep(nanoseconds: 100_000_000)
+                    guard !exiting, synthetic.active else { break }
+                    let available = try await capture.sources()
+                    guard !exiting else { break }
+                    if let match = synthetic.bind(available) {
+                        sources = [match]
+                        selectedID = match.id
+                        refreshing = false
+                        start()
+                        return
+                    }
+                }
+                state = .failed("专用合成窗口不可用，已停止。")
+            } catch {
+                state = .failed(error.localizedDescription)
+            }
+            refreshing = false
+            synthetic.stop()
+        }
+    }
+
+    private func revokeFrame() {
+        epoch = UUID()
+        testing.resetSource(capturing: true)
+    }
+
+    func prepareFrame() {
+        if canConfigure { testing.resetSource(capturing: false); return }
+        let generation = epoch
+        guard canStop, selectedID.hasPrefix("window:"),
+              let source = sources.first(where: { $0.id == selectedID }),
+              let frame = frame else {
+            testing.resetSource(capturing: true)
+            return
+        }
+        let dedicated = synthetic.id == source.id
+        testing.freeze(frame.image, at: frame.capturedAt, source: source.name, synthetic: dedicated, verify: { [weak self] in
+            guard let self = self, self.epoch == generation,
+                  let current = try? await self.capture.sources() else { return false }
+            return current.contains(where: { $0.id == source.id && $0.name == source.name })
+        }) { [weak self] in
+            guard let self = self else { return false }
+            return self.epoch == generation && self.canStop && self.selectedID == source.id &&
+                (!dedicated || (self.synthetic.active && self.synthetic.id == source.id))
+        }
     }
 
     private let capture = MacScreenCapture()
@@ -84,6 +145,7 @@ final class CaptureViewModel: ObservableObject {
 
     func select(_ id: String) {
         guard (canConfigure || canStop), id != selectedID else { return }
+        revokeFrame()
         selectedID = id
         // A new source always requires a fresh Start, especially for displays.
         if canStop { stop() }
@@ -95,6 +157,7 @@ final class CaptureViewModel: ObservableObject {
 
     func start() {
         guard canStart, let source = sources.first(where: { $0.id == selectedID }) else { return }
+        revokeFrame()
         let config = CaptureConfiguration(framesPerSecond: fps, maximumWidth: maximumWidth)
         latency = PreviewLatency()
         frame = nil
@@ -147,6 +210,7 @@ final class CaptureViewModel: ObservableObject {
 
     func shutdown() async {
         exiting = true
+        revokeFrame()
         clearPerception()
         frame = nil
         await transition?.value
@@ -154,6 +218,7 @@ final class CaptureViewModel: ObservableObject {
             state = .stopping
             await finish(nil)
         }
+        synthetic.stop()
     }
 
     private func handleRuntimeError(_ message: String) {
@@ -166,6 +231,8 @@ final class CaptureViewModel: ObservableObject {
     }
 
     private func finish(_ message: String?) async {
+        revokeFrame()
+        if synthetic.id != nil { sources = []; selectedID = "" }
         frame = nil
         var failures = [message].compactMap { $0 }
         do {
@@ -173,12 +240,15 @@ final class CaptureViewModel: ObservableObject {
         } catch {
             failures.append("停止清理失败：\(error.localizedDescription)")
         }
+        // Keep the captured window alive until ScreenCaptureKit has detached.
+        synthetic.stop()
         metrics = capture.metrics()
         metrics.framesPerSecond = 0
         state = failures.isEmpty ? .idle : .failed(failures.joined(separator: " · "))
     }
 
     private func beginStop(errorMessage: String?) {
+        revokeFrame()
         clearPerception()
         state = .stopping
         frame = nil

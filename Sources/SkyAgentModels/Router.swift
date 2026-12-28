@@ -13,6 +13,7 @@ public struct Usage: Sendable {
 public actor ModelRouter {
     private let provider: ModelProvider
     public nonisolated let cloudEnabled: Bool
+    private let windowGrant: UUID?
     private let cloudFixture: Capability?
     private let timeout: UInt64
     private let retryLimit: Int
@@ -24,9 +25,10 @@ public actor ModelRouter {
     private var waiter: CheckedContinuation<Data, Error>?
 
     public init(provider: ModelProvider = MockProvider(), cloudEnabled: Bool = false,
-                cloudFixture: Capability? = nil, budget: Int = 8, timeoutMS: Int = 500, retries: Int = 1) {
+                cloudFixture: Capability? = nil, windowGrant: UUID? = nil, budget: Int = 8, timeoutMS: Int = 500, retries: Int = 1) {
         self.provider = provider
         self.cloudEnabled = cloudEnabled
+        self.windowGrant = windowGrant
         self.cloudFixture = cloudFixture
         totals = Usage(remaining: max(0, budget))
         timeout = UInt64(min(60_000, max(1, timeoutMS))) * 1_000_000
@@ -40,8 +42,12 @@ public actor ModelRouter {
         guard !request.cancelled, !Task.isCancelled else { throw ModelError.cancelled }
         let permitted = provider.location == .cloud && cloudEnabled &&
             cloudFixture == request.context.capability && [.image, .observation].contains(request.context.capability)
-        guard request.scope == .syntheticOnly, provider.location == .mock || permitted else {
-            throw ModelError.forbidden
+        switch request.scope {
+        case .confirmedWindow(let id):
+            guard permitted, cloudFixture == .image, windowGrant == id else { throw ModelError.forbidden }
+        case .syntheticOnly:
+            guard windowGrant == nil, provider.location == .mock || permitted else { throw ModelError.forbidden }
+        case .denied: throw ModelError.forbidden
         }
         guard request.required.isSubset(of: provider.capabilities) else { throw ModelError.unsupported }
         guard !running, active == nil else { throw ModelError.busy }

@@ -10,7 +10,7 @@ let package = Package(
     targets: [
         .target(name: "SkyAgentCore"),
         .target(name: "SkyAgentModels"),
-        .target(name: "SkyAgentFlashKit", dependencies: ["SkyAgentModels"], path: "Sources/SkyAgentFlash"),
+        .target(name: "SkyAgentFlashKit", dependencies: ["SkyAgentModels", "SkyAgentPerception"], path: "Sources/SkyAgentFlash"),
         .executableTarget(name: "SkyAgentFlash", dependencies: ["SkyAgentFlashKit"], path: "Sources/FlashCommand"),
         .executableTarget(name: "SkyAgentMock", dependencies: ["SkyAgentModels"]),
         .target(name: "SkyAgentCapture", dependencies: ["SkyAgentCore"]),

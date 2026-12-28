@@ -3,6 +3,20 @@ import AppKit
 final class Pattern: NSView {
     var tick = 0
     override func draw(_ dirtyRect: NSRect) {
+        if CommandLine.arguments.contains("--bridge") {
+            NSColor.white.setFill()
+            bounds.fill()
+            let first = tick / 600 % 2 == 0
+            for left in [true, false] {
+                (first == left ? NSColor.red : NSColor.blue).setFill()
+                NSRect(x: left ? 0 : 480, y: 270, width: 480, height: 270).fill()
+            }
+            ("SECRET" as NSString).draw(at: NSPoint(x: 100, y: 80),
+                withAttributes: [.font: NSFont.boldSystemFont(ofSize: 60), .foregroundColor: NSColor.black])
+            NSColor.orange.setFill()
+            NSRect(x: tick % 850, y: 0, width: 80, height: 40).fill()
+            return
+        }
         NSColor.systemIndigo.setFill()
         bounds.fill()
         NSColor.systemOrange.setFill()

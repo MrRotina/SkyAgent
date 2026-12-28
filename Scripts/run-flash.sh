@@ -11,12 +11,15 @@ flags=(-sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.
 xcrun swiftc "${flags[@]}" -emit-module -emit-library -static -module-name SkyAgentModels \
     -emit-module-path "$build/SkyAgentModels.swiftmodule" Sources/SkyAgentModels/*.swift \
     -o "$build/libSkyAgentModels.a"
+xcrun swiftc "${flags[@]}" -emit-module -emit-library -static -module-name SkyAgentPerception \
+    -emit-module-path "$build/SkyAgentPerception.swiftmodule" Sources/SkyAgentPerception/*.swift -o "$build/libSkyAgentPerception.a"
+if [[ "${1:-}" == bridge-test ]]; then entry=Tests/Models/BridgeChecks.swift; fi
 if [[ "${1:-}" == desktop-test ]]; then entry=Tests/Models/DesktopChecks.swift; fi
 if [[ "$entry" == Tests/* ]]; then
-    xcrun swiftc "${flags[@]}" -I "$build" -L "$build" -lSkyAgentModels Sources/SkyAgentFlash/*.swift "$entry" -o "$build/$(basename "$entry" .swift)"
+    xcrun swiftc "${flags[@]}" -I "$build" -L "$build" -lSkyAgentModels -lSkyAgentPerception Sources/SkyAgentFlash/*.swift "$entry" -o "$build/$(basename "$entry" .swift)"
 else
     xcrun swiftc "${flags[@]}" -I "$build" -emit-module -emit-library -static -module-name SkyAgentFlashKit \
         -emit-module-path "$build/SkyAgentFlashKit.swiftmodule" Sources/SkyAgentFlash/*.swift -o "$build/libSkyAgentFlashKit.a"
-    xcrun swiftc "${flags[@]}" -I "$build" -L "$build" -lSkyAgentFlashKit -lSkyAgentModels "$entry" -o "$build/CLI"
+    xcrun swiftc "${flags[@]}" -I "$build" -L "$build" -lSkyAgentFlashKit -lSkyAgentModels -lSkyAgentPerception "$entry" -o "$build/CLI"
 fi
 exec "$build/$(basename "$entry" .swift)" "$@"

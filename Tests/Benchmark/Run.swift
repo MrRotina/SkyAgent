@@ -13,6 +13,39 @@ func benchmark(_ model: CaptureViewModel) async {
         for p in children where p.isRunning { p.terminate() }
         exit(1)
     }
+    if CommandLine.arguments.contains("--bridge-check") {
+        model.startSynthetic()
+        for _ in 0..<120 where model.frame == nil {
+            model.poll()
+            await pause(100)
+        }
+        guard model.canStop, model.selectedID.hasPrefix("window:"), model.frame != nil
+        else { await fail("dedicated source") }
+        await pause(500)
+        model.poll()
+        if let image = model.frame?.image { log("synthetic size \(image.width)x\(image.height)") }
+        model.prepareFrame()
+        for _ in 0..<100 where !model.testing.hasFrozenWindow { await pause(100) }
+        guard model.testing.hasFrozenWindow else { await fail("selected window " + model.testing.frameCheckStatus) }
+        model.stop()
+        guard !model.testing.hasFrozenWindow else { await fail("revoke") }
+        await model.shutdown()
+        guard model.frame == nil, model.metrics.framesPerSecond == 0, model.selectedID.isEmpty,
+              !model.canStop else { await fail("residual capture") }
+        #if CLEANUP_FAULT
+        guard case .failed(let message) = model.state, message.contains("injected-stop"),
+              message.contains("injected-detach") else { await fail("lost cleanup failure") }
+        log("PASS retained stop and detach faults")
+        #else
+        guard model.state == .idle else { await fail("stop state") }
+        let count = model.metrics.receivedFrames
+        await pause(350)
+        model.poll()
+        guard count == model.metrics.receivedFrames else { await fail("late frames") }
+        log("PASS dedicated capture, freeze, revoke, idle and frozen counters")
+        #endif
+        exit(0)
+    }
     for _ in 0..<2 {
         let p = Process()
         p.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("SyntheticPattern")

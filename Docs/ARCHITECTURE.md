@@ -40,6 +40,12 @@ FlashTransport separates payload construction from the official HTTPS client. Cr
 
 ## Desktop test boundary
 
-CaptureView hosts ModelButton without passing any data or bindings. Its StateObject lives outside the sheet, so closing and reopening the panel cannot replenish the one-attempt allowance. DesktopSession is main-actor isolated and submits a closed Fixture.image through the shared router. Offline simulation uses MockProvider. Only the explicit paid button creates an official client. No screen or OCR path exists in FlashKit. The panel displays local labels, token counts and estimates without rendering server error text. The answer cannot trigger actions.
+CaptureViewModel owns DesktopSession outside the sheet, so closing and reopening the panel cannot replenish the one-attempt allowance. DesktopSession is main-actor isolated and submits a closed Fixture.image through the shared router. Offline simulation uses MockProvider. Only the explicit paid button creates an official client. No screen or OCR path exists in FlashKit. The panel displays local labels, token counts and estimates without rendering server error text. The answer cannot trigger actions.
 
 The secure field is cleared on dispatch, revocation or dismissal. A running transport may hold in-memory copies until cleanup. No credential storage is configured. Cancellation requests stop the client and do not refund a reserved attempt or guarantee server cancellation.
+
+## Manual original window frame
+
+CaptureViewModel freezes its single latest PreviewFrame only on explicit selection. One detached preparation at a time, no queued frames or periodic inference. WindowAnalysis uses the Vision reader on the full frame, separately from M2 filtering. SelectedFrame keeps normalized local regions and an in-memory PNG. Its preview decodes that PNG. The upload body contains that same PNG and a fixed instruction, never the source label, OCR array, timestamp or credentials in the prompt.
+
+A dedicated child is matched by PID and window identity. Other selected windows require their own explicit confirmation. Display IDs cannot enter this route. DesktopSession checks capture epoch and source identity, re-enumerates the window before dispatch and binds one UUID to consent, router and provider. Switching, stopping, dismissal and source failure invalidate the selection and cancel pending work. A late response cannot repopulate a new session. Cancellation cannot recall bytes already transmitted. The provider accepts only a bounded, single-field summary for general windows or a two-color verdict for the dedicated fixture. Returned text has no action path.

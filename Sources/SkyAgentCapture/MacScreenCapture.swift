@@ -180,6 +180,7 @@ public final class MacScreenCapture {
             // If Stop arrives during an async start, stop the stream immediately after start settles.
             _ = await candidate.startTask?.result
             if let stream = candidate.stream, let output = candidate.output {
+                var stopError: NSError?
                 if candidate.didStart {
                     do {
                         try await stream.stopCapture()
@@ -187,7 +188,7 @@ public final class MacScreenCapture {
                         throw CaptureError.cleanup(["injected-stop"])
                         #endif
                     }
-                    catch { failures.append("停止采集失败：\(error.localizedDescription)") }
+                    catch { stopError = error as NSError }
                 }
                 do {
                     try stream.removeStreamOutput(output, type: .screen)
@@ -197,6 +198,15 @@ public final class MacScreenCapture {
                 }
                 catch { failures.append("移除输出失败：\(error.localizedDescription)") }
                 await output.drain()
+                if let error = stopError {
+                    // Only the SDK state error with a terminal callback and successful
+                    // detach is redundant. Preserve all other failures, including the
+                    // original runtime error reported by the delegate.
+                    if error.domain != SCStreamErrorDomain || error.code != -3808 ||
+                        !output.receivedStop || !failures.isEmpty {
+                        failures.append("停止采集失败：\(error.localizedDescription)")
+                    }
+                }
                 stoppedMetrics = output.metrics()
             }
             candidate.stream = nil
@@ -252,6 +262,8 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
     private let mailbox = LatestFrameMailbox<PreviewFrame>()
     private let onError: @Sendable (String) -> Void
     private var isOpen = true
+    private var stopped = false
+    var receivedStop: Bool { lock.withLock { stopped } }
     private var receivedFrames: UInt64 = 0
     private var conversionFailures: UInt64 = 0
     private var arrivals: [TimeInterval] = []
@@ -303,6 +315,7 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
+        lock.withLock { stopped = true }
         if close() {
             onError(error.localizedDescription)
         }
