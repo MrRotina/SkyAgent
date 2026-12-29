@@ -160,3 +160,19 @@ App-side view model and SwiftUI component compiled in an isolated release build.
 ## Draft home · mounted offline pair panel
 
 Merged main through PR #38. Developer mode now opens the local color review sheet, independently of the existing four-step board. Default mode never requests a review feed. Four injected capture groups and 17 session groups passed. Isolated release build passed and the final app linked with warnings treated as errors. Actual GUI presentation and live source timing remain pending. See [review limits](Docs/FLASH_PAIR.md).
+
+## Offline structured visual proposals
+
+Added a provider-neutral mock proposal boundary with a restricted text goal and synthetic indexed image. Three visual groups and 26 existing session/action/guard groups passed. Separate module checks passed. Interactive CLI harness verified 4/4 memory receipts, blocking every pre-confirmation advance. The mirrored marker moved the proposed x coordinate from 239 to 79. See the later restricted CLI trial for real model evidence. Real targets remain untested. See [constraints](Docs/M4_LAB.md).
+
+## Single synthetic visual proposal · offline acceptance
+
+The [independent CLI](Docs/VISUAL_CLI.md) passed injected PNG, strict schema, budget, expiry, one-shot, refusal, timeout and memory-only review checks. Existing visual and Flash tests passed. No live request or real credential used. A separate operator trial at cffe906 verified one live proposal at (240, 80) in 734 ms, 424 tokens, estimated USD 0.0001785. Zero steps executed. General planning and real execution remain unverified.
+
+## Model proposal review
+
+The observable four-step review state is wired to the synthetic plan CLI. Seven binding and failure checks passed alongside offline CLI 4/4 and the existing visual regressions. No additional cloud request. Home screen wiring and GUI acceptance remain pending.
+
+## Draft home · proposal review through PR #42
+
+The main task field routes constrained visual goals to ProposalReview using the offline RasterPlanner and a new synthetic board. Pause discards the grant and requires fresh planning. No capture feed or cloud credential is connected to this path. On the target Mac 19 session groups, 3 visual groups, 4 capture-pair groups and isolated release compilation with strict signature verification passed. The [GUI checklist](README.md#home-visual-review--draft-gui-checklist) remains pending. No GUI launch or live model call in this batch.

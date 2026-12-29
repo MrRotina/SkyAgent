@@ -1,0 +1,137 @@
+#if canImport(SkyAgentActions)
+import SkyAgentActions
+#endif
+import SwiftUI
+
+/// Only a freshly generated memory board can enter this route.
+@MainActor final class HomeProposal: ObservableObject {
+    let goal: String
+    @Published private(set) var review: ProposalReview?
+    @Published private(set) var message = ""
+    private(set) var steps = [String]()
+    private let clock: () -> TimeInterval
+    private var next = 0.0
+    private(set) var paused = false
+    private var retired: ProposalReview?
+
+    init(_ goal: String, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.goal = goal
+        self.clock = clock
+        rebuild()
+    }
+
+    func rebuild() {
+        guard review == nil, retired?.draining != true, retired?.released != false else { return }
+        paused = false
+        retired = nil
+        let board = BoardTask(clock: clock)
+        let frame = VisualFixture(source: board.boardID, time: clock())
+        guard goal.utf8.count <= 32, let request = VisualRequest(goal, frame: frame),
+              let data = try? RasterPlanner().propose(request),
+              let staged = ProposalReview(data, request: request, board: board,
+                  current: { (frame.source, frame.id) }, clock: clock),
+              let plan = try? JSONDecoder().decode(VisualProposal.self, from: data),
+              let x = plan.commands[0].x, let y = plan.commands[0].y, let ms = plan.commands[3].ms
+        else {
+            message = "任务格式错误。请使用 visual blue 3 B，颜色限 blue 或 red，滚动 1–8 行，样本限 A 或 B。"
+            return
+        }
+        steps = ["点击 (\(x), \(y))", "在该点滚动 \(request.lines) 行",
+                 "输入样本 \(request.sample)", "Shift + → 持续 \(ms) 毫秒"]
+        message = ""
+        review = staged
+    }
+
+    func remaining(_ item: ProposalReview) -> Double { max(0, 10 - (clock() - item.captured)) }
+    var cooling: Bool { clock() < next }
+
+    func approve(_ id: UUID) {
+        guard !cooling, let item = review, item.confirm(id) else { return }
+        next = clock() + 0.51
+        if !item.advance(id) { item.stop() }
+    }
+
+    func revoke(paused: Bool) {
+        if let item = review {
+            item.stop()
+            retired = item
+            review = nil
+        }
+        self.paused = paused
+        steps = []
+        message = paused ? "已暂停，原授权已撤销。重新规划会使用新画板，从第一步重新审核。" : "已停止，原授权已撤销。"
+    }
+}
+
+@MainActor struct HomeProposalPanel: View {
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var model: HomeProposal
+    let stopCapture: (@MainActor () -> Void)?
+    init(goal: String, stopCapture: (@MainActor () -> Void)?) {
+        self.stopCapture = stopCapture
+        _model = StateObject(wrappedValue: HomeProposal(goal))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("视觉计划 · 离线模拟").font(.title2.bold())
+            Text("仅限 320 × 160 合成内存画板。无云请求，不控制系统。")
+            if let item = model.review {
+                ReviewSteps(model: model, item: item).id(item.ticket)
+            } else {
+                Text(model.message).foregroundStyle(.orange)
+                if model.paused {
+                    Button("重新规划并审核") { model.rebuild() }
+                }
+            }
+            HStack {
+                Button("停止", role: .destructive) { model.revoke(paused: false) }
+                if let stop = stopCapture { Button("停止采集") { model.revoke(paused: false); stop() } }
+                Spacer()
+                Button("关闭") { model.revoke(paused: false); dismiss() }
+            }
+        }
+        .padding(24).frame(width: 510)
+        .onDisappear { model.revoke(paused: false) }
+    }
+}
+
+@MainActor private struct ReviewSteps: View {
+    let model: HomeProposal
+    @ObservedObject var item: ProposalReview
+    @State private var cooling = false
+    @State private var remaining = 10
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(model.goal).font(.headline)
+            ForEach(model.steps.indices, id: \.self) { i in
+                Label(model.steps[i], systemImage: i < item.receipts.count ? "checkmark.circle.fill" :
+                        i == item.receipts.count ? "arrow.right.circle" : "circle")
+            }
+            Divider()
+            switch item.phase {
+            case .review:
+                if let token = item.token {
+                    HStack {
+                        Button("确认第 \(item.receipts.count + 1) 步并模拟") { model.approve(token) }
+                            .buttonStyle(.borderedProminent).disabled(cooling)
+                        Text("剩余 \(remaining) 秒").monospacedDigit()
+                    }
+                }
+            case .pending, .ready: Text("正在核验本步结果…")
+            case .complete: Text("已核验 4/4 步，模拟按键已释放。").foregroundStyle(.green)
+            case .failed: Text("步骤验证失败，已中止。请关闭并重新规划。").foregroundStyle(.red)
+            default: Text("计划过期或已撤销。请关闭并重新规划。").foregroundStyle(.orange)
+            }
+            if [.review, .pending, .ready].contains(item.phase) {
+                Button("暂停") { model.revoke(paused: true) }
+            }
+        }
+        .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in
+            item.refresh()
+            cooling = model.cooling
+            remaining = Int(ceil(model.remaining(item)))
+        }
+    }
+}

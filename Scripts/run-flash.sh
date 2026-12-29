@@ -25,7 +25,13 @@ if [[ "${1:-}" == capture-pair-test ]]; then
     flags+=(-D CAPTURE_PAIR_CHECK Sources/FlashPair/{Pair,CaptureTrial}.swift Sources/SkyAgentApp/{SyntheticPairFeed,PairReview}.swift
             Sources/SkyAgentSession/{FrameBridge,ObservationFlow,SyntheticReading}.swift)
 fi
-if [[ "$entry" == Tests/* || "$entry" == Sources/FlashPair/* ]]; then
+if [[ "${1:-}" == visual-cli || "${1:-}" == visual-test ]]; then
+    entry=Tests/Models/VisualFlashChecks.swift
+    if [[ "$1" == visual-cli ]]; then entry=Sources/FlashVisual/VisualCLI.swift; shift; fi
+    flags+=(Sources/ActionLab/{Actions,SessionBoard}.swift Sources/SkyAgentSession/{VisualPlan,ProposalReview}.swift
+            Sources/FlashVisual/VisualFlash.swift)
+fi
+if [[ "$entry" == Tests/* || "$entry" == Sources/FlashPair/* || "$entry" == Sources/FlashVisual/* ]]; then
     xcrun swiftc "${flags[@]}" -I "$build" -L "$build" -lSkyAgentModels -lSkyAgentPerception Sources/SkyAgentFlash/*.swift "$entry" -o "$build/$(basename "$entry" .swift)"
 else
     xcrun swiftc "${flags[@]}" -I "$build" -emit-module -emit-library -static -module-name SkyAgentFlashKit \

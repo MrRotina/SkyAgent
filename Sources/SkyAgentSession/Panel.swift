@@ -4,6 +4,7 @@ public struct TaskHome {
     struct Request: Identifiable {
         let id = UUID()
         let text: String
+        var visual: Bool { text == "visual" || text.hasPrefix("visual ") }
     }
 
     public var diagnostics = false
@@ -51,6 +52,8 @@ public struct TaskHome {
                 Label("离线任务", systemImage: "checklist").font(.title3.bold())
                 Spacer()
                 if home.diagnostics { Button("合成窗口四步模拟") { reviewingBoard = true } }
+                Button("视觉示例") { home.input = "visual blue 3 B" }
+                    .disabled(!home.input.isEmpty)
                 Button("任务与存档") { home.openArchive() }
             }
             HStack {
@@ -68,8 +71,12 @@ public struct TaskHome {
             BoardReviewPanel(feed: feed, stopCapture: stopCapture)
         }
         .sheet(item: $home.request) { item in
-            TaskPanel(feed: feed, claim: claim, initial: item.text,
-                      diagnostics: home.diagnostics, stopCapture: stopCapture)
+            if item.visual {
+                HomeProposalPanel(goal: item.text, stopCapture: stopCapture)
+            } else {
+                TaskPanel(feed: feed, claim: claim, initial: item.text,
+                          diagnostics: home.diagnostics, stopCapture: stopCapture)
+            }
         }
     }
 

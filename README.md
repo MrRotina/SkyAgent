@@ -65,3 +65,18 @@ For an offline two-image Flash rehearsal use `Scripts/run-flash.sh pair-cli --of
 ### Draft offline frame review
 
 Enable 开发者模式, choose 960 px, start 专用合成采集 and open 双帧离线审核 once a frame arrives. Use 冻结当前帧 and 确认本帧 within two seconds. After cooldown repeat for the second frame. The panel checks colors locally without credentials. 撤销 or 关闭 ends review only. 停止采集 also stops the source.
+
+For an offline, reviewed visual plan try `visual blue 3 B` in `Scripts/run-session.sh interactive`. Only a synthetic memory board is used. See [commands and safety checks](Docs/M4_LAB.md).
+
+The [visual proposal CLI](Docs/VISUAL_CLI.md) supports an offline rehearsal and a separately enabled, one-request synthetic vision test. It defaults to suggestion-only review, with no system input.
+
+### Home visual review · draft GUI checklist
+
+Use an unlocked Mac and the release build from this branch. This checklist remains pending. No recording, permissions, credentials or live provider are needed.
+
+1. Launch with capture idle. Confirm developer controls are hidden. Click 视觉示例 and check that it fills an empty input without submitting. Click 生成计划.
+2. Check the offline 320 × 160 board notice, ten-second lifetime, current step and four proposed actions for `visual blue 3 B`. Expect (239, 79), three lines at that point, B and Shift+Right for 100 ms. This local integer centroid differs from the separate live CLI trial. No step should run on open.
+3. Confirm each step individually, waiting at least 0.6 s between clicks. Check each receipt, then 4/4 and release. No real cursor, text input or network request is expected.
+4. On a new attempt, pause after step one. Replan and verify a fresh review from step one without automatic execution. Stop and close. Reopen and wait over ten seconds. Verify expiration blocks approval.
+5. Try `visual green 3 B` and verify a format error with no action. Try `visual red 1 A` and verify (79, 79). Close without approval.
+6. Verify 检查 2 still opens the legacy task path. Toggle 开发者模式 to check the separate diagnostics. Leave capture idle and close the panel.

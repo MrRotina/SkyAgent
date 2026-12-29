@@ -35,6 +35,7 @@ import Foundation
         fatalError("test timed out")
     }
     static func main() async throws {
+        await homeProposal()
         var home = TaskHome()
         precondition(!home.diagnostics && !home.canSubmit)
         home.input = "  "
@@ -680,5 +681,55 @@ extension Checks {
             precondition(vm.phase == (drop ? .stopped : .complete))
         }
         print("PASS view model four fresh receipts, duplicate refusal and mid-chord source loss")
+    }
+}
+
+extension Checks {
+    static func homeProposal() async {
+        var home = TaskHome()
+        home.input = "visual blue 3 B"
+        home.submit()
+        precondition(home.request?.visual == true && !home.diagnostics)
+        let bad = HomeProposal("visual green 3 B")
+        precondition(bad.review == nil && !bad.message.isEmpty)
+        var now = 100.0
+        let model = HomeProposal(home.request!.text, clock: { now })
+        let first = model.review!
+        let old = first.token!
+        precondition(model.steps.count == 4 && model.steps[0].contains("239, 79"))
+        precondition(!first.advance(old))
+        model.revoke(paused: true)
+        precondition(model.paused && first.phase == .stopped && first.released)
+        model.rebuild()
+        let active = model.review!
+        model.approve(old)
+        precondition(active.frame != first.frame && active.source != first.source &&
+                     active.phase == .review && active.receipts.isEmpty)
+        for i in 1...4 {
+            model.approve(active.token!)
+            await wait { !active.draining }
+            active.refresh()
+            precondition(active.receipts.count == i && active.released)
+            if i < 4 {
+                model.approve(active.token!)
+                precondition(active.phase == .review)
+            }
+            now += 0.6
+        }
+        precondition(active.phase == .complete)
+        print("PASS visual home route, strict syntax, preview, pause, fresh identities, rate and 4 receipts")
+        let red = HomeProposal("visual red 1 A", clock: { now })
+        let item = red.review!
+        precondition(red.steps[0].contains("79, 79"))
+        now += 11
+        red.approve(item.token!)
+        precondition(item.phase == .stopped && item.receipts.isEmpty)
+        let queued = HomeProposal("visual red 1 A")
+        let pending = queued.review!
+        queued.approve(pending.token!)
+        queued.revoke(paused: false)
+        await wait { !pending.draining }
+        precondition(queued.review == nil && !queued.paused && pending.released && pending.receipts.isEmpty)
+        print("PASS visual home expiry and queued stop")
     }
 }
