@@ -88,6 +88,19 @@ private final class TargetView: NSView {
                 let screen = CGPoint(x: x,y: y)
                 let local = w.convertPoint(fromScreen: screen)
                 let mode = fields[5]
+                if CommandLine.arguments.dropFirst().first == "--check-only" {
+                    guard mode == "inspect", view.down == 0, view.up == 0, !view.invalid,
+                          app.isActive, w.isKeyWindow, w.firstResponder === view,
+                          w.windowNumber == number, w.frame == rect, w.backingScaleFactor == 2,
+                          (0...1).contains(Date().timeIntervalSince1970 - stamp),
+                          abs(local.x - view.center.x) <= 1, abs(local.y - view.center.y) <= 1,
+                          NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == number,
+                          view.hitTest(local) === view else { exit(10) }
+                    print(generation, number, "CHECK", 0, 0)
+                    fflush(stdout)
+                    bytes.removeAll()
+                    continue
+                }
                 if mode == "cover" {
                     cover.setFrameOrigin(CGPoint(x: x-32, y: y-32))
                     cover.orderFrontRegardless()

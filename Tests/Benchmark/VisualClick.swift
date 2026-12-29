@@ -37,10 +37,11 @@ private func centroid(_ image: CGImage, rect: CGRect, blue: Bool) throws -> CGPo
 @MainActor func visualClick() async -> Never {
     let args = CommandLine.arguments
     guard args.count == 3, args[1] == "--visual-click",
-          ["cover","blur","expired","stop","--confirm-once"].contains(args[2]) else { exit(2) }
+          ["inspect","cover","blur","expired","stop","--confirm-once"].contains(args[2]) else { exit(2) }
     let mode = args[2] == "--confirm-once" ? "commit" : args[2]
     let child = Process(), request = Pipe(), response = Pipe()
     child.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("ClickTarget")
+    if mode == "inspect" { child.arguments = ["--check-only"] }
     child.standardInput = request
     child.standardOutput = response
     let capture = MacScreenCapture()
@@ -75,35 +76,60 @@ private func centroid(_ image: CGImage, rect: CGRect, blue: Bool) throws -> CGPo
         for _ in 0..<60 where capture.metrics().receivedFrames == 0 { try await Task.sleep(nanoseconds: 25_000_000) }
         guard let frame = capture.takeLatestFrame() else { throw ClickFailure.frame }
         let point = try centroid(frame.image, rect: rect, blue: false)
-        if mode == "expired" { try await Task.sleep(nanoseconds: 1_100_000_000) }
-        @MainActor func permits(_ generation: String) -> Bool {
-            !consumed && generation == ready[0] && child.isRunning && source.id == id &&
-            NSWorkspace.shared.frontmostApplication?.processIdentifier == child.processIdentifier &&
-            NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == number &&
-            (0...1).contains(Date().timeIntervalSince(frame.capturedAt))
-        }
-        guard !permits(UUID().uuidString), mode == "expired" ? !permits(ready[0]) : permits(ready[0])
-        else { throw ClickFailure.command }
-        consumed = true
-        let command = "\(ready[0]) \(number) \(frame.capturedAt.timeIntervalSince1970) \(point.x) \(point.y) \(mode)\n"
-        try request.fileHandleForWriting.write(contentsOf: Data(command.utf8))
-        let reply = try await receive()
-        guard !permits(ready[0]) else { throw ClickFailure.command }
-        if mode == "commit" {
-            guard reply == [ready[0],"MARK","1","1"] else { throw ClickFailure.receipt }
-            print("ACK one down and one up")
-            fflush(stdout)
-            var verified = false
-            for _ in 0..<50 {
-                try await Task.sleep(nanoseconds: 25_000_000)
-                guard let after = capture.takeLatestFrame(), after.capturedAt > frame.capturedAt,
-                      let mark = try? centroid(after.image, rect: rect, blue: true) else { continue }
-                verified = abs(mark.x-point.x) <= 1 && abs(mark.y-point.y) <= 1
-                break
+        if mode == "inspect" {
+            guard NSScreen.screens.count == 1, let screen = NSScreen.screens.first,
+                  screen.frame.origin == .zero, screen.backingScaleFactor == 2,
+                  let tag = UUID(uuidString: ready[0]) else { throw ClickFailure.target }
+            @MainActor func check() async throws -> PIDCheck.State {
+                guard child.isRunning, source.id == id else { throw ClickFailure.target }
+                let query = "\(ready[0]) \(number) \(frame.capturedAt.timeIntervalSince1970) \(point.x) \(point.y) inspect\n"
+                try request.fileHandleForWriting.write(contentsOf: Data(query.utf8))
+                let reply = try await receive()
+                guard reply == [ready[0], ready[1], "CHECK", "0", "0"] else { throw ClickFailure.receipt }
+                return PIDCheck.State(pid: child.processIdentifier, window: number, generation: tag,
+                    frame: frame.capturedAt, rect: rect, point: point,
+                    foreground: NSWorkspace.shared.frontmostApplication?.processIdentifier == child.processIdentifier,
+                    ownsPoint: NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == number,
+                    active: child.isRunning, controllerTrusted: false, targetVerified: false)
             }
-            guard verified else { throw ClickFailure.receipt }
+            let first = try await check()
+            let second = try await check()
+            var locked = PIDCheck(first)
+            guard first == second, first.active, first.foreground, first.ownsPoint,
+                  !locked.rehearse(first: first, second: second, now: Date(), primaryHeight: screen.frame.height),
+                  PIDCheck.regression(second, height: screen.frame.height) else { throw ClickFailure.command }
+            print("PASS two fixture checks, 12 injected faults at both checks, expiry and replay, unposted pair")
         } else {
-            guard reply == [ready[0],"DENIED","0","0"] else { throw ClickFailure.receipt }
+            if mode == "expired" { try await Task.sleep(nanoseconds: 1_100_000_000) }
+            @MainActor func permits(_ generation: String) -> Bool {
+                !consumed && generation == ready[0] && child.isRunning && source.id == id &&
+                NSWorkspace.shared.frontmostApplication?.processIdentifier == child.processIdentifier &&
+                NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == number &&
+                (0...1).contains(Date().timeIntervalSince(frame.capturedAt))
+            }
+            guard !permits(UUID().uuidString), mode == "expired" ? !permits(ready[0]) : permits(ready[0])
+            else { throw ClickFailure.command }
+            consumed = true
+            let command = "\(ready[0]) \(number) \(frame.capturedAt.timeIntervalSince1970) \(point.x) \(point.y) \(mode)\n"
+            try request.fileHandleForWriting.write(contentsOf: Data(command.utf8))
+            let reply = try await receive()
+            guard !permits(ready[0]) else { throw ClickFailure.command }
+            if mode == "commit" {
+                guard reply == [ready[0],"MARK","1","1"] else { throw ClickFailure.receipt }
+                print("ACK one down and one up")
+                fflush(stdout)
+                var verified = false
+                for _ in 0..<50 {
+                    try await Task.sleep(nanoseconds: 25_000_000)
+                    guard let after = capture.takeLatestFrame(), after.capturedAt > frame.capturedAt,
+                          let mark = try? centroid(after.image, rect: rect, blue: true) else { continue }
+                    verified = abs(mark.x-point.x) <= 1 && abs(mark.y-point.y) <= 1
+                    break
+                }
+                guard verified else { throw ClickFailure.receipt }
+            } else {
+                guard reply == [ready[0],"DENIED","0","0"] else { throw ClickFailure.receipt }
+            }
         }
         try await capture.stop()
         let count = capture.metrics().receivedFrames
