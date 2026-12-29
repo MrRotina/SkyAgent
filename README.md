@@ -2,6 +2,10 @@
 
 A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 includes an offline provider simulation. The macOS app retains optional on-device visual perception. The desktop panel and DeepSeek CLI can send a built-in synthetic image with explicit opt-in. The desktop panel can also freeze an explicitly selected window for local analysis. Sending its full unmasked PNG to DeepSeek requires a separate per-frame confirmation. The desktop 动作试验 window defaults to a simulated center click on its own blank board. Explicit confirmation permits one in-window AppKit center click per process. No cross-app input is available. A separate M4 lab simulates actions in memory.
 
+## Offline task preview
+
+Open **离线任务**, select 检查样本 or 比较样本, review the steps, then click 确认计划 and 执行下一步. Each step uses a synthetic receipt. Simulated voice buttons let you pause, change the goal or stop. Reconnection needs manual recovery. Closing clears the task. The panel has no audio, network, capture or action connection. See [offline session checks](Docs/M5_OFFLINE.md).
+
 ## Build and test
 
 Apple Silicon, macOS 13 or later. On the current Mac the Xcode 14.2 toolchain (Swift 5.7.2, SDK 13.1) compiles the M0 code. The project also includes a SwiftPM 5.9 manifest and a compatibility 5.7 manifest. The newer CLT 6.0.3 on this Mac has a duplicate SwiftBridging module map and SwiftPM's nested manifest sandbox cannot run in the managed environment. The scripts use Xcode's direct compiler without changing the machine's global configuration.

@@ -1,5 +1,9 @@
 # Changelog
 
+## M5 offline tasks (partial)
+
+- Added desktop and CLI plan review, simulated interruptions, manual recovery and bounded verified history. Updated the Swift 5.7 manifest to share the session and action libraries with the app.
+
 ## M4 — desktop board (local AppKit verified)
 
 - Added a guarded one-plan synthetic window to SkyAgent with local Esc, deadlines and a disabled-by-default native path.

@@ -1,5 +1,6 @@
 import SkyAgentFlashKit
 import SkyAgentActions
+import SkyAgentSessionKit
 import SwiftUI
 import SkyAgentCapture
 import SkyAgentCore
@@ -16,6 +17,7 @@ struct CaptureView: View {
                 Label(status, systemImage: statusIcon)
                     .foregroundStyle(statusColor)
                 Spacer()
+                OfflineTaskButton()
                 DesktopActionButton()
                 Button("专用合成采集") { model.startSynthetic() }
                     .disabled(!model.canConfigure)
