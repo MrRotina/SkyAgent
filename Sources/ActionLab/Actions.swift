@@ -12,21 +12,31 @@ enum Action: Equatable {
     enum Key: String { case space, left, right }
     case point(x: Int, y: Int)
     case hold(Key, milliseconds: Int)
+    enum Chord: String { case shiftLeft, shiftRight }
+    case scroll(x: Int, y: Int, lines: Int)
+    case typeText(String)
+    case chord(Chord, milliseconds: Int)
     case clearBoard
 
-    enum Kind: String { case point, hold, clearBoard }
+    enum Kind: String { case point, hold, scroll, typeText, chord, clearBoard }
     var kind: Kind {
         switch self {
         case .point: return .point
         case .hold: return .hold
+        case .scroll: return .scroll
+        case .typeText: return .typeText
+        case .chord: return .chord
         case .clearBoard: return .clearBoard
         }
     }
-    var highRisk: Bool { kind == .clearBoard }
+    var highRisk: Bool { kind != .point && kind != .hold }
     var label: String {
         switch self {
         case let .point(x, y): return "标记坐标 (\(x), \(y))"
         case let .hold(key, duration): return "模拟按住 \(key.rawValue) 共 \(duration) ms"
+        case let .scroll(x, y, lines): return "模拟滚动 (\(x), \(y)) 共 \(lines) 行"
+        case let .typeText(text): return "模拟输入（\(text.utf8.prefix(129).count) 字节，内容不写入审计）"
+        case let .chord(keys, ms): return "模拟组合键 \(keys.rawValue) 共 \(ms) ms"
         case .clearBoard: return "清空模拟画板（需单独确认）"
         }
     }
@@ -54,7 +64,7 @@ struct ActionValidator {
     func check(_ plan: Plan, current: Observation, now: TimeInterval,
                lastStart: TimeInterval?, consent: UUID?) throws {
         let obs = plan.observation
-        guard allowed.application == "SkyAgentActionLab", obs.target == allowed,
+        guard allowed.width > 0, allowed.height > 0, allowed.application == "SkyAgentActionLab", obs.target == allowed,
               current.target == allowed else { throw Block.target }
         guard obs.revision == current.revision, (0...10).contains(now - obs.time) else { throw Block.stale }
         if let last = lastStart, now - last < 0.5 { throw Block.rate }
@@ -63,8 +73,20 @@ struct ActionValidator {
             guard x >= 0 && x < allowed.width && y >= 0 && y < allowed.height else { throw Block.bounds }
         case let .hold(_, duration):
             guard (20...1500).contains(duration) else { throw Block.duration }
-        case .clearBoard:
-            guard consent == plan.id else { throw Block.confirmation }
+        case let .scroll(x, y, lines):
+            guard (0..<allowed.width).contains(x), (0..<allowed.height).contains(y),
+                  (-8...8).contains(lines), lines != 0 else { throw Block.bounds }
+        case let .typeText(text):
+            guard !text.isEmpty, text.utf8.count <= 128, text.unicodeScalars.count <= 48,
+                  text.unicodeScalars.allSatisfy({
+                      (32...126).contains($0.value) || (0x4E00...0x9FFF).contains($0.value)
+                  }), text.contains(where: { $0 != " " }) else { throw Block.forbidden }
+        case let .chord(_, duration):
+            guard (20...500).contains(duration) else { throw Block.duration }
+        case .clearBoard: break
+        }
+        if plan.action.highRisk && consent != plan.id {
+            throw Block.confirmation
         }
     }
 }
@@ -72,6 +94,11 @@ struct ActionValidator {
 struct Board: Equatable {
     var x = 0, y = 0, marks = 0
     var taps = 0
+    var scrollOffset = 0
+    var lastInput = ""
+    var heldChord: Action.Chord?
+    var lastChord: Action.Chord?
+    var released: Bool { held == nil && heldChord == nil }
     var held: Action.Key?
     var revision: UInt64 = 0
 }
@@ -97,6 +124,7 @@ extension ActionExecutor {
     private(set) var board = Board()
     func start(_ action: Action) throws {
         if case let .hold(key, _) = action { board.held = key }
+        if case let .chord(keys, _) = action { board.heldChord = keys }
     }
     func finish(_ action: Action) throws {
         switch action {
@@ -107,12 +135,23 @@ extension ActionExecutor {
         case let .hold(key, _):
             guard board.held == key else { throw Block.execution }
             board.taps += 1
+        case let .scroll(x, y, lines):
+            board.x = x
+            board.y = y
+            board.scrollOffset += lines
+        case let .typeText(text): board.lastInput = text
+        case let .chord(keys, _):
+            guard board.heldChord == keys else { throw Block.execution }
+            board.lastChord = keys
         case .clearBoard:
             board = Board(revision: board.revision)
         }
         board.revision += 1
     }
-    func releaseAll() { board.held = nil }
+    func releaseAll() {
+        board.held = nil
+        board.heldChord = nil
+    }
 }
 
 struct Audit {
@@ -186,7 +225,8 @@ struct Audit {
                 try executor.authorize(pending)
                 try executor.start(action)
                 board = executor.board
-                if case let .hold(_, duration) = action {
+                switch action {
+                case let .hold(_, duration), let .chord(_, duration):
                     let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(duration) * 1_000_000
                     while true {
                         let now = DispatchTime.now().uptimeNanoseconds
@@ -195,6 +235,7 @@ struct Audit {
                         try Task.checkCancellation()
                         try executor.heartbeat()
                     }
+                default: break
                 }
                 try Task.checkCancellation()
                 guard ticket == generation, !stopped else { throw Block.cancelled }
@@ -209,12 +250,18 @@ struct Audit {
                 switch action {
                 case let .point(x, y): expected.x = x; expected.y = y; expected.marks += 1
                 case .hold: expected.taps += 1
+                case let .scroll(x, y, lines):
+                    expected.x = x
+                    expected.y = y
+                    expected.scrollOffset += lines
+                case let .typeText(text): expected.lastInput = text
+                case let .chord(keys, _): expected.lastChord = keys
                 case .clearBoard: expected = Board(revision: before.revision)
                 }
                 expected.revision += 1
                 if board != expected || executor.target != validator.allowed { failure = .verification }
             }
-            if board.held != nil { failure = .verification }
+            if !board.released { failure = .verification }
             if failure == .verification || failure == .execution { stopped = true }
             record(action, failure, from: start)
             running = false
@@ -232,7 +279,7 @@ struct Audit {
         board = executor.board
     }
     func reset() {
-        guard !running, executor.board.held == nil, executor.target == validator.allowed else { return }
+        guard !running, executor.board.released, executor.target == validator.allowed else { return }
         stopped = false
     }
 }

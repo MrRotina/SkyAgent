@@ -62,6 +62,62 @@ import SwiftUI
         reject(.duration, .hold(.left, milliseconds: 19))
         reject(.duration, .hold(.right, milliseconds: Int.max))
         reject(.confirmation, .clearBoard)
+        for lines in [Int.min, -9, 0, 9, Int.max] {
+            reject(.bounds, .scroll(x: 0, y: 0, lines: lines))
+        }
+        reject(.bounds, .scroll(x: 320, y: 0, lines: 1))
+        reject(.bounds, .scroll(x: 0, y: -1, lines: 1))
+        for text in ["", " ", "a\nb", "x\t", "x\u{202E}", String(repeating: "a", count: 49),
+                     String(repeating: "字", count: 43)] {
+            reject(.forbidden, .typeText(text))
+        }
+        reject(.duration, .chord(.shiftLeft, milliseconds: 19))
+        reject(.duration, .chord(.shiftRight, milliseconds: 501))
+        let simulated: [Action] = [.scroll(x: 319, y: 159, lines: -8),
+                                   .typeText("样本 A"), .chord(.shiftRight, milliseconds: 20)]
+        let sandbox = Lab(executor: MockExecutor(), clock: { now })
+        for action in simulated {
+            reject(.confirmation, action)
+            reject(.target, action, other: MockExecutor().target)
+            reject(.stale, action, revision: 1)
+            reject(.stale, action, time: now - 11)
+            sandbox.propose(action)
+            sandbox.confirm(sandbox.plan!.id)
+            sandbox.execute()
+            sandbox.execute()
+            try await settle(sandbox)
+            precondition(sandbox.audit.last?.failure == nil && sandbox.board.released)
+            now += 1
+        }
+        precondition(sandbox.audit.count == 3 && sandbox.board.revision == 3)
+        precondition(sandbox.board.x == 319 && sandbox.board.y == 159 && sandbox.board.scrollOffset == -8)
+        precondition(sandbox.board.lastInput == "样本 A" && sandbox.board.lastChord == .shiftRight)
+        sandbox.propose(.chord(.shiftLeft, milliseconds: 500))
+        sandbox.confirm(sandbox.plan!.id)
+        sandbox.execute()
+        for _ in 0..<100 where sandbox.board.released { try await Task.sleep(nanoseconds: 1_000_000) }
+        precondition(sandbox.board.heldChord == .shiftLeft)
+        sandbox.cancel(emergency: true)
+        precondition(sandbox.board.released && sandbox.stopped)
+        try await settle(sandbox)
+        sandbox.reset()
+        sandbox.execute()
+        precondition(sandbox.audit.count == 4 && sandbox.audit.last?.failure == .cancelled)
+        precondition(sandbox.board.revision == 3 && sandbox.board.lastChord == .shiftRight)
+        for mode in [Fault.Mode.throwOnStart, .noChange, .stuck] {
+            let fault = Lab(executor: Fault(mode))
+            fault.propose(.chord(.shiftRight, milliseconds: 20))
+            fault.confirm(fault.plan!.id)
+            fault.execute()
+            try await settle(fault)
+            precondition(fault.stopped && fault.audit.last?.failure != nil)
+            fault.reset()
+            fault.execute()
+            precondition(fault.plan == nil && !fault.running && fault.audit.count == 1)
+            precondition(mode == .stuck ? fault.stopped : fault.board.released)
+        }
+        print("PASS offline scroll, bounded text, Shift arrows, emergency release and no replay")
+        now = 100
         try validator.check(Plan(observation: obs, action: point), current: obs, now: now, lastStart: 99.5, consent: nil)
         print("PASS layout, target, stale/future observation, coordinates, duration and rate boundary")
         lab.propose(point)
