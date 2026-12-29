@@ -112,3 +112,5 @@ M5 bounded observation flow passed local process testing. One active and one rep
 M5 macOS task integration. Synthetic task polling coalesces updates without changing the reviewed plan. Per-step freshness, rollback and source loss passed with generated inputs. Session and Vision checks passed and app type-check succeeded. Release sheet timing remains unverified. See Docs/M5_OFFLINE.md.
 
 macOS probe mapping passed synthetic scaling, movement, focus and revision rejection with existing guard regressions. No live dispatch or new permission. See Docs/M4_LAB.md.
+
+Host mapping checkpoint e3cbf45. Docs/TEST_PLAN.md now tracks live revision and multi-display calibration gates. ProbeMapping remains test-only at its call site. Documentation review only.
