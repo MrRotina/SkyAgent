@@ -121,6 +121,10 @@ macOS calibration b5276fa passed on one 2× display. Five settled ScreenCaptureK
 
 macOS synthetic visual click at 3642f95 passed once. Real ScreenCaptureKit red centroid to fixture-local AppKit down/up, target receipt and blue-frame verification. Four refusal cases returned zero events. See Docs/M4_LAB.md. System-wide pointer injection and global shortcut remain unverified.
 
+Draft only. Dedicated PID mouse preflight passed two real synthetic target checks, 24 injected refusals, expiry and replay. CGEvent objects were discarded without posting. No live cross-process mouse delivery or corrective permission changes. See Docs/M4_LAB.md.
+
+PID mouse draft. Independent application preflight denied both AX and post access despite a positive shell context. Integrated exit 3 before target launch. Signed-parent mock handshake passed, zero real posts. No permission change or replacement of the prior AXPress app. See Docs/M4_LAB.md.
+
 ## Host visual actions · offline subset
 
 Added confirmed scroll, bounded synthetic text and Shift-arrow chords to the existing typed lab plan. See [scope and limits](Docs/M4_LAB.md). Local action, guard and session suites passed 5, 7 and 12 groups respectively. The fake native port recorded zero starts and commits for the new actions. No real input, screen capture or permission changes. Session integration beyond the center mark and cross-process input remain unverified.
@@ -156,3 +160,7 @@ The [independent CLI](Docs/VISUAL_CLI.md) passed injected PNG, strict schema, bu
 ## Model proposal review
 
 The observable four-step review state is wired to the synthetic plan CLI. Seven binding and failure checks passed alongside offline CLI 4/4 and the existing visual regressions. No additional cloud request. Home screen wiring and GUI acceptance remain pending.
+
+## Dedicated PID controller · pending system delivery
+
+Synced the draft through PR #42. Existing benchmark pair passed the static identity and pin check. Isolated wrong AXPress variant, redirected path and invalid argument checks were rejected. Controller type-check passed with warnings as errors. No app launch, signing, capture, permission change or event posting. Last standalone AX and post results remain false. See the [identity plan and daytime checklist](Docs/M4_LAB.md#pid-controller-identity-and-daytime-checklist--draft).

@@ -114,6 +114,29 @@ The separate operator command `"$app" --visual-click --confirm-once` ran once on
 
 This establishes a real local AppKit event round trip using a cooperative test target. It does not test system pointer movement, OS-level cross-application delivery, global emergency routing or control of ordinary apps. No Input Monitoring, AX action, private window, saved image or cloud provider was used. The one-shot permission is per launch. Do not retry automatically after ambiguous delivery.
 
+### Draft PID mouse preflight
+
+Build with `SYNTHETIC_TEST=1 Scripts/build-app.sh debug` and run `build/Benchmark/SkyAgent.app/Contents/MacOS/SkyAgent --visual-click inspect`. This is a zero-delivery diagnostic. It launches only a test child in check-only mode. That mode rejects any command other than inspection before the event path. It does not run the earlier AppKit positive test.
+
+On one 2× display, a real ScreenCaptureKit frame supplied the red centroid. Two pipe round trips verified the generation, window, age, focus, stable geometry, private marker center, hit view and point ownership. The parent independently checked the child process, source ID and frontmost process. Both target replies reported zero down and zero up. After stop the mailbox cleared and the frame count stayed frozen.
+
+The controller trust and signed-target flags deliberately remain false in the real diagnostic. Tests injected both values to exercise the guard. At each of two checkpoints the test rejected 12 altered fields. It also rejected expiry without a changed snapshot, failed-ticket reuse and successful-ticket reuse. The positive simulation converted AppKit to Quartz coordinates and created two in-memory CGEvent objects, then discarded them. No events were posted. No target color change is claimed.
+
+The existing dedicated controller is ad hoc signed and lacks a CGEvent posting path. The prior button fixture ignores mouse down and accepts AXPress only. No TCC inspection, permission prompt or controller replacement occurred. Another process cannot establish the controller's current posting permission. Before any live trial, require a reviewed controller build with its own nonprompting permission check, explicit scope for a single PID-directed mouse pair, signed target binding and one-shot confirmation. Require target receipt and independent blue-frame verification before acceptance. No global posting fallback or retry on ambiguous delivery.
+
+### Draft dedicated PID delivery entry
+
+The prior AXPress app remains in place. Build the separate test variant in order with `SYNTHETIC_TEST=1 Scripts/build-app.sh debug` and `Scripts/build-pid-mouse.sh`. Rebuild the controller after changing the target because its code signature hash is pinned. The dedicated controller is under build/Benchmark/SkyAgentPressController.app. It has the same bundle identifier as the dedicated controller but a different ad hoc signature. The main app does not post events.
+
+Use `build/Benchmark/SkyAgent.app/Contents/MacOS/SkyAgent --visual-click` with one of these arguments.
+
+- `inspect` exercises 12 injected faults at both checkpoints and checks target zero-event replies.
+- `simulate` launches the dedicated controller from its signed fixture parent. The two-round handshake passed, the mock sink observed one down/up pair and refused reuse, and the target acknowledged zero actual events. Capture stopped and the target exited.
+- `--pid-preflight` runs the controller via Launch Services before any target launch. AXIsProcessTrusted and CGPreflightPostEventAccess are read-only. Missing, malformed or late results fail closed. Direct shell execution reported both flags true, while standalone app execution reported both false. The integrated preflight exited 3. The standalone result governs. No settings changes or permission requests were made.
+- `--pid-confirm-once` is reserved for a separately verified authorized test. It was not run. The live controller must also pass both checks in its own process. Only the verified direct parent can receive the pair, with no PID argument, global fallback or retry. Both processes recheck the generation, placement and ownership. The target matches the sender PID and a per-attempt event tag and the capture side requires the blue marker after the matching receipt. Submission alone would not establish delivery.
+
+No real CGEvent was posted. Keep the branch in draft until the dedicated standalone identity passes and the one-shot receipt and independent color change are verified. Prior AXPress consent and a matching bundle identifier alone do not establish this capability.
+
 ## Typed offline actions
 
 The lab plan retains its existing point mark as the simulated click. Three additional actions require a separate confirmation bound to the current plan UUID. They use the same synthetic window, revision, age and start-rate limits.
@@ -141,3 +164,17 @@ Run `Scripts/run-session.sh visual-test` for deterministic checks. The interacti
 VisualPlanProvider is independent of the existing description API. Only mock providers are admitted. RasterPlanner computes the centroid from a 320 × 160 indexed synthetic image. Commands are decoded from at most 1024 bytes of canonical sorted-key JSON. The memory-v1 envelope binds the ticket, board source UUID and frame UUID. Exact round-trip encoding excludes extra or duplicate fields and noncanonical representations. The adapter checks the ordered four-action grammar, pixel bounds and color, matching scroll target, requested sample and line count, and a 20–500 ms Shift+Right duration. No raw command text reaches an executor. A changed or expired observation is checked before approval, dispatch, during holds and before commit. Only the existing memory board receives validated values.
 
 The same blue instruction produced x=239 and x=79 on mirrored fixtures. The CLI test harness supplied separate simulated operator confirmations and verified four receipts and released state. Tests cover unknown commands, malformed fields, scope mismatch, withdrawal and stale approvals. This is a limited synthetic task grammar and deterministic mock, with no general language planning, live provider, screen, system input or network.
+
+### PID controller identity and daytime checklist · draft
+
+The existing AXPress app in `build/SkyAgentPressController.app` and the PID variant in `build/Benchmark/SkyAgentPressController.app` both verified with bundle ID `com.skyagent.presscontroller`. Both have ad hoc signatures, no team, and distinct designated requirements tied to their own CDHashes. The PID build embeds the exact ClickTarget CDHash, so even a fixture-only change can change the controller identity. A matching name or ID does not prove continuity of authorization. The changed path, code identity and shell attribution are plausible factors. The exact OS decision was not determined.
+
+**Current build.** Keep the verified pair in its existing Benchmark paths. Run `Scripts/build-pid-mouse.sh --verify-only` before reuse. This checks strict signatures, identifiers, executable and the embedded target hash literal without launching or signing. The literal check is a packaging diagnostic. The live SecCode parent check is still required. Unknown flags fail closed. Do not run the no-argument rebuild for permission diagnosis.
+
+**Release proposal, not applied.** Use one reviewed controller per stable ID and one fixed install path. Avoid shipping two different helpers sharing the same ID. Keep AXPress separate during development. For a future authorized distribution build, sign the final target first, pin its exact hash, then sign the controller with a consistent Developer ID Application identity and team under the standard signing requirements. Check the previous and new designated requirements for compatibility and verify each strict signature before replacing any installation. A separately identified variant needs its own initial authorization. Never relax the target pin or copy grants. Stable signed identity can reduce repeated approvals, with no guarantee of TCC retention. No certificate, Keychain or system setting changes were made.
+
+**Daytime acceptance on an unlocked Mac.** Use only the already approved dedicated synthetic fixture.
+
+1. Run the static check above. On failure stop and review the build pair.
+2. Run `build/Benchmark/SkyAgent.app/Contents/MacOS/SkyAgent --visual-click --pid-preflight` once. Require independent AX and post success. On denial or ambiguity stop before capture. No shell substitution or permission retry.
+3. Only with existing capture access and all guards passing, run the same command with `--pid-confirm-once` instead of `--pid-preflight` once. Require a matching one-down/one-up receipt, independent blue-frame verification, capture stop and child exit. Any uncertain delivery remains unverified. Never auto-retry.

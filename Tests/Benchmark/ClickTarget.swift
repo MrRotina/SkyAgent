@@ -7,6 +7,16 @@ private final class FixtureWindow: NSWindow {
 private final class TargetView: NSView {
     let center = CGPoint(x: Int.random(in: 80...560), y: Int.random(in: 60...300))
     var expected: NSEvent?
+    var sender: pid_t?
+    var token: Int64?
+    var stillValid: (@MainActor () -> Bool)?
+    private func matches(_ event: NSEvent) -> Bool {
+        if let expected = expected { return event === expected }
+        guard let sender = sender, let token = token, let cg = event.cgEvent,
+              event.window === window, stillValid?() == true else { return false }
+        return cg.getIntegerValueField(.eventSourceUnixProcessID) == Int64(sender) &&
+            cg.getIntegerValueField(.eventSourceUserData) == token
+    }
     var down = 0, up = 0
     var invalid = false
     var marker: CGRect { CGRect(x: center.x-12, y: center.y-12, width: 24, height: 24) }
@@ -22,14 +32,14 @@ private final class TargetView: NSView {
         return super.resignFirstResponder()
     }
     override func mouseDown(with event: NSEvent) {
-        guard event === expected, down == 0, marker.contains(convert(event.locationInWindow, from: nil)) else {
+        guard matches(event), down == 0, marker.contains(convert(event.locationInWindow, from: nil)) else {
             invalid = true
             return
         }
         down += 1
     }
     override func mouseUp(with event: NSEvent) {
-        guard event === expected, down == 1, up == 0,
+        guard matches(event), down == 1, up == 0,
               marker.contains(convert(event.locationInWindow, from: nil)) else { invalid = true; return }
         up += 1
         display()
@@ -88,6 +98,19 @@ private final class TargetView: NSView {
                 let screen = CGPoint(x: x,y: y)
                 let local = w.convertPoint(fromScreen: screen)
                 let mode = fields[5]
+                if CommandLine.arguments.dropFirst().first == "--check-only" {
+                    guard mode == "inspect", view.down == 0, view.up == 0, !view.invalid,
+                          app.isActive, w.isKeyWindow, w.firstResponder === view,
+                          w.windowNumber == number, w.frame == rect, w.backingScaleFactor == 2,
+                          (0...1).contains(Date().timeIntervalSince1970 - stamp),
+                          abs(local.x - view.center.x) <= 1, abs(local.y - view.center.y) <= 1,
+                          NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == number,
+                          view.hitTest(local) === view else { exit(10) }
+                    print(generation, number, "CHECK", 0, 0)
+                    fflush(stdout)
+                    bytes.removeAll()
+                    continue
+                }
                 if mode == "cover" {
                     cover.setFrameOrigin(CGPoint(x: x-32, y: y-32))
                     cover.orderFrontRegardless()
@@ -106,7 +129,60 @@ private final class TargetView: NSView {
                     NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == number &&
                     view.hitTest(local) === view
                 }
-                if mode != "commit" {
+                if let flag = CommandLine.arguments.dropFirst().first, flag.hasPrefix("--pid-") {
+                    let mock = flag == "--pid-simulate"
+                    guard flag == "--pid-once" || mock, mode == (mock ? "simulate" : "pid"),
+                          valid(), view.down == 0, view.up == 0, let host = NSRunningApplication(processIdentifier: parent),
+                          host.bundleIdentifier == "com.skyagent.local", let bundle = host.bundleURL,
+                          bundle.appendingPathComponent("Contents/MacOS/ClickTarget").standardizedFileURL ==
+                            Bundle.main.executableURL?.standardizedFileURL else { exit(11) }
+                    let controller = Process(), input = Pipe(), output = Pipe()
+                    controller.executableURL = bundle.deletingLastPathComponent().appendingPathComponent(
+                        "SkyAgentPressController.app/Contents/MacOS/SkyAgentPressController")
+                    controller.arguments = [mock ? "--simulate" : "--once"]
+                    controller.standardInput = input
+                    controller.standardOutput = output
+                    let token = Int64.random(in: 1...Int64.max)
+                    let line = "\(generation) \(number) \(stamp) \(x) \(y) \(rect.minX) \(rect.minY) \(token)\n"
+                    let fd = output.fileHandleForReading.fileDescriptor
+                    _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+                    @MainActor func response() async -> String {
+                        var data = [UInt8]()
+                        for _ in 0..<100 {
+                            var byte: UInt8 = 0
+                            while data.count < 32 && read(fd, &byte, 1) == 1 {
+                                if byte == 10 { return String(decoding: data, as: UTF8.self) }
+                                data.append(byte)
+                            }
+                            try? await Task.sleep(nanoseconds: 5_000_000)
+                        }
+                        return ""
+                    }
+                    do {
+                        try controller.run()
+                        try input.fileHandleForWriting.write(contentsOf: Data(line.utf8))
+                        guard await response() == "ARMED", valid(), controller.isRunning else {
+                            if !controller.isRunning { exit(20 + controller.terminationStatus) }
+                            exit(12)
+                        }
+                        if !mock {
+                            view.sender = controller.processIdentifier
+                            view.token = token
+                            view.stillValid = valid
+                        }
+                        try input.fileHandleForWriting.write(contentsOf: Data(line.utf8))
+                        input.fileHandleForWriting.closeFile()
+                        guard await response() == (mock ? "SIMULATED" : "SUBMITTED") else { exit(13) }
+                        for _ in 0..<60 where controller.isRunning || (!mock && view.up == 0) {
+                            try await Task.sleep(nanoseconds: 5_000_000)
+                        }
+                        view.stillValid = nil
+                        view.token = nil
+                        guard !controller.isRunning, controller.terminationStatus == 0, !view.invalid,
+                              view.down == (mock ? 0 : 1), view.up == view.down else { exit(14) }
+                        print(generation, mock ? "SIMULATED" : "MARK", view.down, view.up)
+                    } catch { exit(15) }
+                } else if mode != "commit" {
                     guard !valid(), view.down == 0, view.up == 0 else { exit(5) }
                     print(generation, "DENIED", 0, 0)
                 } else {

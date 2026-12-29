@@ -34,7 +34,7 @@ if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then
   APP="$PWD/build/Benchmark/SkyAgent.app"
   "$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/Markers.swift -o "$BUILD/Markers"
   "$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/ClickTarget.swift -o "$BUILD/ClickTarget"
-  FLAGS+=(-D SYNTHETIC_TEST Tests/Benchmark/Run.swift Tests/Benchmark/Alignment.swift Tests/Benchmark/VisualClick.swift)
+  FLAGS+=(-D SYNTHETIC_TEST Tests/Benchmark/Run.swift Tests/Benchmark/Alignment.swift Tests/Benchmark/VisualClick.swift Tests/Benchmark/PIDCheck.swift)
 fi
 "$SWIFT" "${FLAGS[@]}" -parse-as-library -module-name SkyAgentApp -I "$BUILD" -L "$BUILD" \
   Sources/SkyAgentApp/*.swift -lSkyAgentSessionKit -lSkyAgentActions -lSkyAgentFlashKit -lSkyAgentModels -lSkyAgentCapture -lSkyAgentPerception -lSkyAgentCore -o "$BUILD/SkyAgent"
