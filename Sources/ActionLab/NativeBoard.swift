@@ -3,8 +3,50 @@ import ApplicationServices
 import SwiftUI
 
 /// A private board instance is the only sink. No global event posting or
-/// retargeting. Only the separate probe constructs this view.
+/// retargeting. The desktop fixture accepts one fixed action.
 @MainActor final class NativeBoard: NSView, BoardPort {
+    enum Mode { case probe, dry, native }
+    private(set) var mode: Mode = .probe
+    private var expectedEvent: NSEvent?
+    var requiresAllowance: Bool { mode == .native }
+    private var pressed = false
+    private var completed = false
+    private var consumed = false
+
+    convenience init(desktopFrame: NSRect, native: Bool) {
+        self.init(frame: desktopFrame)
+        mode = native ? .native : .dry
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard mode == .native, event === expectedEvent, !pressed else { return }
+        pressed = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard mode == .native, event === expectedEvent, pressed else { return }
+        pressed = false
+        completed = true
+    }
+
+    private func click(_ point: CGPoint, _ expected: Surface) throws {
+        guard !consumed, let w = window else { throw Block.forbidden }
+        consumed = true
+        defer { expectedEvent = nil; pressed = false }
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            try validate(.point(x: 160, y: 80), point, expected)
+            guard let event = NSEvent.mouseEvent(with: type, location: w.convertPoint(fromScreen: point),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+            else { throw Block.execution }
+            expectedEvent = event
+            w.sendEvent(event)
+            expectedEvent = nil
+            guard type == .leftMouseDown ? pressed : completed else { throw Block.verification }
+        }
+        try validate(.point(x: 160, y: 80), point, expected)
+    }
+
     let instance = UUID()
     private(set) var state = Board()
     override func draw(_ dirtyRect: NSRect) {
@@ -20,12 +62,12 @@ import SwiftUI
     override var acceptsFirstResponder: Bool { true }
 
     func snapshot() throws -> Surface {
-        guard AXIsProcessTrusted() else { throw Block.permission }
+        guard mode == .dry || AXIsProcessTrusted() else { throw Block.permission }
         guard let w = window, let bundle = Bundle.main.bundleIdentifier,
               w.isVisible, !w.isMiniaturized, w.attachedSheet == nil,
               !isHiddenOrHasHiddenAncestor, visibleRect == bounds,
               w.occlusionState.contains(.visible) else { throw Block.target }
-        let id = BindingID(bundle: bundle, pid: ProcessInfo.processInfo.processIdentifier,
+        let id = BindingID(scope: mode == .probe ? .probe : .desktop, bundle: bundle, pid: ProcessInfo.processInfo.processIdentifier,
                            window: w.windowNumber, instance: instance)
         let rect = w.convertToScreen(convert(bounds, to: nil))
         return Surface(identity: id, frame: rect, focused: NSApp.isActive && w.isKeyWindow &&
@@ -55,6 +97,10 @@ import SwiftUI
         try validate(action, point, expected)
         switch action {
         case let .point(x, y):
+            if mode == .native {
+                guard let p = point else { throw Block.bounds }
+                try click(p, expected)
+            }
             state.x = x
             state.y = y
             state.marks += 1

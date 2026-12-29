@@ -1,5 +1,9 @@
 # Changelog
 
+## M4 — desktop board (pending native acceptance)
+
+- Added a guarded one-plan synthetic window to SkyAgent with local Esc, deadlines and a disabled-by-default native path.
+
 ## M4 — first simulation slice
 - Added a separate synthetic board with typed plans, single-use confirmation, cancellation, emergency latch, simulated key release, outcome verification and bounded audit metadata. No OS input.
 

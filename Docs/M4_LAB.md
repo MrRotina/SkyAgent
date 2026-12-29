@@ -46,3 +46,13 @@ The rebuilt probe initially showed locked status. The operator authorized renewa
 - In a fresh probe the 1200 ms simulated Space hold reached active. Esc during the hold produced manual stop, cancelled status, released key, zero completed holds and disabled confirmation. The probe then exited.
 
 All effects stayed inside the AppKit board. Occlusion and precisely timed focus loss during a hold were tested by injection only. No cross-application control, OS input delivery or global emergency shortcut was verified.
+
+## Main window integration
+
+Build with `./Scripts/build-app.sh release`. Open SkyAgent and select 动作试验. No capture, model, file or network input is involved. The blank board starts in simulation. The only desktop plan is a center click at (160, 80). Prepare within the first 20 seconds, then confirm within 10 seconds. The 30-second session stops on Esc, closing or resigning key. A new window resets simulation only. No global shortcut or keyboard posting is installed.
+
+The native option defaults off and checks Accessibility trust without prompting, following the probe policy. This is a product gate. Local NSWindow dispatch itself does not require broad control of other apps. Probe trust does not authorize the main executable. Native preparation consumes the only allowance for this process even if cancelled. Within a focused, unobscured board the backend sends a synchronous AppKit down/up pair directly to that window. It checks identity, geometry, hit ownership and trust before each event, requires acknowledgements from the exact board and clears local press state on exit. Esc can revoke a pending plan but cannot interrupt synchronous delivery already in progress. There is no system-wide pointer or key state to release.
+
+Release build and signature checks passed. The main app showed native off and disabled without trust. Simulation reached armed and verified, disabled replay and left native allowance at one. Reopening returned idle. Esc while armed disabled both preparation and confirmation. The host remained uncaptured. The four action groups and four guard groups passed, including injected deadline, identity, trust, quota, cancellation, occlusion and replay checks. The separate lab built successfully.
+
+Pending separate scope decision before live input. If approved, test exactly one native center click on this empty board and verify one mark, no replay, and zero allowance after reopening. No Input Monitoring, cross-app events, screen recording or provider call is needed. Real OS input to another process and a global emergency mechanism remain outside this slice.

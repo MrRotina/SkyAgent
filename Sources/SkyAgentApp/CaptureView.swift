@@ -1,4 +1,5 @@
 import SkyAgentFlashKit
+import SkyAgentActions
 import SwiftUI
 import SkyAgentCapture
 import SkyAgentCore
@@ -15,6 +16,7 @@ struct CaptureView: View {
                 Label(status, systemImage: statusIcon)
                     .foregroundStyle(statusColor)
                 Spacer()
+                DesktopActionButton()
                 Button("专用合成采集") { model.startSynthetic() }
                     .disabled(!model.canConfigure)
                     .help("仅使用已授权的 SkyAgent Synthetic")

@@ -58,3 +58,16 @@ import SwiftUI
         .onDisappear { lab.cancel(emergency: true) }
     }
 }
+
+@MainActor public struct SimulationPanel: View {
+    @StateObject private var lab = Lab(executor: MockExecutor())
+    @Environment(\.scenePhase) private var phase
+    public init() {}
+    public var body: some View {
+        ActionPanel(lab: lab)
+            .onChange(of: phase) { if $0 != .active { lab.cancel(emergency: true) } }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                lab.cancel(emergency: true)
+            }
+    }
+}
