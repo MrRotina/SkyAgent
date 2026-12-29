@@ -8,7 +8,7 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 | M1 stable frame pipelines and sources | Verified | See Docs/M1_VERIFICATION.md |
 | M2 local perception | Verified on synthetic windows | See Docs/M2_VERIFICATION.md |
 | M3 model providers | Mock and Flash CLI verified | See Docs/M3_VERIFICATION.md and Docs/M3_FLASH.md. One live synthetic image passed in 778 ms. |
-| M4 controlled actions | First simulation slice verified | See Docs/M4_LAB.md. No system executor or permissions. |
+| M4 controlled actions | Simulation and dedicated AppKit board verified | See Docs/M4_LAB.md. No system input delivery. |
 | M5 real-time interaction | Not started | Audio/voice, tasks, memory, interruptions |
 | M6 Windows/game research | Not started | Cross-platform capture and permissible game perception/control |
 
@@ -59,3 +59,8 @@ Defer cloud image masking and advanced pixel privacy filtering to the end of the
 
 ### M4 simulation checkpoint
 PR #7 merged at 1b6ec82. New m4/action-lab branch. Typed in-process commands only. Synthetic target whitelist, revision/time checks, plan consent, rate limits, release and audit implemented. Four test groups and a direct release UI exercise passed. Next boundary is review of any future executor and explicit authorization before system input. No system input or new permissions.
+
+### M4 guarded executor checkpoint
+Based on PR #8 at 948b596. Optimized lab build, four action groups, three injected guard groups and the signed probe build passed. The demo still uses MockExecutor.
+
+The separately authorized AppKit probe passed foreground activation, single confirmed center mark and Esc cancellation during a local hold. Reconnection showed a stopped, released board. The probe exited after testing. See Docs/M4_LAB.md for scope. Remaining work includes controlled integration beyond this isolated board and separate approval before any system input trial.

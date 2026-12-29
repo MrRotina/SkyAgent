@@ -20,3 +20,29 @@ The built application was opened and exercised on the synthetic board. A mark at
 ## Remaining work
 
 No real executor, system input, AX permission, cross-app target verification or game interaction was implemented or tested. A future system executor needs explicit authorization, independent target identity and focus checks, and a separate safety review. Prior M3 work verifies single-image requests only. Native live video and local Ollama inference remain unverified.
+
+## Guarded execution checkpoint
+
+Run `./Scripts/run-actions.sh guard-test` for the injected port harness. The lab build remains simulation-only and displays system execution idle. GuardStatus renders the guarded state in isolation. Only the separate probe can arm its own board.
+
+The executor requires the immutable plan and pins the lab bundle, process ID, NSWindow number and per-view UUID. It checks trust without prompting, active first-responder focus, geometry and visibility. Logical top-left coordinates become AppKit screen-point cell centers. Point checks include the front window number and the exact hit-tested view. NativeBoard rechecks immediately before its own local state change. There is no system-wide event posting. Unrecognized targets, board clearing and unsupported geometry fail closed. Holds recheck at 25 ms intervals while scheduled and before completion. This is not a real-time guarantee.
+
+Two injected groups passed for changed identities, focus, missing trust, movement, occlusion, negative screen origins, duplicate execution, emergency stop, cancellation and partial failure. Each interrupted hold released exactly one simulated key and committed no action. Four original groups passed again. The optimized app compiled and signature verification passed. No native view was instantiated in these tests. The injected tests do not establish native behavior. System-level input remains out of scope pending explicit approval.
+
+## Separate native probe checkpoint
+
+`./Scripts/run-actions.sh probe-build` only builds and verifies `build/SkyAgentActionProbe.app`. Its exclusive bundle is com.skyagent.actionprobe. The normal simulation app is not an accepted target. The probe binds its own process, window number and view UUID. It uses a read-only Accessibility trust gate without prompting. No screen recording or Input Monitoring is required. The board changes only local AppKit state. No global mouse, keyboard or AX actions are implemented.
+
+Build and signature checks passed. The injected probe session passed missing trust, idle, arm without dispatch, wrong confirmation, one-shot success, replay rejection and emergency release. The two guard groups passed. These tests require no live permissions.
+
+After separate explicit approval only, use the probe alone. Verify locked status if untrusted. Only an authorized operator may grant Accessibility to this exact build. With focus on the board, prepare a center mark, check armed state and confirm once within 10 seconds. Verify one mark and idle. Prepare and confirm the hold, press Esc during it and verify released state with no completed tap. Restart the probe for a focus-loss check. Stop on any unexpected target, focus or permission condition. Native event delivery to other apps is outside this checkpoint.
+
+## Operator acceptance on the target Mac
+
+The rebuilt probe initially showed locked status. The operator authorized renewal of Accessibility for this probe alone. A single deferred activation request after launch brought the board into focus. The activation button can request focus again while idle. No repeating focus requests are scheduled.
+
+- The focused board armed a center mark at (160, 80). One confirmation produced one mark, returned to idle and disabled confirmation.
+- After a connection interruption the same board showed lost focus, latched stop, released key, one mark and zero completed holds. The exact interruption timing was unknown.
+- In a fresh probe the 1200 ms simulated Space hold reached active. Esc during the hold produced manual stop, cancelled status, released key, zero completed holds and disabled confirmation. The probe then exited.
+
+All effects stayed inside the AppKit board. Occlusion and precisely timed focus loss during a hold were tested by injection only. No cross-application control, OS input delivery or global emergency shortcut was verified.

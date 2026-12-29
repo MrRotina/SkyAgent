@@ -44,3 +44,5 @@ Run ./Scripts/run-flash.sh bridge-test with generated pixels. Test only the dedi
 
 ## M4 simulation
 Run ./Scripts/run-actions.sh test and build with ./Scripts/run-actions.sh. In the lab only, plan a mark, confirm a board clear, then press Esc during a simulated hold. Confirm the latch, release and unchanged completion count. See M4_LAB.md.
+
+Run ./Scripts/run-actions.sh guard-test with the injected board only. Do not enable live Accessibility or send OS events for this test. See M4_LAB.md.
