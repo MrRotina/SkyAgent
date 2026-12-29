@@ -67,6 +67,8 @@ import Foundation
     public enum Phase: String { case idle, review, ready, pending, failed, stopped, complete }
     private let lab: Lab
     private let source: UUID
+    public var boardID: UUID { source }
+    private var actions = [Action]()
     private var steps = [Step]()
     private var revision: UInt64 = 0
     public private(set) var phase = Phase.idle
@@ -84,19 +86,37 @@ import Foundation
     @discardableResult public func replace(_ newSteps: [Step]) -> Bool {
         guard !lab.running, [.idle, .review, .ready].contains(phase), verified.isEmpty,
               !newSteps.isEmpty, newSteps.count <= 4, Set(newSteps).count == newSteps.count else { return false }
+        lab.observationValid = { true }
+        actions = newSteps.map { $0.action }
         steps = newSteps
+        prepare()
+        return true
+    }
+
+    /// Only typed values reach the same reviewed memory executor. Validate the entire
+    /// sequence before proposing even its first action.
+    public func proposeVisual(board: UUID, x: Int, y: Int, lines: Int, sample: String,
+                              milliseconds: Int, current: @escaping () -> Bool) -> Bool {
+        guard phase == .idle, !lab.running, source == board, current(),
+              (0..<320).contains(x), (0..<160).contains(y), (1...8).contains(lines),
+              ["A", "B"].contains(sample), (20...500).contains(milliseconds) else { return false }
+        actions = [.point(x: x, y: y), .scroll(x: x, y: y, lines: lines),
+                   .typeText(sample), .chord(.shiftRight, milliseconds: milliseconds)]
+        steps = Step.allCases
+        lab.observationValid = current
         prepare()
         return true
     }
 
     private func prepare() {
         revision = lab.board.revision
-        lab.propose(steps[verified.count].action)
+        lab.propose(actions[verified.count])
         phase = lab.plan == nil ? .failed : .review
     }
 
     @discardableResult public func confirm(_ id: UUID) -> Bool {
         guard phase == .review, id == token else { return false }
+        guard lab.observationValid() else { stop(); return false }
         lab.confirm(id)
         phase = .ready
         return true
@@ -105,7 +125,8 @@ import Foundation
     @discardableResult public func advance(_ id: UUID) -> Bool {
         guard phase == .ready, let plan = lab.plan, plan.id == id,
               plan.observation.target.window == source, plan.observation.revision == revision,
-              plan.action == steps[verified.count].action else { return false }
+              plan.action == actions[verified.count] else { return false }
+        guard lab.observationValid() else { stop(); return false }
         phase = .pending
         lab.execute()
         poll()
@@ -115,7 +136,7 @@ import Foundation
     public func poll() {
         guard phase == .pending, !lab.running else { return }
         let step = steps[verified.count]
-        guard let receipt = lab.audit.last, receipt.failure == nil, receipt.kind == step.action.kind,
+        guard let receipt = lab.audit.last, receipt.failure == nil, receipt.kind == actions[verified.count].kind,
               lab.board.revision == revision + 1, released else {
             phase = .failed
             return
@@ -134,6 +155,8 @@ import Foundation
         stop()
         guard !lab.running, released else { return }
         lab.reset()
+        actions.removeAll()
+        lab.observationValid = { true }
         steps.removeAll()
         verified.removeAll()
         phase = .idle
@@ -143,7 +166,10 @@ import Foundation
         let done = verified.map { $0.rawValue }.joined(separator: ",")
         let order = steps.map { $0.rawValue }.joined(separator: ",")
         let error = phase == .failed ? (lab.audit.last?.failure?.rawValue ?? "verification") : "-"
-        let label = lab.plan?.action.label ?? "-"
+        var label = lab.plan?.action.label ?? "-"
+        if case let .typeText(value) = lab.plan?.action, ["A", "B"].contains(value) {
+            label = "模拟输入样本 " + value
+        }
         return "board \(phase.rawValue) plan=\(order) verified=\(done) error=\(error) released=\(released) step=\(label) token=\(token?.uuidString ?? "-")"
     }
 }

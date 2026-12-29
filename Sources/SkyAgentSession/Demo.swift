@@ -6,7 +6,7 @@ import Foundation
         if CommandLine.arguments.dropFirst().first == "--interactive" {
             let console = Console(session)
             print("Offline only: inspect compare mark long review confirm next status history pause resume disconnect connect stop clear quit")
-            print("Memory only: board | board reverse | confirm <token> | next <token> | status | stop | clear")
+            print("Memory only: visual red 2 A | board | board reverse | confirm <token> | next <token> | status | stop | clear")
             while true {
                 print("> ", terminator: "")
                 fflush(stdout)
