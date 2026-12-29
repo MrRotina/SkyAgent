@@ -48,12 +48,14 @@ private actor Receiver: FlashTransport {
         let a = context.data!.assumingMemoryBound(to: UInt8.self)
         let b = check.data!.assumingMemoryBound(to: UInt8.self)
         for i in 0..<(640*360*4) where i % 4 != 3 { precondition(a[i] == b[i]) }
-        for matched in [false, true] {
+        for scenario in ["wrong", "expired", "future", "correct"] {
+            let matched = scenario != "wrong"
+            let stamp = time.addingTimeInterval(scenario == "expired" ? -121 : scenario == "future" ? 120 : 0)
             let answer = matched ? #"{"left":"blue","right":"red"}"# : #"{"left":"red","right":"blue"}"#
             let mock = Receiver(answer: answer)
             let session = DesktopSession { _ in mock }
             var accepted: [Date] = []
-            session.freeze(image, at: time, source: "fixture", synthetic: true,
+            session.freeze(image, at: stamp, source: "fixture", synthetic: true,
                            onSyntheticMatch: { accepted.append($0) }, verify: { true }, valid: { true })
             try await settle(session)
             session.setEnabled(true)
@@ -61,9 +63,12 @@ private actor Receiver: FlashTransport {
             session.confirm(session.selected!.id, value: true)
             session.run(cloud: true)
             try await settle(session)
-            precondition(accepted == (matched ? [time] : []))
+            precondition(accepted == (scenario == "correct" ? [time] : []))
+            session.run(cloud: true)
+            let attempts = await mock.payloads.count
+            precondition(attempts == 1 && !session.canSend && !session.enabled && session.credential.isEmpty)
         }
-        print("PASS mock cloud match only for correct dedicated frame")
+        print("PASS single mock match, expired and future refusal, no replay, field cleared")
         let spy = Receiver()
         let flash = Flash(transport: spy, consent: .image, sample: test)
         let router = ModelRouter(provider: flash, cloudEnabled: true, cloudFixture: .image, windowGrant: UUID())
