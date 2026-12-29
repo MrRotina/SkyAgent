@@ -152,3 +152,7 @@ Added a provider-neutral mock proposal boundary with a restricted text goal and 
 ## Single synthetic visual proposal · offline acceptance
 
 The [independent CLI](Docs/VISUAL_CLI.md) passed injected PNG, strict schema, budget, expiry, one-shot, refusal, timeout and memory-only review checks. Existing visual and Flash tests passed. No live request or real credential used. A separate operator trial at cffe906 verified one live proposal at (240, 80) in 734 ms, 424 tokens, estimated USD 0.0001785. Zero steps executed. General planning and real execution remain unverified.
+
+## Model proposal review
+
+The observable four-step review state is wired to the synthetic plan CLI. Seven binding and failure checks passed alongside offline CLI 4/4 and the existing visual regressions. No additional cloud request. Home screen wiring and GUI acceptance remain pending.

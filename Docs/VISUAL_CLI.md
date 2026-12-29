@@ -33,3 +33,9 @@ The optional final flag `--review` on the same invocation permits memory-only re
 The operator ran revision `cffe906` once on the target Mac. DeepSeek Flash returned the blue marker at (240, 80) on the program-generated 320 × 160 board. The validator accepted the click, scroll down three lines at that point, type B and Shift+Right for 100 ms. Exit 0, one attempt, 734 ms, 367 prompt and 57 completion tokens (424 total). The peak-rate estimate was USD 0.0001785, not an invoice.
 
 The process reported `PASS validated proposal only. Executed=0` and `released=true`. The credential was entered at a hidden TTY without echo or persistence. No real screen or input was involved. This demonstrates one constrained suggestion for a fixed task. It does not establish arbitrary task planning, real execution or a live model-to-GUI session.
+
+## Offline review handoff
+
+The CLI now stages the validated provider response in the observable `ProposalReview` view model. It publishes the current memory action, review token, phase and verified receipts. A host supplies the current source and frame IDs and refreshes on changes and while draining. The CLI uses its immutable generated frame. A new observation must have a new frame UUID. Revocation calls stop immediately. Each action requires its own matching confirmation within the original ten-second frame lifetime.
+
+Offline transport replayed the operator-reported values with fresh local IDs. Seven cases covered absent binding before dispatch, changed source, changed frame after approval, withdrawal while queued, replacement, expiry and worker rejection. All ended without verified actions or replay. The offline executable separately returned four verified memory receipts after four approvals. No live grant was reused. SwiftUI presentation and live interactive approval remain unverified.
