@@ -156,3 +156,7 @@ The [independent CLI](Docs/VISUAL_CLI.md) passed injected PNG, strict schema, bu
 ## Model proposal review
 
 The observable four-step review state is wired to the synthetic plan CLI. Seven binding and failure checks passed alongside offline CLI 4/4 and the existing visual regressions. No additional cloud request. Home screen wiring and GUI acceptance remain pending.
+
+## Short visual goals · offline console
+
+In `Scripts/run-session.sh interactive`, use `visual click red` for one click or `visual scroll blue 3` for a click followed by scrolling at that marker. Both colors are available and line counts are 1–8. Confirm and advance each token separately within ten seconds. The synthetic board uses no system input. `Scripts/run-session.sh short-test` passed 1/1 and 2/2 receipts, syntax, source, frame, age, stop and replay checks. The existing four-step model contract is unchanged. No GUI or live model trial.

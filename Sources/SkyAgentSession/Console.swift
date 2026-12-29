@@ -19,8 +19,10 @@ import Foundation
                   board.phase == .idle else { return "blocked " + state }
             let frame = VisualFixture(source: board.boardID, time: ProcessInfo.processInfo.systemUptime)
             visualFrame = frame.id
-            guard VisualAdapter.stage(text, frame: frame, board: board, provider: RasterPlanner(),
-                                      current: { [weak self] in self?.visualFrame }) else {
+            let current = { [weak self] in self?.visualFrame }
+            guard VisualAdapter.shortGoal(text, frame: frame, board: board, current: current) ||
+                  VisualAdapter.stage(text, frame: frame, board: board, provider: RasterPlanner(),
+                                      current: current) else {
                 visualFrame = nil
                 return "invalid visual request"
             }
