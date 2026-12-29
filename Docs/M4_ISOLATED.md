@@ -19,3 +19,7 @@ Register Control–Option–Command–K only for the short trial. Abort on regis
 On the signed controller from 2ad96e2, the operator authorized Accessibility for SkyAgentPressController alone. The controller reported trust. The operator confirmed the target button trial while the application-directed shortcut had not produced a global stop. The controller verified Mark 1, zero remaining allowance and disabled replay. The child exited. This consumed the single permitted AXPress. No repeat is authorized. No other app received an action.
 
 The default build now selects `--stop-only`. It excludes the AX delivery adapter and hides confirmation in the child. Its 45-second rehearsal registers only the stop chord. The target handles a locally delivered chord separately and reports it as local, never as a global callback. Application-directed automation verified that fallback with zero sends and child exit. The mock cases and handshake checks passed again. The updated live variant was type-checked only. A rebuild may invalidate prior ad hoc trust.
+
+### Carbon callback regression
+
+`./Scripts/test-stop.sh` briefly registers the actual stop chord, dispatches synthetic Carbon hotkey notifications only to its own application event target, and then unregisters it. The target Mac passed wrong signature and ID rejection, callback delivery, removal inside the callback, replay rejection and re-registration. This test neither generates keyboard input nor verifies hardware routing while a different process has focus.

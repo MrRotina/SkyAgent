@@ -76,3 +76,5 @@ After PR #10 at d6a9488, branch m4/isolated-press adds a compile-only synthetic 
 M4 isolated controller checkpoint. Scripts/build-press.sh and Scripts/test-isolated.sh passed. The signed SkyAgentPressController GUI passed offline child confirmation with zero sends and a separate cancellation trial. Live AXPress and global stop require explicit approval for this controller only. No permission was changed. Resume with Docs/M4_ISOLATED.md on the existing signed build.
 
 M4 controller follow-up. One operator-confirmed semantic press verified Mark 1 on the bundled test button and consumed the single allowance. Do not repeat. The default build now isolates stop testing without linking the press adapter. App-directed chord testing reached only the local fallback. A separate physical shortcut trial ended without a verified global callback. Keep PR #11 draft pending global evidence.
+
+PR #11 follow-up. Scripts/test-stop.sh passed the real Carbon handler using in-process notifications. Hardware routing is a separate check. Use the existing stop-only build and do not repeat AXPress.
