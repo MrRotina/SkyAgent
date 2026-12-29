@@ -78,3 +78,5 @@ Offline session follow-up. Added interactive step history and a monotonic deadli
 M5 offline task panel accepted independently at code checkpoint 62b0715. Release GUI verified 3/3 receipts, simulated interruption, manual recovery, replacement confirmation, stop and close during a long plan. SwiftPM 5.7 app build and CLI demo passed after manifest alignment. See Docs/M5_OFFLINE.md. Real media and persistent recovery remain open. M4 hardware shortcut verification remains pending separately.
 
 M5 manual desktop recovery checkpoint 257c25b passed synthetic tests and release restart from disconnected 1/3 through fresh review to 3/3. The synthetic snapshot was deleted and absence verified. See Docs/M5_OFFLINE.md. No audio or live action integration.
+
+M5 text plans at 9baa60d passed release rejection, expiry at 1/3, re-review and completion at 3/3. Memory board only. No audio or permission changes. See Docs/M5_OFFLINE.md. M4 hardware routing remains pending.

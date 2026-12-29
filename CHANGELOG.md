@@ -2,6 +2,8 @@
 
 ## M5 offline tasks (partial)
 
+- Added text goals, explicit review after failure and a single verified mark on a synthetic memory board.
+
 - Added opt-in local progress snapshots, manual restore with fresh confirmation and separate deletion.
 
 - Added desktop and CLI plan review, simulated interruptions, manual recovery and bounded verified history. Updated the Swift 5.7 manifest to share the session and action libraries with the app.

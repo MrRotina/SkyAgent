@@ -6,6 +6,7 @@ import Foundation
     init(_ session: Session) { self.session = session }
     func handle(_ text: String) -> String {
         switch text {
+        case "review": session.reviewAgain()
         case "inspect": session.plan(.inspect)
         case "compare": session.plan(.compare)
         case "long": session.plan(.compare, rounds: 10)
@@ -21,7 +22,7 @@ import Foundation
         case "history":
             return session.evidence.map { "\($0.turn.index + 1) \($0.turn.step.rawValue) verified" }
                 .joined(separator: "\n") + "\n" + state
-        default: return "unknown command"
+        default: if !session.submit(text) { return "unknown command" }
         }
         return state
     }

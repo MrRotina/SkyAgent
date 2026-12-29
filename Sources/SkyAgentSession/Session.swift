@@ -1,9 +1,12 @@
+#if canImport(SkyAgentActions)
+import SkyAgentActions
+#endif
 import Foundation
 import Combine
 
 /// No text, credentials, model commands or system actions cross this boundary.
-enum Goal: String { case inspect, compare }
-enum Step: String { case sample, classify, compare, summarize }
+enum Goal: String { case inspect, compare, mark }
+enum Step: String { case sample, classify, compare, mark, summarize }
 struct Turn: Equatable {
     let id: UUID
     let goal: Goal
@@ -36,8 +39,38 @@ struct OfflineProvider: SessionProvider {
     @Published private(set) var planID = UUID()
     @Published private(set) var restored = 0
     var completed: Int { restored + evidence.count }
+    private let board = SessionBoard()
+    var canReviewAgain: Bool {
+        [.failed, .timedOut].contains(phase) && worker == nil && goal != nil && completed < steps.count
+    }
+    func reviewAgain() {
+        guard canReviewAgain else { return }
+        planID = UUID()
+        approved = nil
+        phase = connected ? .review : .disconnected
+    }
+    @discardableResult func submit(_ input: String) -> Bool {
+        guard phase != .stopped, input.utf8.count <= 64 else { return false }
+        let parts = input.split(separator: " ")
+        guard let first = parts.first, parts.count <= 2 else { return false }
+        let goal: Goal
+        switch first {
+        case "检查", "inspect": goal = .inspect
+        case "比较", "compare": goal = .compare
+        case "标记中心", "mark": goal = .mark
+        default: return false
+        }
+        var rounds = 1
+        if parts.count == 2 {
+            guard goal != .mark, let n = Int(parts[1]), (1...10).contains(n),
+                  String(n) == parts[1] else { return false }
+            rounds = n
+        }
+        plan(goal, rounds: rounds)
+        return true
+    }
     var canSave: Bool {
-        approved == planID && [.ready, .pending, .paused, .disconnected].contains(phase)
+        goal != .mark && approved == planID && [.ready, .pending, .paused, .disconnected].contains(phase)
     }
     func save(to store: CheckpointStore) throws {
         guard canSave, let goal = goal else { throw CheckpointStore.Failure.unavailable }
@@ -64,6 +97,7 @@ struct OfflineProvider: SessionProvider {
     }
     func confirm(_ id: UUID) {
         guard phase == .review, id == planID, connected, worker == nil else { return }
+        if steps[completed] == .mark { board.prepare() }
         approved = id
         phase = .ready
     }
@@ -98,13 +132,14 @@ struct OfflineProvider: SessionProvider {
         invalidate()
         planID = UUID()
         approved = nil
+        board.reset()
         self.goal = nil
         restored = 0
         evidence.removeAll()
         steps.removeAll()
-        guard (1...10).contains(rounds) else { phase = .failed; return }
+        guard (1...10).contains(rounds), goal != .mark || rounds == 1 else { phase = .failed; return }
         self.goal = goal
-        let middle: Step = goal == .inspect ? .classify : .compare
+        let middle: Step = goal == .mark ? .mark : (goal == .inspect ? .classify : .compare)
         for _ in 0..<rounds { steps += [.sample, middle] }
         steps.append(.summarize)
         phase = connected ? .review : .disconnected
@@ -153,7 +188,13 @@ struct OfflineProvider: SessionProvider {
             phase = .failed
             return
         }
+        // Only a verified, live turn can reach the synchronous mock transaction.
+        if turn.step == .mark {
+            guard approved == planID, turn.goal == .mark, turn.index == 1, completed == 1,
+                  board.commitCenter() else { phase = .failed; return }
+        }
         evidence.append(receipt)
+        if turn.goal == .mark && turn.step == .sample { board.prepare() }
         phase = completed == steps.count ? .complete : .ready
     }
 
@@ -186,6 +227,7 @@ struct OfflineProvider: SessionProvider {
         invalidate()
         planID = UUID()
         approved = nil
+        board.reset()
         goal = nil
         steps.removeAll()
         restored = 0

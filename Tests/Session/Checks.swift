@@ -34,6 +34,7 @@ import Foundation
         fatalError("test timed out")
     }
     static func main() async throws {
+        await textTasks()
         try await recovery()
         let voice = Session(provider: Fixture(fault: 0))
         voice.plan(.inspect)
@@ -201,5 +202,57 @@ extension Checks {
         reject { try store.erase() }
         reject { _ = try fresh.restore(from: store) }
         print("PASS manual snapshot, disconnect/restart, fresh approval, late cancel, corruption, deletion")
+    }
+}
+
+extension Checks {
+    static func textTasks() async {
+        let s = Session(provider: Fixture(fault: 0))
+        precondition(s.submit("检查 2") && s.steps.count == 5)
+        let original = s.planID
+        for bad in ["", "比较 0", "检查 11", "检查 +2", "mark 2", "mark;stop", "confirm", "标记中心 1", "检查\n执行", String(repeating: " ", count: 65)] {
+            precondition(!s.submit(bad) && s.planID == original)
+        }
+        precondition(s.submit("标记中心") && s.steps == [.sample, .mark, .summarize])
+        s.confirm(original)
+        precondition(!s.next())
+        s.confirm(s.planID)
+        precondition(!s.canSave)
+        for index in 0...2 {
+            precondition(s.next() && !s.next())
+            await wait { s.phase != .pending }
+            precondition(s.completed == index + 1)
+        }
+        precondition(s.phase == .complete && !s.next())
+        let b = SessionBoard()
+        precondition(!b.commitCenter())
+        b.prepare()
+        precondition(b.commitCenter() && !b.commitCenter())
+        b.prepare()
+        precondition(!b.commitCenter())
+        let delayed = Delayed()
+        let cancel = Session(provider: delayed)
+        cancel.plan(.mark)
+        cancel.confirm(cancel.planID)
+        precondition(cancel.next())
+        await wait { delayed.blocked != nil }
+        delayed.release()
+        await wait { cancel.phase == .ready }
+        precondition(cancel.next())
+        await wait { delayed.blocked != nil }
+        cancel.stop()
+        delayed.release()
+        await wait { !cancel.draining }
+        precondition(cancel.completed == 1 && cancel.phase == .stopped && !cancel.submit("mark"))
+        let failed = Session(provider: Fixture(fault: 3))
+        failed.plan(.mark)
+        let id = failed.planID
+        failed.confirm(id)
+        precondition(failed.next())
+        await wait { failed.phase == .failed }
+        failed.reviewAgain()
+        failed.confirm(id)
+        precondition(failed.phase == .review && !failed.next() && failed.completed == 0)
+        print("PASS strict text goals, reviewed mock mark, single use, stop and fresh review")
     }
 }
