@@ -104,3 +104,5 @@ PR #18 operator acceptance passed. One synthetic Flash match in 968 ms, fresh lo
 M5 TCP loopback now checks bounded versioned receipts against both connection and turn. Five fault paths rejected before mark completion. Ten default groups passed. See Docs/M5_OFFLINE.md and Docs/ADR/0001-realtime-path.md for transport gaps and the M6 synthetic window scope.
 
 M5 independent peer fixture passed. Reconnect required fresh approval. Exact peer cancellation confirmed after synthetic worker exit, stale and missing receipts remained unconfirmed. No replay or late advancement. See Docs/M5_OFFLINE.md. Production transport unchanged.
+
+M6 draft. Portable synthetic BGRX reader passed sanitized checks on macOS. Optional self-owned Win32 drawing harness awaits Windows compilation and execution. No desktop capture or input. See Docs/M6_FIXTURE.md.
