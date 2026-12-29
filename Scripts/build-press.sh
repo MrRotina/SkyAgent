@@ -4,6 +4,12 @@ cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 b=build/direct/isolated
 app=build/SkyAgentPressController.app
+extra=()
+case "${1:---stop-only}" in
+  --stop-only) extra=(-D STOP_ONLY) ;;
+  --controller) extra=(-D PRESS_CONTROLLER) ;;
+  *) exit 2 ;;
+esac
 child="$app/Contents/PlugIns/PressFixture.app"
 mkdir -p "$b/ModuleCache" "$child/Contents/MacOS" "$app/Contents/MacOS"
 flags=(-sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.0 -swift-version 5 -parse-as-library -O -module-cache-path "$b/ModuleCache")
@@ -26,7 +32,9 @@ bundle "$child" PressFixture pressfixture
 hash=$(codesign -dv --verbose=4 "$child" 2>&1 | sed -n 's/^CDHash=//p')
 [[ "$hash" =~ ^[0-9a-f]{40}$ ]]
 printf 'let fixtureHash = "%s"\n' "$hash" > "$b/FixtureHash.swift"
-xcrun swiftc "${flags[@]}" Tests/IsolatedPress/{Trial,Stop,FixturePort,Handshake}.swift Tests/PressController/*.swift "$b/FixtureHash.swift" -o "$app/Contents/MacOS/SkyAgentPressController"
+sources=(Tests/IsolatedPress/{Trial,Stop,Handshake}.swift)
+if [[ "${1:---stop-only}" == --controller ]]; then sources+=(Tests/IsolatedPress/FixturePort.swift); fi
+xcrun swiftc "${flags[@]}" "${extra[@]}" "${sources[@]}" Tests/PressController/*.swift "$b/FixtureHash.swift" -o "$app/Contents/MacOS/SkyAgentPressController"
 bundle "$app" SkyAgentPressController presscontroller
 codesign --verify --deep --strict "$app"
 echo "Signed controller and fixture. No launch or permission request."

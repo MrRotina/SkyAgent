@@ -24,6 +24,11 @@ import ApplicationServices
     private var timer: Timer?
     private var limit: TimeInterval = 0
     private var buffer = Data()
+    #if STOP_ONLY
+    private let stopOnly = true
+    #else
+    private let stopOnly = false
+    #endif
     private var live = false
     private var finished = false
     private var used = false
@@ -68,6 +73,13 @@ import ApplicationServices
 
     @objc private func update() {
         guard !used else { return }
+        if stopOnly {
+            opt.isHidden = true
+            dry.isHidden = true
+            start.title = "仅试验急停"
+            status.stringValue = "仅验证 ⌃⌥⌘K · 无确认按钮 · 不发送 AXPress"
+            return
+        }
         let trusted = AXIsProcessTrusted()
         opt.isEnabled = trusted
         start.isEnabled = trusted && opt.state == .on
@@ -77,16 +89,31 @@ import ApplicationServices
     }
 
     @objc private func handle(_ sender: NSButton) {
-        guard sender !== cancel, !used, window.isKeyWindow, NSApp.isActive else { end("已停止"); return }
-        live = sender === start
-        guard live ? (opt.state == .on && AXIsProcessTrusted()) : (sender === dry && opt.state == .off)
+        guard sender !== cancel, !used else { end("已停止"); return }
+        if stopOnly && (!window.isKeyWindow || !NSApp.isActive) {
+            start.isEnabled = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                guard let self = self, !self.finished, self.window.isVisible else { return }
+                _ = NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps])
+                self.window.makeKeyAndOrderFront(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                    guard let self = self, !self.finished else { return }
+                    guard self.window.isKeyWindow, NSApp.isActive else { self.end("失焦停止"); return }
+                    self.handle(self.start)
+                }
+            }
+            return
+        }
+        guard window.isKeyWindow, NSApp.isActive else { end("失焦停止"); return }
+        live = !stopOnly && sender === start
+        guard stopOnly ? sender === start : (live ? (opt.state == .on && AXIsProcessTrusted()) : (sender === dry && opt.state == .off))
         else { end("未授权"); return }
         used = true
         for b in [start,dry,opt] { b.isEnabled = false }
         guard let bundle = Bundle.main.builtInPlugInsURL?.appendingPathComponent("PressFixture.app"),
               Identity.matches(bundle) else { end("签名拒绝"); return }
         do {
-            if live {
+            if live || stopOnly {
                 try hotKey.install { [weak self] in
                     self?.bridge.action?()
                     self?.end("全局急停")
@@ -94,7 +121,7 @@ import ApplicationServices
             }
             let process = Process()
             process.executableURL = bundle.appendingPathComponent("Contents/MacOS/PressFixture")
-            process.arguments = live ? ["--single"] : ["--dry"]
+            process.arguments = stopOnly ? ["--stop"] : live ? ["--single"] : ["--dry"]
             process.standardOutput = pipe
             process.standardInput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
@@ -103,7 +130,7 @@ import ApplicationServices
             try process.run()
             child = process
             limit = now + (live ? 17 : 47)
-            status.stringValue = live ? "等待目标确认 · ⌃⌥⌘K 全局急停" : "等待目标确认 · 离线演练"
+            status.stringValue = stopOnly ? "等待全局急停 · 发送 0" : live ? "等待目标确认 · ⌃⌥⌘K 全局急停" : "等待目标确认 · 离线演练"
             timer = Timer.scheduledTimer(timeInterval: 0.05, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
         } catch { end("启动或快捷键注册失败") }
     }
@@ -123,6 +150,10 @@ import ApplicationServices
         guard n > 0, buffer.count + n <= 160 else { end("握手拒绝"); return }
         buffer.append(contentsOf: bytes.prefix(n))
         guard buffer.last == 10 else { return }
+        if stopOnly {
+            end(buffer == Data("local-stop\n".utf8) ? "目标本地急停 · 未收到全局回调 · 发送 0" : "已拒绝 · 发送 0")
+            return
+        }
         if let error = String(data: buffer.dropLast(), encoding: .utf8), ["focus","responder","surface"].contains(error) {
             end("目标拒绝 · " + error)
             return
@@ -138,6 +169,7 @@ import ApplicationServices
         guard NSWindow.windowNumber(at: h.center, belowWindowWithWindowNumber: 0) == h.number
         else { end("窗口遮挡或编号拒绝"); return }
         guard live else { end("离线通过 · 签名、进程、窗口与确认已验证 · 发送 0"); return }
+        #if !STOP_ONLY
         do {
             let destination = Destination(pid: pid, launch: launch, window: h.window, bundle: "com.skyagent.pressfixture")
             let port = try FixturePort(child: app, window: h.window, number: h.number, center: h.center)
@@ -147,6 +179,7 @@ import ApplicationServices
             guard !finished, child.isRunning, now < limit else { t.stop(); return }
             try t.confirm(ticket)
         } catch { end("目标或权限拒绝") }
+        #endif
     }
 
     private func end(_ message: String) {

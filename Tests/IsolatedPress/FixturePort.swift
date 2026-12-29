@@ -1,20 +1,6 @@
 import AppKit
 import ApplicationServices
 
-/// Require a direct child and a kernel start timestamp even for Process launches
-/// where Launch Services does not publish a launch date.
-func childStart(_ pid: pid_t) -> Date? {
-    var info = kinfo_proc()
-    var size = MemoryLayout<kinfo_proc>.stride
-    var query: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-    guard sysctl(&query, 4, &info, &size, nil, 0) == 0, size == MemoryLayout<kinfo_proc>.stride,
-          info.kp_eproc.e_ppid == getpid(), info.kp_proc.p_pid == pid else { return nil }
-    let start = info.kp_proc.p_un.__p_starttime
-    guard start.tv_sec > 0 else { return nil }
-    return Date(timeIntervalSince1970: Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000)
-
-}
-
 @MainActor final class FixturePort: PressPort {
     private let app: NSRunningApplication
     private let expected: Destination
