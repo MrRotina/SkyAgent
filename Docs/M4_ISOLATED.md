@@ -23,3 +23,5 @@ The default build now selects `--stop-only`. It excludes the AX delivery adapter
 ### Carbon callback regression
 
 `./Scripts/test-stop.sh` briefly registers the actual stop chord, dispatches synthetic Carbon hotkey notifications only to its own application event target, and then unregisters it. The target Mac passed wrong signature and ID rejection, callback delivery, removal inside the callback, replay rejection and re-registration. This test neither generates keyboard input nor verifies hardware routing while a different process has focus.
+
+The next zero-send rehearsal reached the waiting state with one fixture and ended without a global callback. Both processes were confirmed absent after closing. No conclusion about a physical keypress can be drawn from this timeout. Keep the hardware gate open.
