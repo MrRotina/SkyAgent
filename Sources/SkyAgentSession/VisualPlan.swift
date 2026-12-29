@@ -73,16 +73,20 @@ struct VisualProposal: Codable {
 /// A deterministic stand-in for a vision provider. Select the centroid from pixels.
 struct RasterPlanner: VisualPlanProvider {
     let location = Location.mock
-    func propose(_ request: VisualRequest) throws -> Data {
-        let pixels = request.frame.pixels
+    static func center(_ frame: VisualFixture, color: UInt8) throws -> (Int, Int) {
+        let pixels = frame.pixels
         var sx = 0, sy = 0, count = 0
-        for i in pixels.indices where pixels[i] == request.color {
+        for i in pixels.indices where pixels[i] == color {
             sx += i % 320
             sy += i / 320
             count += 1
         }
         guard count > 0 else { throw ModelError.invalidResponse }
-        let x = sx / count, y = sy / count
+        return (sx / count, sy / count)
+    }
+
+    func propose(_ request: VisualRequest) throws -> Data {
+        let (x, y) = try Self.center(request.frame, color: request.color)
         return try VisualProposal(scope: "memory-v1", ticket: request.ticket,
             source: request.frame.source, frame: request.frame.id, commands: [
                 .init(op: "click", x: x, y: y),
@@ -94,6 +98,28 @@ struct RasterPlanner: VisualPlanProvider {
 }
 
 @MainActor enum VisualAdapter {
+    // Operator-only local grammar. No provider reply can select this route.
+    static func shortGoal(_ task: String, frame: VisualFixture, board: BoardTask,
+                          current: @escaping () -> UUID?) -> Bool {
+        guard task.utf8.count <= 32 else { return false }
+        let words = task.components(separatedBy: " ")
+        guard words.count >= 3, words[0] == "visual", ["red", "blue"].contains(words[2]) else { return false }
+        let lines: Int?
+        switch (words[1], words.count) {
+        case ("click", 3): lines = nil
+        case ("scroll", 4):
+            guard let n = Int(words[3]), String(n) == words[3], (1...8).contains(n) else { return false }
+            lines = n
+        default: return false
+        }
+        let color: UInt8 = words[2] == "red" ? 1 : 2
+        guard let (x, y) = try? RasterPlanner.center(frame, color: color),
+              frame.pixels[y * 320 + x] == color else { return false }
+        return board.proposeMarker(board: frame.source, x: x, y: y, scroll: lines) {
+            current() == frame.id && (0...10).contains(ProcessInfo.processInfo.systemUptime - frame.time)
+        }
+    }
+
     static func stage(_ task: String, frame: VisualFixture, board: BoardTask,
                       provider: VisualPlanProvider, current: @escaping () -> UUID?,
                       clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) -> Bool {

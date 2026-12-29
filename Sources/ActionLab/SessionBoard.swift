@@ -108,6 +108,23 @@ import Foundation
         return true
     }
 
+    /// A short visual goal cannot add text or keyboard actions.
+    public func proposeMarker(board: UUID, x: Int, y: Int, scroll: Int?,
+                              current: @escaping () -> Bool) -> Bool {
+        guard phase == .idle, !lab.running, board == source, current(),
+              (0..<320).contains(x), (0..<160).contains(y),
+              scroll.map({ (1...8).contains($0) }) ?? true else { return false }
+        steps = [.click]
+        actions = [.point(x: x, y: y)]
+        if let lines = scroll {
+            steps.append(.scroll)
+            actions.append(.scroll(x: x, y: y, lines: lines))
+        }
+        lab.observationValid = current
+        prepare()
+        return true
+    }
+
     private func prepare() {
         revision = lab.board.revision
         lab.propose(actions[verified.count])
