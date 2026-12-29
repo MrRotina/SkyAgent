@@ -128,3 +128,7 @@ Added confirmed scroll, bounded synthetic text and Shift-arrow chords to the exi
 ## Reviewed offline board task
 
 The [interactive console](Docs/M4_LAB.md) completed four individually confirmed steps with four verified receipts and released state. All 14 session test groups passed including foreign approval, replacement, expiration, rate failure, cancellation, disconnect and fresh review. Separate action module compilation and session type checking passed. No GUI, live source, native input or network model was exercised.
+
+## Flash synthetic PNG pair · offline
+
+`Scripts/run-flash.sh pair-test` passed with two opposite PNGs, 2153 ms between local mock requests, zero retries, third attempt blocked and zero late publication after stop. Normal Flash module type checking passed. See [pair gates and scope](Docs/FLASH_PAIR.md). No live two-frame entry or remote acceptance yet.
