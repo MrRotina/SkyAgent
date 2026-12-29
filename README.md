@@ -56,3 +56,5 @@ For the local capture integration use only 专用合成采集 with local OCR at 
 For an offline two-image Flash rehearsal use `Scripts/run-flash.sh pair-cli --offline`. See [pair checks and operator safeguards](Docs/FLASH_PAIR.md). Two independent live HTTP requests passed with generated images. Continuous GUI capture remains unverified.
 
 For an offline, reviewed visual plan try `visual blue 3 B` in `Scripts/run-session.sh interactive`. Only a synthetic memory board is used. See [commands and safety checks](Docs/M4_LAB.md).
+
+The [visual proposal CLI](Docs/VISUAL_CLI.md) supports an offline rehearsal and a separately enabled, one-request synthetic vision test. It defaults to suggestion-only review, with no system input.

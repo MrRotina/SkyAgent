@@ -1,0 +1,29 @@
+# Visual proposal CLI
+
+This standalone direct-build executable is disabled unless a complete mode is supplied. No image paths, arbitrary tasks, credential arguments or endpoint overrides are supported. The desktop app has no new controls.
+
+## Offline reproduction
+
+```sh
+Scripts/run-flash.sh visual-test
+Scripts/run-flash.sh visual-cli --offline
+python3 Scripts/test-visual-cli.py
+Scripts/run-session.sh visual-test
+Scripts/run-flash.sh test
+```
+
+The mock peer decoded the generated 320 × 160 PNG. Fourteen invalid proposals were rejected, including duplicate keys, a stale ticket, out-of-range or wrong-color coordinates, changed operands and unknown actions. Source, preflight and reported budget, tool call, transient failure, timeout and replay tests passed. Subprocess checks covered disabled mode, no TTY, zero automatic actions, refusal and four simulated confirmations. Existing planning and Flash regression groups passed.
+
+## Operator-only live acceptance
+
+Run the compiled executable once in a private interactive terminal when authorized. Enter the credential at the hidden prompt only. Do not supply it in a command, file, chat or pipeline.
+
+```sh
+./build/direct/flash/VisualCLI --cloud --synthetic-plan
+```
+
+One generated PNG and a fixed instruction go to the existing official DeepSeek Flash endpoint. No coordinates are provided in the prompt. A random request ticket binds the reply to the local synthetic frame and board. No actual desktop, files, OCR or system events are used. The 8 s router timeout cannot cancel provider billing. No application retries. The peak estimate for 1024 input and 128 output tokens is USD 0.0004608. The local estimated allowance is USD 0.0005. Reported usage above that allowance fails validation after transmission. The provider invoice may differ. Do not automatically repeat a rejected request.
+
+Acceptance requires exit 0, one attempt, validated usage, PASS validated proposal only, Executed=0 and board review. The closed JSON grammar requires ticket then actions in order. The click must be on the blue square (x 232–247 and y 72–87 inclusive, top-left pixels). Scroll down 3 lines at the same point, type B and Shift+Right for 100 ms are the only remaining tuples. The local adapter rechecks canonical commands before staging. Never treat a plausible explanation, unsupported field or guessed fallback as acceptance.
+
+The optional final flag `--review` on the same invocation permits memory-only review. Enter each displayed step number separately to approve it. Anything else stops. The original frame expires ten seconds after generation, including network and review time. A second invocation in cloud mode is a separate billable request. Rehearse the review with `./build/direct/flash/VisualCLI --offline --review` instead. No live model proposal was tested during implementation.
