@@ -1,11 +1,11 @@
 import Foundation
 
-@main @MainActor enum SessionDemo {
-    static func main() async {
+@MainActor public enum SessionDemo {
+    public static func run() async {
         let session = Session(provider: OfflineProvider())
         if CommandLine.arguments.dropFirst().first == "--interactive" {
             let console = Console(session)
-            print("Offline only: inspect compare long next status history pause resume disconnect connect stop clear quit")
+            print("Offline only: inspect compare long confirm next status history pause resume disconnect connect stop clear quit")
             while true {
                 print("> ", terminator: "")
                 fflush(stdout)
@@ -18,6 +18,7 @@ import Foundation
             return
         }
         session.plan(.inspect)
+        session.confirm(session.planID)
         while session.next() {
             while session.phase == .pending { try? await Task.sleep(nanoseconds: 1_000_000) }
             if let receipt = session.evidence.last {

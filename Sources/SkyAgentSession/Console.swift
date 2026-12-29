@@ -9,6 +9,7 @@ import Foundation
         case "inspect": session.plan(.inspect)
         case "compare": session.plan(.compare)
         case "long": session.plan(.compare, rounds: 10)
+        case "confirm": session.confirm(session.planID)
         case "next": guard session.next() else { return "blocked " + state }
         case "pause": session.pause()
         case "disconnect": session.connectivity(false)

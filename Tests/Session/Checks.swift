@@ -34,10 +34,35 @@ import Foundation
         fatalError("test timed out")
     }
     static func main() async {
+        let voice = Session(provider: Fixture(fault: 0))
+        voice.plan(.inspect)
+        let stale = voice.planID
+        voice.simulatedSpeech("确认计划")
+        precondition(!voice.next())
+        voice.simulatedSpeech("改为比较")
+        voice.confirm(stale)
+        precondition(voice.phase == .review && !voice.next())
+        voice.connectivity(false)
+        voice.connectivity(true)
+        precondition(voice.phase == .review)
+        voice.confirm(voice.planID)
+        voice.simulatedSpeech("暂停")
+        precondition(voice.phase == .paused && !voice.next())
+        voice.resume()
+        precondition(voice.next())
+        voice.simulatedSpeech("停止")
+        await wait { !voice.draining }
+        voice.simulatedSpeech("改为比较")
+        precondition(voice.phase == .stopped && voice.evidence.isEmpty)
+        voice.clear()
+        voice.confirm(stale)
+        precondition(voice.phase == .idle && !voice.next())
+        print("PASS plan-bound confirmation, transcript allowlist, reconnect before approval, stop latch")
         let delayed = Delayed()
         let limited = Session(provider: delayed, timeoutMS: 50)
         let ui = Console(limited)
-        precondition(ui.handle("inspect").hasPrefix("ready"))
+        precondition(ui.handle("inspect").hasPrefix("review"))
+        precondition(!limited.next() && ui.handle("confirm").hasPrefix("ready"))
         precondition(ui.handle("next").hasPrefix("pending"))
         await wait { delayed.blocked != nil }
         await wait { limited.phase == .timedOut }
@@ -55,6 +80,7 @@ import Foundation
             let p = Delayed()
             let s = Session(provider: p)
             s.plan(.inspect)
+            s.confirm(s.planID)
             precondition(s.next() && !s.next())
             await wait { p.blocked != nil }
             let begin = DispatchTime.now().uptimeNanoseconds
@@ -80,7 +106,7 @@ import Foundation
                 s.resume()
                 precondition(s.phase == .ready && p.calls == 1)
             }
-            if interruption == 2 { precondition(s.goal == .compare && s.phase == .ready) }
+            if interruption == 2 { precondition(s.goal == .compare && s.phase == .review) }
             if interruption == 3 { s.plan(.compare); precondition(s.phase == .stopped) }
             s.clear()
             precondition(s.goal == nil && s.evidence.isEmpty && s.phase == .idle)
@@ -89,6 +115,7 @@ import Foundation
         for fault in 1...4 {
             let s = Session(provider: Fixture(fault: fault))
             s.plan(.inspect)
+            s.confirm(s.planID)
             precondition(s.next())
             await wait { s.phase != .pending }
             precondition(s.phase == (fault == 1 ? .disconnected : .failed))
@@ -98,6 +125,7 @@ import Foundation
         s.plan(.compare, rounds: 11)
         precondition(s.phase == .failed && !s.next())
         s.plan(.compare, rounds: 10)
+        s.confirm(s.planID)
         for i in 0..<21 {
             precondition(s.next())
             await wait { s.phase != .pending }

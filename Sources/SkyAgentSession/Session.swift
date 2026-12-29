@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 /// No text, credentials, model commands or system actions cross this boundary.
 enum Goal: String { case inspect, compare }
@@ -18,24 +19,41 @@ enum SessionFailure: Error { case offline, invalid }
     func evaluate(_ turn: Turn) async throws -> Receipt
 }
 struct OfflineProvider: SessionProvider {
+    var delayNS: UInt64 = 50_000_000
     func evaluate(_ turn: Turn) async throws -> Receipt {
-        try await Task.sleep(nanoseconds: 50_000_000)
+        try await Task.sleep(nanoseconds: delayNS)
         return Receipt(turn: turn, verified: true)
     }
 }
 
-@MainActor final class Session {
-    enum Phase: String { case idle, ready, pending, paused, disconnected, timedOut, failed, complete, stopped }
-    private(set) var phase = Phase.idle
-    private(set) var goal: Goal?
-    private(set) var evidence: [Receipt] = []
-    private(set) var pending: Turn?
-    private var steps: [Step] = []
+@MainActor final class Session: ObservableObject {
+    enum Phase: String { case idle, review, ready, pending, paused, disconnected, timedOut, failed, complete, stopped }
+    @Published private(set) var phase = Phase.idle
+    @Published private(set) var goal: Goal?
+    @Published private(set) var evidence: [Receipt] = []
+    @Published private(set) var pending: Turn?
+    @Published private(set) var steps: [Step] = []
+    @Published private(set) var planID = UUID()
+    private var approved: UUID?
+    enum Transcript: String { case pause = "暂停", compare = "改为比较", stop = "停止" }
+    func simulatedSpeech(_ text: String) {
+        switch Transcript(rawValue: text) {
+        case .pause: pause()
+        case .compare: plan(.compare)
+        case .stop: stop()
+        case nil: break
+        }
+    }
+    func confirm(_ id: UUID) {
+        guard phase == .review, id == planID, connected, worker == nil else { return }
+        approved = id
+        phase = .ready
+    }
     private let timeoutNS: UInt64
     private var deadline: UInt64?
     private var watchdog: Task<Void, Never>?
-    private var worker: Task<Void, Never>?
-    private var connected = true
+    private var worker: Task<Void, Never>? { willSet { objectWillChange.send() } }
+    @Published private(set) var connected = true
     var draining: Bool { worker != nil && pending == nil }
     private let provider: SessionProvider
 
@@ -60,6 +78,8 @@ struct OfflineProvider: SessionProvider {
     func plan(_ goal: Goal, rounds: Int = 1) {
         guard phase != .stopped else { return }
         invalidate()
+        planID = UUID()
+        approved = nil
         self.goal = nil
         evidence.removeAll()
         steps.removeAll()
@@ -68,11 +88,11 @@ struct OfflineProvider: SessionProvider {
         let middle: Step = goal == .inspect ? .classify : .compare
         for _ in 0..<rounds { steps += [.sample, middle] }
         steps.append(.summarize)
-        phase = connected ? .ready : .disconnected
+        phase = connected ? .review : .disconnected
     }
 
     @discardableResult func next() -> Bool {
-        guard phase == .ready, connected, let goal = goal, worker == nil,
+        guard phase == .ready, approved == planID, connected, let goal = goal, worker == nil,
               evidence.count < steps.count else { return false }
         let turn = Turn(id: UUID(), goal: goal, index: evidence.count, step: steps[evidence.count])
         pending = turn
@@ -132,19 +152,21 @@ struct OfflineProvider: SessionProvider {
     }
     func connectivity(_ online: Bool) {
         connected = online
-        if !online && [.ready, .pending, .paused].contains(phase) {
+        if !online && [.review, .ready, .pending, .paused].contains(phase) {
             invalidate()
             phase = .disconnected
         }
-        if online && phase == .disconnected { phase = .paused }
+        if online && phase == .disconnected { phase = approved == planID ? .paused : .review }
     }
     func resume() {
-        guard connected, phase == .paused, worker == nil else { return }
+        guard connected, approved == planID, phase == .paused, worker == nil else { return }
         phase = .ready
     }
     func stop() { invalidate(); phase = .stopped }
     func clear() {
         invalidate()
+        planID = UUID()
+        approved = nil
         goal = nil
         steps.removeAll()
         evidence.removeAll()
