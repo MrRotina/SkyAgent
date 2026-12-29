@@ -125,4 +125,12 @@ A synthetic producer varied the changed-tile count every 2 ms of requested sleep
 
 For interruption the peer held observation 121 while the producer offered 20 more. Only 141 remained queued. Local invalidation took 1.5 microseconds. A late result was discarded and the matching fixture STOPPED arrived 5.305 ms after stop. Counts remained frozen. These are single local timings, excluding UI rendering. STOPPED here confirms the synthetic peer ended its wait. It cannot establish remote compute cancellation or retract data already sent. All nine independent peer regressions passed after sharing the test socket code.
 
-Only aggregate counts, sequence and fixture identities cross the inherited socket. No image, OCR, media service, endpoint or system action is involved. The flow is available to the session module and exercised by the test entry only. The desktop release retains its existing manual behavior.
+Only aggregate counts, sequence and fixture identities cross the inherited socket. No image, OCR, media service, endpoint or system action is involved. The cross-process transport is confined to tests. The local task integration below retains manual approval.
+
+### macOS task integration
+
+The existing task sheet polls only the already selected synthetic observation feed every 200 ms while reviewing, ready or pending. No capture or network request is started by polling. The displayed tile count and the mock plan stay bound to the reviewed observation. A current sample can support multiple manual steps within its two-second lifetime. Each dispatch also pins that sample until completion. A later sample cannot prolong it. The plan remains limited to 30 seconds. The sheet rejects source loss, time reversal and inconsistent same-time samples. Invalidating a task stops its observation flow and clears both slots. Closing cancels the polling task.
+
+`Scripts/run-session.sh test` verified 100 coalesced updates without auto-approval, time reversal during a pending mark, late result rejection, loss during review and stop. A second case reused a frame for the mark and held its response for 2.05 seconds. A new observation could not rescue the expired step. Existing interruption and review checks passed.
+
+`Scripts/run-session.sh observation` passed with generated pixels, Vision, three changed tiles, a local mock plan, explicit confirmation and one memory-board mark. The frame-to-plan display read 46 ms in one run. The session module compiled and the app entry type-checked. This batch did not launch the release GUI or capture a screen. Poll cadence and visual behavior in the running sheet remain unverified.

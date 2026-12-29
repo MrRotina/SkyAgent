@@ -170,6 +170,15 @@ private extension Session.Phase {
             }
         }
         .padding(22).frame(width: 570)
+        .task(id: session.planID) {
+            guard session.isWindowTask else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 200_000_000) } catch { return }
+                guard !Task.isCancelled, session.isWindowTask,
+                      ![.idle, .stopped, .complete, .failed, .timedOut].contains(session.phase) else { return }
+                session.pollWindow()
+            }
+        }
         .onChange(of: session.phase) { _ in session.stoppedViewUpdated() }
         .onDisappear { session.clear() }
     }

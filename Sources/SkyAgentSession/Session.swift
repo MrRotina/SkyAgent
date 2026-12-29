@@ -46,6 +46,28 @@ struct OfflineProvider: SessionProvider {
     private var feed: SyntheticFeed?
     private var bound: SyntheticReading?
     private var matched = false
+    private var readings: ObservationFlow?
+    private var latest: SyntheticReading?
+    private var dispatched: SyntheticReading?
+    var replacedReadings: Int { readings?.overwritten ?? 0 }
+
+    private func endReadings() {
+        readings?.stop()
+        readings = nil
+        latest = nil
+        dispatched = nil
+    }
+
+    // Poll only metadata from the already bound fixture. Never mutate the reviewed plan.
+    func pollWindow() {
+        guard isWindowTask, [.review, .ready, .pending].contains(phase) else { return }
+        guard sourceValid else {
+            invalidate()
+            approved = nil
+            phase = .failed
+            return
+        }
+    }
     @Published private(set) var planningMS: Int?
     private var stopTime: UInt64?
     @Published private(set) var stateMS: Double?
@@ -58,9 +80,18 @@ struct OfflineProvider: SessionProvider {
 
     private var sourceValid: Bool {
         guard let feed = feed else { return true }
-        guard let start = bound, let latest = feed() else { return false }
-        return latest.epoch == start.epoch && latest.fresh && latest.timestamp >= start.timestamp &&
-            (0...30).contains(Date().timeIntervalSince(start.timestamp))
+        guard dispatched?.fresh != false, let start = bound, let current = feed(), current.epoch == start.epoch,
+              current.fresh, (0...30).contains(Date().timeIntervalSince(start.timestamp)) else { return false }
+        let prior = latest ?? start
+        guard current.timestamp >= prior.timestamp else { return false }
+        if current.timestamp == prior.timestamp && current.changes != prior.changes { return false }
+        if readings == nil { readings = ObservationFlow(epoch: start.epoch) }
+        guard let flow = readings else { return false }
+        if latest == nil || current.timestamp > prior.timestamp {
+            guard flow.offer(current, generation: flow.generation) else { return false }
+            latest = current
+        }
+        return true
     }
     func windowMark(_ source: @escaping SyntheticFeed, matched: Bool = false) {
         guard phase != .stopped else { return }
@@ -70,7 +101,7 @@ struct OfflineProvider: SessionProvider {
     var isWindowTask: Bool { feed != nil }
     var sourceStatus: String {
         guard let sample = bound, let elapsed = planningMS else { return "专用合成窗口 · 需要新鲜变化观察" }
-        return (matched ? "云验证通过 · " : "") + "SkyAgent Synthetic · 变化块 " + String(sample.changes) + " · 帧到计划 " + String(elapsed) + " ms"
+        return (matched ? "云验证通过 · " : "") + "SkyAgent Synthetic · 计划变化块 " + String(sample.changes) + " · 帧到计划 " + String(elapsed) + " ms"
     }
     private let planner: MockProvider
     private var planning: Task<Void, Never>?
@@ -93,6 +124,7 @@ struct OfflineProvider: SessionProvider {
                 phase = .failed
                 return
             }
+            endReadings()
             bound = reading
         }
         let changes = bound?.changes
@@ -251,6 +283,12 @@ struct OfflineProvider: SessionProvider {
         guard phase == .ready, approved == planID, connected, let generation = channel.generation, let goal = goal, worker == nil,
               completed < steps.count else { return false }
         guard sourceValid else { phase = .failed; return false }
+        // A fresh snapshot may support multiple manual steps until the next update.
+        if let flow = readings, flow.waiting != nil, flow.take() == nil {
+            phase = .failed
+            return false
+        }
+        dispatched = latest
         let turn = Turn(id: UUID(), goal: goal, index: completed, step: steps[completed], changes: bound?.changes)
         pending = turn
         phase = .pending
@@ -286,16 +324,22 @@ struct OfflineProvider: SessionProvider {
         deadline = nil
         pending = nil
         if let error = error, case SessionFailure.offline = error {
+            endReadings()
             connected = false
             phase = .disconnected
             return
         }
+        defer { dispatched = nil }
         guard sourceValid, let receipt = receipt, receipt.turn == turn, receipt.verified,
               receipt.outcome == .expected(turn) else {
             phase = .failed
             return
         }
         // Only a verified, live turn can reach the synchronous mock transaction.
+        if let flow = readings, let active = flow.active, !flow.finish(active) {
+            phase = .failed
+            return
+        }
         if turn.step == .mark {
             guard approved == planID, turn.goal == .mark, turn.index == 1, completed == 1,
                   board.commitCenter() else { phase = .failed; return }
@@ -303,9 +347,11 @@ struct OfflineProvider: SessionProvider {
         evidence.append(receipt)
         if turn.goal == .mark && turn.step == .sample { board.prepare() }
         phase = completed == steps.count ? .complete : .ready
+        if phase == .complete { endReadings() }
     }
 
     private func invalidate() {
+        endReadings()
         planning?.cancel()
         watchdog?.cancel()
         watchdog = nil
