@@ -199,10 +199,24 @@ static int showFixture(const char* run) {
 
 int main(int argc, char** argv) {
     if (argc == 1) { test(); return 0; }
-    if (argc != 3) return 2;
-    const std::string_view run(argv[2]);
+    char challenge[35]{};
+    if (argc == 2 && std::string_view(argv[1]) == "--prompt") {
+        std::fputs("Enter fresh Mac run ID and press Return: ", stderr);
+        if (!std::fgets(challenge, sizeof(challenge), stdin)) return 2;
+        std::string_view line(challenge);
+        if (line.size() != 33 || line.back() != '\n') return 2;
+        challenge[32] = 0;
+    } else if (argc != 3) return 2;
+    const std::string_view run(argc == 2 ? challenge : argv[2]);
     if (run.size() != 32 || run.find_first_not_of("0123456789abcdef") != std::string_view::npos)
         return 2;
+    if (argc == 2) {
+#ifdef _WIN32
+        return showFixture(challenge);
+#else
+        return 2;
+#endif
+    }
     if (std::string_view(argv[1]) == "--trace") { portableTrace(argv[2]); return 0; }
 #ifdef _WIN32
     if (std::string_view(argv[1]) == "--show") return showFixture(argv[2]);

@@ -108,3 +108,5 @@ M5 independent peer fixture passed. Reconnect required fresh approval. Exact pee
 M6 draft. Portable synthetic BGRX reader passed sanitized checks on macOS. Optional self-owned Win32 drawing harness awaits Windows compilation and execution. No desktop capture or input. See Docs/M6_FIXTURE.md.
 
 M6 Mac trace verifier passed 30 portable records and 13 rejection cases. Windows guest toolchain and native validation remain unverified. See Docs/M6_FIXTURE.md.
+
+M6 launcher prepared for an existing MSVC developer shell. Mac single-use receive entry passed mock CRLF and stale challenge checks. Windows startup, compiler and native drawing still unverified. Draft only.
