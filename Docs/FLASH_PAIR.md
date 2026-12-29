@@ -9,3 +9,11 @@ Design and offline contract only. No continuous cloud session exists. Session.so
 5. Before paid use, test two correct mock PNG requests through injected FlashTransport, mismatched IDs, over-budget third request, expiry, source change and delayed success after cancellation. Require zero post-stop publication or actions. Then measure two actual correct opposite results, tokens, latency, cancellation and worker drain separately. No system input.
 
 Offline evidence only: compile Tests/Session/FlashPair.swift with Sources/SkyAgentSession/{SyntheticReading,ObservationFlow}.swift using swiftc -parse-as-library. The metadata probe accepted the first reply and rejected the second after stop, wrong stamp/grant, duplicates and a one-second dispatch. No image, HTTP or provider cancellation tested.
+
+## Offline PNG transport checkpoint
+
+Run `Scripts/run-flash.sh pair-test`. The test-only executable creates opposite 128 × 64 images in memory. Its receiver only decodes the resulting PNG data URLs and returns synthetic usage and color JSON. It uses the actual FrameBridge, SelectedFrame, ModelRouter and Flash path. The pair-test compile flag restricts the fixture to 128 × 64. Normal window checks still require 640 or 960 pixels wide at 16:9. No credential source or network transport is instantiated.
+
+On the target Mac two correct responses were accepted, 2153 ms between receiver entries. The coordinator waits at least two seconds after completion before the next start. Wrong approval, early start and a third attempt after cooldown were denied. A transient failure made one attempt. A held response was explicitly released after stop and produced no published result. Normal Flash module type checking passed. These are local timing and simulated usage only.
+
+There is no live pair command yet. For a future isolated operator entry, keep the two generated patterns, per-frame approval, shared attempt cap and cancellation gates. Use a separate opt-in CLI with Terminal hidden input and Official transport only after offline checks. Replace the mock-only token equality assertion with validated actual usage and aggregate estimates. Keep ordinary one-shot desktop and CLI limits unchanged. Real source capture, paid calls, remote cancellation and video streaming were not tested here.
