@@ -86,3 +86,17 @@ Injected transport checks also rejected incorrect colors, expired and future mat
 Run `Scripts/run-session.sh loopback` on macOS. Only this test injects a TCP transport. A loopback peer echoes a length-prefixed ASCII version, generation UUID, turn UUID, goal, ordinal, step and optional tile count. Each side caps the body at 128 bytes. Only an exact echo produces the local synthetic receipt. This measures correlation, not authentication or verification of remote work.
 
 In one local run, peer FIN to disconnected and drained took 2.320 ms. Stop to drained took 1.344 ms. A new connection rotated both IDs, required new confirmation and accepted a split reply only after completion. At the mark step, wrong generation, wrong turn, 129-byte declared size, truncated body and a previous sample reply all halted progress at 1/3. No automatic retry. All ten default session groups passed with `Scripts/run-session.sh test`. No public listener, remote model, media or OS input was exercised.
+
+### Independent process cancellation
+
+Run `Scripts/run-session.sh peer` on macOS. The test starts a separate copy of the executable over an inherited Unix stream socket pair. This needs no network listener, credentials, media or model. The release app still uses the in-memory transport. A single outstanding step uses the versioned 128-byte limit above with OK, BUSY, STOP and STOPPED envelopes. The child checks the generation, unique turn IDs and the expected synthetic sequence. An exact STOP cancels the pending synthetic sleep. The child awaits cancellation before issuing STOPPED. The parent refuses late OK during cleanup and accepts only an exact STOPPED for that request. Cleanup has a 250 ms budget plus scheduling. A failed or missing receipt leaves peer cancellation unconfirmed.
+
+In each run the first peer exited mid-step. Reconnection required fresh review with a new generation. Two steps completed on the replacement connection. Stop during the third step immediately latched stopped, and the delayed result never advanced past 2/4. Four total requests included the interrupted attempt. No replay occurred.
+
+| Injected behavior | Confirmed | Stop to observed local drain, one sample |
+| --- | --- | --- |
+| Correct cancellation receipt | Yes | 3.959 ms |
+| Wrong generation on receipt | No | 4.700 ms |
+| Silent after late result | No | 251.813 ms |
+
+These intervals include local polling and scheduling. The child process exited successfully in every case. This exercises cooperative cancellation in a separate local process only. Network loss across hosts, a real provider's cancellation semantics, media transport and cloud latency remain unverified.
