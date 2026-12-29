@@ -37,7 +37,7 @@ struct Surface: Equatable {
         case let .hold(_, ms):
             guard (20...1500).contains(ms) else { throw Block.duration }
             return nil
-        case .clearBoard: throw Block.forbidden
+        case .scroll, .typeText, .chord, .clearBoard: throw Block.forbidden
         }
     }
 }

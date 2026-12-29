@@ -120,3 +120,7 @@ macOS live geometry. Guarded probe mapping integrated. AppKit self-render calibr
 macOS calibration b5276fa passed on one 2× display. Five settled ScreenCaptureKit phases, 30 synthetic marker measurements, max axis error 0.971 capture pixels. Center occlusion denied despite a visible marker. Retained-frame expiry and stop passed. No live input. See Docs/M4_LAB.md.
 
 macOS synthetic visual click at 3642f95 passed once. Real ScreenCaptureKit red centroid to fixture-local AppKit down/up, target receipt and blue-frame verification. Four refusal cases returned zero events. See Docs/M4_LAB.md. System-wide pointer injection and global shortcut remain unverified.
+
+## Host visual actions · offline subset
+
+Added confirmed scroll, bounded synthetic text and Shift-arrow chords to the existing typed lab plan. See [scope and limits](Docs/M4_LAB.md). Local action, guard and session suites passed 5, 7 and 12 groups respectively. The fake native port recorded zero starts and commits for the new actions. No real input, screen capture or permission changes. Session integration beyond the center mark and cross-process input remain unverified.
