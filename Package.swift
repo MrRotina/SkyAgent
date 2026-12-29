@@ -4,11 +4,13 @@ import PackageDescription
 let package = Package(
     name: "SkyAgent",
     platforms: [.macOS(.v13)],
-    products: [.executable(name: "SkyAgentActionLab", targets: ["SkyAgentActionLab"]),
+    products: [.executable(name: "SkyAgentSession", targets: ["SkyAgentSession"]),
+               .executable(name: "SkyAgentActionLab", targets: ["SkyAgentActionLab"]),
                .executable(name: "SkyAgent", targets: ["SkyAgentApp"]),
                .executable(name: "SkyAgentMock", targets: ["SkyAgentMock"]),
                .executable(name: "SkyAgentFlash", targets: ["SkyAgentFlash"])],
     targets: [
+        .executableTarget(name: "SkyAgentSession"),
         .target(name: "SkyAgentActions", path: "Sources/ActionLab"),
         .executableTarget(name: "SkyAgentActionLab", dependencies: ["SkyAgentActions"], path: "Sources/ActionDemo"),
         .target(name: "SkyAgentCore"),

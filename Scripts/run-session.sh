@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+b=build/direct/session
+mkdir -p "$b/ModuleCache"
+case "${1:-demo}" in
+demo|interactive) entry=Sources/SkyAgentSession/Demo.swift ;;
+test) entry=Tests/Session/Checks.swift ;;
+*) exit 2 ;;
+esac
+xcrun swiftc -sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.0 \
+  -swift-version 5 -parse-as-library -module-cache-path "$b/ModuleCache" \
+  Sources/SkyAgentSession/{Session,Console}.swift "$entry" -o "$b/${1:-demo}"
+if [[ "${1:-demo}" == interactive ]]; then exec "$b/interactive" --interactive; fi
+exec "$b/${1:-demo}"

@@ -68,3 +68,9 @@ The separately authorized AppKit probe passed foreground activation, single conf
 ### M4 desktop board
 
 Branch m4/desktop-board, based on the verified tree of main 26b974f. Main app simulation, local Esc, signature and eight test groups passed. One local AppKit center click verified and allowance stayed at zero after reopening. No new permissions or system events. See Docs/M4_LAB.md. M5 has not started.
+
+### M5 independent offline prototype
+
+Branch m5/offline-session derives from the verified main tree at d6a9488 while PR #11 hardware routing is pending. The demo and fault tests passed with synthetic inputs. See Docs/M5_OFFLINE.md. No system integration or M5 acceptance is claimed.
+
+Offline session follow-up. Added interactive step history and a monotonic deadline with late-result rejection. The test and interactive script paths passed. No cloud, audio, capture or system actions. PR #11 hardware routing is independent and remains open.
