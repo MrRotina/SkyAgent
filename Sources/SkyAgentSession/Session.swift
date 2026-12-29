@@ -201,9 +201,13 @@ struct OfflineProvider: SessionProvider {
     var draining: Bool { worker != nil && pending == nil }
     private let channel: SessionChannel
 
-    init(provider: SessionProvider, timeoutMS: Int = 5000, planner: MockProvider = MockProvider()) {
+    convenience init(provider: SessionProvider, timeoutMS: Int = 5000, planner: MockProvider = MockProvider()) {
+        self.init(transport: InMemoryTransport(provider: provider), timeoutMS: timeoutMS, planner: planner)
+    }
+
+    init(transport: SessionTransport, timeoutMS: Int, planner: MockProvider = MockProvider()) {
         self.planner = planner
-        self.channel = SessionChannel(InMemoryTransport(provider: provider))
+        self.channel = SessionChannel(transport)
         timeoutNS = UInt64(max(1, min(timeoutMS, 60_000))) * 1_000_000
     }
 
