@@ -110,3 +110,5 @@ M5 nine local process fault cases and IPv4 loopback regression passed. Delayed, 
 M5 bounded observation flow passed local process testing. One active and one replaceable waiting sample, three freshness checks, stop isolation and exact peer acknowledgement verified. Nine peer regressions passed. See Docs/M5_OFFLINE.md. No desktop or remote provider enablement.
 
 M5 macOS task integration. Synthetic task polling coalesces updates without changing the reviewed plan. Per-step freshness, rollback and source loss passed with generated inputs. Session and Vision checks passed and app type-check succeeded. Release sheet timing remains unverified. See Docs/M5_OFFLINE.md.
+
+macOS probe mapping passed synthetic scaling, movement, focus and revision rejection with existing guard regressions. No live dispatch or new permission. See Docs/M4_LAB.md.
