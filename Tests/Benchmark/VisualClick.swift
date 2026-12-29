@@ -34,14 +34,49 @@ private func centroid(_ image: CGImage, rect: CGRect, blue: Bool) throws -> CGPo
     return CGPoint(x: sum.x/CGFloat(count), y: sum.y/CGFloat(count))
 }
 
+// Directly spawned tools can inherit the launcher's TCC context. Require the
+// independent application result as well, before opening any capture or target.
+private func independentPermission() async -> Bool {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let output = folder.appendingPathComponent("status")
+    let controller = Bundle.main.bundleURL.deletingLastPathComponent()
+        .appendingPathComponent("SkyAgentPressController.app")
+    do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                               attributes: [.posixPermissions: 0o700])
+        defer {
+            try? FileManager.default.removeItem(at: output)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        guard FileManager.default.createFile(atPath: output.path, contents: Data(),
+                                             attributes: [.posixPermissions: 0o600]) else { return false }
+        let launch = Process()
+        launch.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        launch.arguments = ["-n", "-W", "--stdout", output.path, controller.path, "--args", "--preflight"]
+        try launch.run()
+        for _ in 0..<120 where launch.isRunning { try await Task.sleep(nanoseconds: 50_000_000) }
+        if launch.isRunning { launch.terminate(); return false }
+        guard launch.terminationStatus == 0 else { return false }
+        let result = try String(contentsOf: output, encoding: .utf8)
+        return result == "AX true post true\n"
+    } catch { return false }
+}
+
 @MainActor func visualClick() async -> Never {
     let args = CommandLine.arguments
     guard args.count == 3, args[1] == "--visual-click",
-          ["inspect","cover","blur","expired","stop","--confirm-once"].contains(args[2]) else { exit(2) }
-    let mode = args[2] == "--confirm-once" ? "commit" : args[2]
+          ["--pid-preflight","--pid-confirm-once","simulate","inspect","cover","blur","expired","stop","--confirm-once"].contains(args[2]) else { exit(2) }
+    let mode = args[2] == "--pid-confirm-once" ? "pid" : (args[2] == "--confirm-once" ? "commit" : args[2])
+    if mode == "pid" || mode == "--pid-preflight" {
+        let allowed = await independentPermission()
+        guard allowed else { print("BLOCKED independent controller permission or launch"); exit(3) }
+        if mode == "--pid-preflight" { print("PASS independent controller preflight only"); exit(0) }
+    }
     let child = Process(), request = Pipe(), response = Pipe()
     child.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("ClickTarget")
     if mode == "inspect" { child.arguments = ["--check-only"] }
+    if mode == "pid" { child.arguments = ["--pid-once"] }
+    if mode == "simulate" { child.arguments = ["--pid-simulate"] }
     child.standardInput = request
     child.standardOutput = response
     let capture = MacScreenCapture()
@@ -114,7 +149,7 @@ private func centroid(_ image: CGImage, rect: CGRect, blue: Bool) throws -> CGPo
             try request.fileHandleForWriting.write(contentsOf: Data(command.utf8))
             let reply = try await receive()
             guard !permits(ready[0]) else { throw ClickFailure.command }
-            if mode == "commit" {
+            if mode == "commit" || mode == "pid" {
                 guard reply == [ready[0],"MARK","1","1"] else { throw ClickFailure.receipt }
                 print("ACK one down and one up")
                 fflush(stdout)
@@ -128,7 +163,7 @@ private func centroid(_ image: CGImage, rect: CGRect, blue: Bool) throws -> CGPo
                 }
                 guard verified else { throw ClickFailure.receipt }
             } else {
-                guard reply == [ready[0],"DENIED","0","0"] else { throw ClickFailure.receipt }
+                guard reply == [ready[0],mode == "simulate" ? "SIMULATED" : "DENIED","0","0"] else { throw ClickFailure.receipt }
             }
         }
         try await capture.stop()

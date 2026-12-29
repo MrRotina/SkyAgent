@@ -122,3 +122,5 @@ macOS calibration b5276fa passed on one 2× display. Five settled ScreenCaptureK
 macOS synthetic visual click at 3642f95 passed once. Real ScreenCaptureKit red centroid to fixture-local AppKit down/up, target receipt and blue-frame verification. Four refusal cases returned zero events. See Docs/M4_LAB.md. System-wide pointer injection and global shortcut remain unverified.
 
 Draft only. Dedicated PID mouse preflight passed two real synthetic target checks, 24 injected refusals, expiry and replay. CGEvent objects were discarded without posting. No live cross-process mouse delivery or corrective permission changes. See Docs/M4_LAB.md.
+
+PID mouse draft. Independent application preflight denied both AX and post access despite a positive shell context. Integrated exit 3 before target launch. Signed-parent mock handshake passed, zero real posts. No permission change or replacement of the prior AXPress app. See Docs/M4_LAB.md.

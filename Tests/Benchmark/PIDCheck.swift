@@ -1,6 +1,6 @@
 import AppKit
 
-// Synthetic rehearsal only. No dispatch API, arbitrary PID argument or persistent grant.
+// One-shot event construction for the synthetic fixture. No dispatch API, arbitrary PID argument or persistent grant.
 struct PIDCheck {
     struct State: Equatable {
         var pid: pid_t
@@ -28,19 +28,23 @@ struct PIDCheck {
     init(_ pinned: State) { self.pinned = pinned }
 
     mutating func rehearse(first: State, second: State, now: Date, primaryHeight: CGFloat) -> Bool {
-        guard !consumed else { return false }
+        consume(first: first, second: second, now: now, primaryHeight: primaryHeight) != nil
+    }
+
+    mutating func consume(first: State, second: State, now: Date, primaryHeight: CGFloat)
+        -> (down: CGEvent, up: CGEvent)? {
+        guard !consumed else { return nil }
         consumed = true
         guard first == pinned, second == pinned, first.valid(at: now), second.valid(at: now),
-              primaryHeight.isFinite, primaryHeight > 0 else { return false }
+              primaryHeight.isFinite, primaryHeight > 0 else { return nil }
         let quartz = CGPoint(x: pinned.point.x, y: primaryHeight - pinned.point.y)
-        guard quartz.x.isFinite, quartz.y.isFinite else { return false }
-        // Materialize and discard. These objects never leave this function.
-        for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
-            guard let event = CGEvent(mouseEventSource: nil, mouseType: kind,
-                                      mouseCursorPosition: quartz, mouseButton: .left),
-                  event.type == kind, event.location == quartz else { return false }
-        }
-        return true
+        guard quartz.x.isFinite, quartz.y.isFinite,
+              let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
+                                 mouseCursorPosition: quartz, mouseButton: .left),
+              let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp,
+                               mouseCursorPosition: quartz, mouseButton: .left),
+              down.location == quartz, up.location == quartz else { return nil }
+        return (down, up)
     }
 
     static func regression(_ snapshot: State, height: CGFloat) -> Bool {
