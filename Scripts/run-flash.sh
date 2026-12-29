@@ -28,7 +28,7 @@ fi
 if [[ "${1:-}" == visual-cli || "${1:-}" == visual-test ]]; then
     entry=Tests/Models/VisualFlashChecks.swift
     if [[ "$1" == visual-cli ]]; then entry=Sources/FlashVisual/VisualCLI.swift; shift; fi
-    flags+=(Sources/ActionLab/{Actions,SessionBoard}.swift Sources/SkyAgentSession/VisualPlan.swift
+    flags+=(Sources/ActionLab/{Actions,SessionBoard}.swift Sources/SkyAgentSession/{VisualPlan,ProposalReview}.swift
             Sources/FlashVisual/VisualFlash.swift)
 fi
 if [[ "$entry" == Tests/* || "$entry" == Sources/FlashPair/* || "$entry" == Sources/FlashVisual/* ]]; then

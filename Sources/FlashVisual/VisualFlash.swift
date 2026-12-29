@@ -100,13 +100,19 @@ actor VisualFlash: ModelProvider {
     }
 }
 
-@MainActor func requestReview(_ provider: VisualFlash, input: VisualRequest, board: BoardTask,
-                              deadline: Int = 8000) async throws {
+@discardableResult @MainActor func requestReview(_ provider: VisualFlash, input: VisualRequest, board: BoardTask,
+                              deadline: Int = 8000, current: (() -> (UUID, UUID)?)? = nil,
+                              clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) async throws -> ProposalReview {
     guard provider.ticket == input.ticket, input.frame.source == board.boardID, board.phase == .idle else { throw ModelError.forbidden }
+    let binding = current ?? { (input.frame.source, input.frame.id) }
+    guard !Task.isCancelled, let (source, frame) = binding(),
+          source == input.frame.source, frame == input.frame.id else { throw ModelError.forbidden }
     let router = ModelRouter(provider: provider, cloudEnabled: true, cloudFixture: .image,
                              budget: 1, timeoutMS: deadline, retries: 0)
     _ = try await router.run(ModelRequest(context: .image))
     guard let data = await provider.suggestion, !Task.isCancelled,
-          VisualAdapter.review(data, request: input, board: board, current: { input.frame.id })
+          let review = ProposalReview(data, request: input, board: board,
+                                      current: binding, clock: clock)
     else { throw ModelError.invalidResponse }
+    return review
 }

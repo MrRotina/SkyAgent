@@ -51,7 +51,8 @@ private struct Rehearsal: FlashTransport {
         let input = VisualRequest("visual blue 3 B", frame: frame)!
         let provider = VisualFlash(transport ?? Rehearsal(ticket: input.ticket), input: input)
         var failure: ModelError?
-        do { try await requestReview(provider, input: input, board: board) }
+        var staged: ProposalReview?
+        do { staged = try await requestReview(provider, input: input, board: board) }
         catch { failure = error as? ModelError ?? .invalidResponse }
         print("attempts=\(await provider.calls) elapsed_ms=\(Int((ProcessInfo.processInfo.systemUptime-start)*1000))")
         if let tokens = await provider.usage, let estimate = await provider.estimate {
@@ -59,21 +60,22 @@ private struct Rehearsal: FlashTransport {
         }
         if let failure = failure { print("REJECT \(failure)"); exit(1) }
         print("PASS validated proposal only. Executed=0. Memory board, scroll 3 at click, type B, Shift+Right 100 ms.")
-        print(board.status)
-        guard interactive else { board.stop(); return }
+        guard let review = staged else { exit(1) }
+        print(review.status)
+        guard interactive else { review.stop(); return }
         for step in 1...4 {
-            guard let id = board.token else { exit(1) }
+            guard let id = review.token else { exit(1) }
             print("Enter \(step) to approve this memory step. Anything else stops.")
             fflush(stdout)
-            guard readLine() == String(step), board.confirm(id), board.advance(id) else {
-                board.stop()
+            guard readLine() == String(step), review.confirm(id), review.advance(id) else {
+                review.stop()
                 print("Stopped, refused or expired.")
                 exit(1)
             }
-            while board.draining { try? await Task.sleep(nanoseconds: 5_000_000) }
-            board.poll()
-            print(board.status)
-            guard board.verified.count == step && board.released else { board.stop(); exit(1) }
+            while review.draining { try? await Task.sleep(nanoseconds: 5_000_000) }
+            review.refresh()
+            print(review.status)
+            guard review.receipts.count == step && review.released else { review.stop(); exit(1) }
             if step < 4 { try? await Task.sleep(nanoseconds: 510_000_000) }
         }
         print("PASS reviewed memory receipts 4/4")

@@ -96,5 +96,53 @@ private actor Peer: FlashTransport {
         let after = await peer.count
         precondition(after == 1 && board.token == nil)
         print("PASS generated PNG, one request, review only, no replay")
+
+        // Reconstruct the accepted values with fresh local identities, never a live grant.
+        for fault in ["preflight", "source", "frame", "queued", "replace", "expiry", "failure"] {
+            var now = ProcessInfo.processInfo.systemUptime
+            let target = BoardTask(clock: { now })
+            let image = VisualFixture(source: target.boardID, time: now)
+            let request = VisualRequest("visual blue 3 B", frame: image)!
+            let stub = Peer(.good, text.replacingOccurrences(of: input.ticket.uuidString,
+                                                              with: request.ticket.uuidString))
+            let flash = VisualFlash(stub, input: request)
+            var live: (UUID, UUID)? = (image.source, image.id)
+            if fault == "preflight" {
+                do {
+                    try await requestReview(flash, input: request, board: target, current: { nil })
+                    fatalError()
+                } catch ModelError.forbidden {}
+                let calls = await stub.count
+                precondition(calls == 0)
+                continue
+            }
+            let review = try await requestReview(flash, input: request, board: target, current: { live }, clock: { now })
+            let token = review.token!
+            precondition(review.source == image.source && review.frame == image.id &&
+                         review.ticket == request.ticket && !review.advance(token))
+            if fault == "source" {
+                live = (UUID(), image.id)
+                precondition(!review.confirm(token))
+            } else if fault == "replace" {
+                precondition(target.replace([.click]) && !review.confirm(token))
+            } else {
+                precondition(review.confirm(token))
+                if fault == "frame" { live = (image.source, UUID()) }
+                if fault == "expiry" { now += 11 }
+                if fault == "queued" || fault == "failure" {
+                    precondition(review.advance(token))
+                    live = nil
+                    if fault == "queued" { review.refresh() }
+                    while review.draining { await Task.yield() }
+                    live = (image.source, image.id)
+                    review.refresh()
+                } else { precondition(!review.advance(token)) }
+            }
+            live = (image.source, image.id)
+            precondition(review.phase == (fault == "failure" ? .failed : .stopped), fault)
+            precondition(review.token == nil && review.receipts.isEmpty && review.released &&
+                         !review.confirm(token) && !review.advance(token))
+        }
+        print("PASS review preflight, source, frame, queued revoke, replacement, expiry and executor failure")
     }
 }
