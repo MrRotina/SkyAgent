@@ -46,3 +46,16 @@ Run ./Scripts/run-flash.sh bridge-test with generated pixels. Test only the dedi
 Run ./Scripts/run-actions.sh test and build with ./Scripts/run-actions.sh. In the lab only, plan a mark, confirm a board clear, then press Esc during a simulated hold. Confirm the latch, release and unchanged completion count. See M4_LAB.md.
 
 Run ./Scripts/run-actions.sh guard-test with the injected board only. Do not enable live Accessibility or send OS events for this test. See M4_LAB.md.
+
+## macOS host visual mapping acceptance
+
+Follow [ADR 0001](ADR/0001-realtime-path.md) on the dedicated synthetic probe only. The [injected geometry regression](M4_LAB.md) passed at e3cbf45. In Sources/ActionLab, Guarded.swift defines ProbeMapping. Only Tests/Actions/GuardChecks.swift calls it. The existing executor still uses Surface.point on the fixed board. NativeBoard.swift supplies snapshot(), owns(_:) and validate(). Preserve these checks. Coordinate conversion cannot authorize input.
+
+Pending checks for the next read-only run, with no event dispatch
+
+- [ ] Bind fixture identity, capture epoch, frame timestamp, pixel crop and content rectangle at observation. Exclude title bars, borders and preview padding. Reject unknown transforms.
+- [ ] Rotate revision on move, resize, display or backing-scale change, focus loss, minimization and close. Move away and back and refocus. Every old mapping must remain invalid even when its rectangle matches again.
+- [ ] Compare center and four inset corner pixel centers with AppKit view-to-screen and inverse conversions. Record maximum error in source pixels for each available scale, including mixed-scale displays and negative origins. Mark unavailable layouts untested. Reject ambiguous spanning geometry.
+- [ ] Recheck snapshot and point ownership with a second synthetic window covering the marker. Reject occlusion, changed identity, stale frame and revoked permission. Require a fresh observation and review after invalidation. Record counts and errors only.
+
+Separate gaps remain for release task-sheet polling, physical emergency shortcut routing and cross-device cancellation. No live mapping or general application control is certified here.
