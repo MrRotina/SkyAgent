@@ -9,7 +9,8 @@ case "${1:-demo}" in
 demo|interactive) entry=Sources/SessionCLI/Entry.swift ;;
 test) entry=Tests/Session/Checks.swift ;;
 loopback) entry=Tests/Session/Loopback.swift ;;
-peer) entry=Tests/Session/Peer.swift ;;
+peer) entry=Tests/Session/Peer.swift; extra=(Tests/Session/Wire.swift) ;;
+flow) entry=Tests/Session/Flow.swift; extra=(Tests/Session/Wire.swift) ;;
 observation) entry=Tests/Session/Observation.swift; extra=(Sources/SkyAgentPerception/*.swift) ;;
 *) exit 2 ;;
 esac

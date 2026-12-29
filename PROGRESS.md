@@ -106,3 +106,5 @@ M5 TCP loopback now checks bounded versioned receipts against both connection an
 M5 independent peer fixture passed. Reconnect required fresh approval. Exact peer cancellation confirmed after synthetic worker exit, stale and missing receipts remained unconfirmed. No replay or late advancement. See Docs/M5_OFFLINE.md. Production transport unchanged.
 
 M5 nine local process fault cases and IPv4 loopback regression passed. Delayed, omitted and previous-generation results could not advance after expiry or disconnect. A valid STOPPED received beyond the cleanup deadline remained unconfirmed. See Docs/M5_OFFLINE.md. Cross-device transport remains open.
+
+M5 bounded observation flow passed local process testing. One active and one replaceable waiting sample, three freshness checks, stop isolation and exact peer acknowledgement verified. Nine peer regressions passed. See Docs/M5_OFFLINE.md. No desktop or remote provider enablement.
