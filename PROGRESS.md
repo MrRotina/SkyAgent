@@ -124,3 +124,7 @@ macOS synthetic visual click at 3642f95 passed once. Real ScreenCaptureKit red c
 ## Host visual actions · offline subset
 
 Added confirmed scroll, bounded synthetic text and Shift-arrow chords to the existing typed lab plan. See [scope and limits](Docs/M4_LAB.md). Local action, guard and session suites passed 5, 7 and 12 groups respectively. The fake native port recorded zero starts and commits for the new actions. No real input, screen capture or permission changes. Session integration beyond the center mark and cross-process input remain unverified.
+
+## Reviewed offline board task
+
+The [interactive console](Docs/M4_LAB.md) completed four individually confirmed steps with four verified receipts and released state. All 14 session test groups passed including foreign approval, replacement, expiration, rate failure, cancellation, disconnect and fresh review. Separate action module compilation and session type checking passed. No GUI, live source, native input or network model was exercised.

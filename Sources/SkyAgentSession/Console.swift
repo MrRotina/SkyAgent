@@ -1,10 +1,42 @@
+#if canImport(SkyAgentActions)
+import SkyAgentActions
+#endif
 import Foundation
 
 /// Typed operator controls only. Provider replies cannot feed this parser.
 @MainActor final class Console {
     let session: Session
-    init(_ session: Session) { self.session = session }
+    let board: BoardTask
+    init(_ session: Session, board: BoardTask? = nil) {
+        self.session = session
+        self.board = board ?? BoardTask()
+    }
     func handle(_ text: String) -> String {
+        board.poll()
+        if text == "board" || text == "board reverse" {
+            guard session.phase == .idle, session.connected, !session.draining else { return "blocked " + state }
+            let order = BoardTask.Step.allCases
+            guard board.replace(text == "board" ? order : Array(order.reversed())) else {
+                return "blocked " + board.status
+            }
+            return board.status
+        }
+        if board.phase != .idle {
+            switch text {
+            case "status", "history": break
+            case "stop", "pause": board.stop()
+            case "disconnect":
+                board.stop()
+                session.connectivity(false)
+            case "clear": board.clear()
+            default:
+                guard session.connected, let token = board.token else { return "blocked " + board.status }
+                if text == "confirm " + token.uuidString && board.confirm(token) { break }
+                if text == "next " + token.uuidString && board.advance(token) { break }
+                return "blocked " + board.status
+            }
+            return board.status
+        }
         switch text {
         case "review": session.reviewAgain()
         case "inspect": session.plan(.inspect)
