@@ -16,4 +16,26 @@ Run `Scripts/run-flash.sh pair-test`. The test-only executable creates opposite 
 
 On the target Mac two correct responses were accepted, 2153 ms between receiver entries. The coordinator waits at least two seconds after completion before the next start. Wrong approval, early start and a third attempt after cooldown were denied. A transient failure made one attempt. A held response was explicitly released after stop and produced no published result. Normal Flash module type checking passed. These are local timing and simulated usage only.
 
-There is no live pair command yet. For a future isolated operator entry, keep the two generated patterns, per-frame approval, shared attempt cap and cancellation gates. Use a separate opt-in CLI with Terminal hidden input and Official transport only after offline checks. Replace the mock-only token equality assertion with validated actual usage and aggregate estimates. Keep ordinary one-shot desktop and CLI limits unchanged. Real source capture, paid calls, remote cancellation and video streaming were not tested here.
+At the offline checkpoint there was no live pair command.
+
+## Independent CLI · live result pending
+
+Build and rehearse first from the repository root on the target Mac.
+
+```sh
+Scripts/run-flash.sh pair-test
+Scripts/run-flash.sh pair-cli --offline
+python3 Scripts/test-pair-cli.py
+```
+
+For a separately operated paid trial only, use a private interactive terminal with the compiled binary. These flags explicitly approve both generated color orders. The executable accepts no images, URLs, model names or credential arguments. Enter the credential only at the hidden prompt. Empty input stops the run. Never use a pipe, shell variable, command argument, file or chat for credentials.
+
+```sh
+./build/direct/flash/PairCLI --cloud --synthetic-pair --approve-red-blue --approve-blue-red
+```
+
+The dedicated build uses exactly two generated 128 × 64 PNGs, red/blue followed by blue/red. This supersedes the proposed captured sizes above for this CLI only. The image is generated after the hidden prompt and the second image after cooldown. Both use the same coordinator as pair-test, with Official transport in live mode and the production Flash parser. Desktop capture and single-shot CLI behavior stay separate.
+
+One invocation reserves at most two USD 0.0004 estimated allocations, zero application retries, 48 output tokens per request and a minimum two-second wait after first success. Each reply has a two-second router deadline and must still pass the two-second observation age check. Failure ends the run. Ctrl-C terminates the CLI locally. A provider may already have processed or billed a cancelled request. The estimate uses the existing peak rate snapshot, does not enforce the provider's bill and only reports verified responses. Do not automatically rerun an interrupted trial.
+
+Offline results on the target Mac: two opposite PNGs reached the injected receiver 2056 ms apart. Insufficient reservation, excessive reported cost, timeout with delayed success, transient failure and late response after stop all passed. CLI rehearsal verified two simulated responses with different token totals (269, 270). Missing/partial approval, extra arguments and non-TTY input stopped before dispatch. SIGINT after the first offline receipt produced no second receipt. No real requests or live credentials were used. A paid run still requires two verified receipts with actual usage and latency before declaring live acceptance.

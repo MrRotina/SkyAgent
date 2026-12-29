@@ -15,11 +15,12 @@ xcrun swiftc "${flags[@]}" -emit-module -emit-library -static -module-name SkyAg
     -emit-module-path "$build/SkyAgentPerception.swiftmodule" Sources/SkyAgentPerception/*.swift -o "$build/libSkyAgentPerception.a"
 if [[ "${1:-}" == bridge-test ]]; then entry=Tests/Models/BridgeChecks.swift; fi
 if [[ "${1:-}" == desktop-test ]]; then entry=Tests/Models/DesktopChecks.swift; fi
-if [[ "${1:-}" == pair-test ]]; then
+if [[ "${1:-}" == pair-test || "${1:-}" == pair-cli ]]; then
     entry=Tests/Models/PairChecks.swift
-    flags+=(-D FLASH_PAIR_TEST Sources/SkyAgentSession/{FrameBridge,ObservationFlow,SyntheticReading}.swift)
+    if [[ "$1" == pair-cli ]]; then entry=Sources/FlashPair/PairCLI.swift; shift; fi
+    flags+=(-D FLASH_PAIR_FIXTURE Sources/FlashPair/Pair.swift Sources/SkyAgentSession/{FrameBridge,ObservationFlow,SyntheticReading}.swift)
 fi
-if [[ "$entry" == Tests/* ]]; then
+if [[ "$entry" == Tests/* || "$entry" == Sources/FlashPair/* ]]; then
     xcrun swiftc "${flags[@]}" -I "$build" -L "$build" -lSkyAgentModels -lSkyAgentPerception Sources/SkyAgentFlash/*.swift "$entry" -o "$build/$(basename "$entry" .swift)"
 else
     xcrun swiftc "${flags[@]}" -I "$build" -emit-module -emit-library -static -module-name SkyAgentFlashKit \

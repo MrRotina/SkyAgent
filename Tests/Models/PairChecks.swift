@@ -5,7 +5,7 @@ import SkyAgentModels
 
 // This test executable only accepts its own in-memory receiver.
 private actor Receiver: FlashTransport {
-    enum Mode { case normal, transient, late }
+    enum Mode { case normal, transient, late, overBudget }
     let mode: Mode
     var starts = [TimeInterval]()
     var colors = [Bool]()
@@ -50,79 +50,13 @@ private actor Receiver: FlashTransport {
         return try JSONSerialization.data(withJSONObject: [
             "model":"deepseek-flash", "choices":[["index":0,"finish_reason":"stop",
             "message":["role":"assistant","content":answer]]],
-            "usage":["prompt_tokens":256,"completion_tokens":12,"total_tokens":268]])
-    }
-}
-
-private func bitmap() -> CGContext {
-    CGContext(data: nil, width: 128, height: 64, bitsPerComponent: 8, bytesPerRow: 512,
-              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-}
-
-@MainActor private final class Pair {
-    let epoch = UUID()
-    lazy var bridge = FrameBridge(epoch: epoch)
-    let peer: Receiver
-    var attempts = 0, accepted = 0
-    var stopped = false
-    var next = 0.0
-    var job: Task<Bool, Never>?
-    init(_ mode: Receiver.Mode) { peer = Receiver(mode) }
-
-    func offer(redFirst: Bool) -> UUID {
-        let ctx = bitmap()
-        for i in 0...1 {
-            let red = (i == 0) == redFirst
-            ctx.setFillColor(red: red ? 1 : 0, green: 0, blue: red ? 0 : 1, alpha: 1)
-            ctx.fill(CGRect(x: i * 64, y: 0, width: 64, height: 64))
-        }
-        let frame = FrameBridge.Frame(image: ctx.makeImage()!,
-            reading: SyntheticReading(epoch: epoch, timestamp: Date(), changes: 2),
-            generation: bridge.generation)
-        precondition(bridge.offer(frame))
-        return frame.id
-    }
-
-    func stop() {
-        stopped = true
-        bridge.stop()
-        job?.cancel()
-    }
-
-    func send(_ id: UUID) async -> Bool {
-        guard !stopped, job == nil, attempts < 2, ProcessInfo.processInfo.systemUptime >= next,
-              let (image, sample) = bridge.take(approved: id) else { return false }
-        attempts += 1
-        let worker = Task { @MainActor () -> Bool in
-            do {
-                let frame = try SelectedFrame(image: image, timestamp: sample.timestamp,
-                                              source: "Synthetic", synthetic: true)
-                guard !stopped, sample.epoch == epoch, sample.generation == bridge.generation,
-                      (0...2).contains(Date().timeIntervalSince(sample.timestamp)) else { return false }
-                let flash = Flash(transport: peer, consent: .image, budgetUSD: 0.0004, sample: frame)
-                let router = ModelRouter(provider: flash, cloudEnabled: true, cloudFixture: .image,
-                                         windowGrant: frame.id, budget: 1, timeoutMS: 2000, retries: 0)
-                let response = try await router.run(ModelRequest(context: .image, scope: .confirmedWindow(frame.id)))
-                let usage = await router.usage()
-                let tokens = await flash.usage
-                guard usage.attempts == 1, usage.retries == 0, tokens?.total_tokens == 268,
-                      response.confidence == 1, !stopped, !Task.isCancelled else { return false }
-                return bridge.finish(sample)
-            } catch { return false }
-        }
-        job = worker
-        let ok = await worker.value
-        job = nil
-        guard ok, !stopped else { stop(); return false }
-        accepted += 1
-        next = ProcessInfo.processInfo.systemUptime + 2
-        return true
+            "usage":["prompt_tokens":mode == .overBudget ? 2000 : 256,"completion_tokens":12,"total_tokens":mode == .overBudget ? 2012 : 268]])
     }
 }
 
 @main @MainActor enum PairChecks {
     static func main() async throws {
-        let pair = Pair(.normal)
+        let pair = Pair(Receiver(.normal))
         let a = pair.offer(redFirst: true)
         let wrong = await pair.send(UUID())
         precondition(!wrong && pair.attempts == 0)
@@ -141,11 +75,29 @@ private func bitmap() -> CGContext {
         precondition(!extra && times.count == 2 && times[1] - times[0] >= 2 && colors == [true,false])
         pair.stop()
         print("PASS opposite PNGs 2/2, gap ms", Int((times[1]-times[0])*1000), "wrong, early and third blocked")
-        let fault = Pair(.transient)
+        let low = Pair(Receiver(.normal), allowance: 0.00039)
+        let denied = await low.send(low.offer(redFirst: true))
+        let lowCalls = await low.peer.starts.count
+        precondition(!denied && lowCalls == 0 && low.failure == .budget)
+        let costly = Pair(Receiver(.overBudget))
+        let costlyResult = await costly.send(costly.offer(redFirst: true))
+        precondition(!costlyResult && costly.failure == .budget && costly.stopped)
+        let timeout = Pair(Receiver(.late), timeoutMS: 100)
+        let timed = await timeout.send(timeout.offer(redFirst: true))
+        precondition(!timed && timeout.failure == .timeout && timeout.stopped)
+        await timeout.peer.release()
+        for _ in 0..<100 {
+            if await timeout.peer.returned { break }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let cameBack = await timeout.peer.returned
+        precondition(cameBack && timeout.accepted == 0 && timeout.usage == nil)
+        print("PASS preflight and reported budget, timeout rejected delayed success")
+        let fault = Pair(Receiver(.transient))
         let result = await fault.send(fault.offer(redFirst: true))
         let calls = await fault.peer.starts.count
         precondition(!result && calls == 1 && fault.stopped)
-        let late = Pair(.late)
+        let late = Pair(Receiver(.late))
         let run = Task { await late.send(late.offer(redFirst: false)) }
         for _ in 0..<500 {
             if await late.peer.blocked != nil { break }
