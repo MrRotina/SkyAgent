@@ -20,6 +20,11 @@ if [[ "${1:-}" == pair-test || "${1:-}" == pair-cli ]]; then
     if [[ "$1" == pair-cli ]]; then entry=Sources/FlashPair/PairCLI.swift; shift; fi
     flags+=(-D FLASH_PAIR_FIXTURE Sources/FlashPair/Pair.swift Sources/SkyAgentSession/{FrameBridge,ObservationFlow,SyntheticReading}.swift)
 fi
+if [[ "${1:-}" == capture-pair-test ]]; then
+    entry=Tests/Models/CapturePairChecks.swift
+    flags+=(Sources/FlashPair/{Pair,CaptureTrial}.swift Sources/SkyAgentApp/SyntheticPairFeed.swift
+            Sources/SkyAgentSession/{FrameBridge,ObservationFlow,SyntheticReading}.swift)
+fi
 if [[ "$entry" == Tests/* || "$entry" == Sources/FlashPair/* ]]; then
     xcrun swiftc "${flags[@]}" -I "$build" -L "$build" -lSkyAgentModels -lSkyAgentPerception Sources/SkyAgentFlash/*.swift "$entry" -o "$build/$(basename "$entry" .swift)"
 else

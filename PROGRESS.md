@@ -136,3 +136,7 @@ The [interactive console](Docs/M4_LAB.md) completed four individually confirmed 
 ## Independent two-image CLI · live verified
 
 [Operator entry and boundaries](Docs/FLASH_PAIR.md). Shared pair coordinator, CLI rehearsal, argument and terminal refusal, two budget failures, timeout, late cancellation and interrupt checks passed. Separate operator trial at 7c6ada3 passed 2/2 generated PNGs over HTTP, 730 and 454 ms, 563 tokens, cumulative peak estimate USD 0.0001878. Live capture and remote cancellation remain unverified.
+
+## Synthetic capture handoff · offline only
+
+[Pair handoff](Docs/FLASH_PAIR.md) passed 2/2 injected 640 × 360 PNG receipts, stale grant and source-loss checks, mid-response epoch replacement and stop. Isolated release build, pair-test, offline CLI and argument/interrupt regressions passed. The production view model has an internal feed factory. The observable trial and receiver remain test-only. No live capture, GUI or cloud operation in this batch.

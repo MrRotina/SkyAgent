@@ -50,3 +50,11 @@ The operator ran the CLI from local revision `7c6ada3` on the target Mac against
 | Blue/red | 454 ms | 271 | 9 | 280 | 0.0001878 |
 
 Total usage was 563 tokens. The cost is an estimate using the rate snapshot, not an invoice. Elapsed times are per frame and exclude the inter-request wait. These were two independent HTTP requests. No desktop capture, continuous GUI session, video streaming or provider-side cancellation was exercised.
+
+## Capture handoff · offline state checks
+
+Run `Scripts/run-flash.sh capture-pair-test`. The app-side `CaptureViewModel.makeSyntheticPairFeed()` reads image, wall timestamp and monotonic arrival from one PreviewFrame. The feed requires running capture, the matching active helper window, 640 or 960 pixel width at 16:9, the pinned epoch and non-regressing timestamps within two seconds. It does not join an unrelated OCR snapshot. A zero change count is a placeholder, not a visual change measurement.
+
+Only the offline test target builds `CaptureTrial`. Its observable preview, review UUID, pending state, verified count and stop state are exercised with injected snapshots. A new preview cannot replace the frozen image behind an approval. The mock receiver decodes both 640 × 360 PNGs and checks opposite color orders. Missing source before confirmation gave zero calls. Changing epoch during a held reply or stopping the trial gave zero accepted receipts and cleared preview. The shared pair coordinator checks the source before routing and before accepting a result. A separate release build passed.
+
+No UI button, automatic upload or live camera/screen access was added. The release app exposes the feed factory internally but does not invoke this test coordinator. Real ScreenCaptureKit timing, GUI preview and approval, repeated live requests from captured frames and provider cancellation remain unverified. Before any live integration, wire immediate revocation on capture stop, reevaluate freshness while displaying review, keep explicit per-frame consent and verify source identity again at transport dispatch.
