@@ -4,6 +4,7 @@ public struct MockProvider: ModelProvider {
     public let location: Location = .mock
     public let capabilities: Set<Capability> = [.text, .image, .observation, .structured]
     private let transport: MockTransport
+    var observedChanges: Int?
 
     public init() { self.init(transport: MockTransport()) }
     public init(transport: MockTransport) { self.transport = transport }
@@ -12,7 +13,7 @@ public struct MockProvider: ModelProvider {
         guard request.scope == .syntheticOnly else { throw ModelError.forbidden }
         guard !request.cancelled, !Task.isCancelled else { throw ModelError.cancelled }
         guard request.required.isSubset(of: capabilities) else { throw ModelError.unsupported }
-        return try await transport.reply(to: request)
+        return try await transport.reply(to: request, observedChanges: observedChanges)
     }
 }
 
@@ -26,7 +27,7 @@ public actor MockTransport {
 
     public init(script: [Step] = []) { self.script = script }
 
-    fileprivate func reply(to request: ModelRequest) throws -> Data {
+    fileprivate func reply(to request: ModelRequest, observedChanges: Int?) throws -> Data {
         guard !Task.isCancelled else { throw ModelError.cancelled }
         let step = attempts < script.count ? script[attempts] : .success
         attempts += 1
@@ -39,7 +40,11 @@ public actor MockTransport {
         let verdict: Verdict
         switch request.goal {
         case .describe: verdict = .described
-        case .detectChange: verdict = request.context.hasChange ? .changed : .unchanged
+        case .detectChange:
+            if let count = observedChanges {
+                guard case .observation = request.context, (0...64).contains(count) else { throw ModelError.invalidResponse }
+                verdict = count > 0 ? .changed : .unchanged
+            } else { verdict = request.context.hasChange ? .changed : .unchanged }
         }
         return try JSONEncoder().encode(ModelResponse(id: request.id, verdict: verdict,
                                                       confidence: 1, units: 1))

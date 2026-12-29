@@ -9,7 +9,7 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 | M2 local perception | Verified on synthetic windows | See Docs/M2_VERIFICATION.md |
 | M3 model providers | Mock and Flash CLI verified | See Docs/M3_VERIFICATION.md and Docs/M3_FLASH.md. One live synthetic image passed in 778 ms. |
 | M4 controlled actions | Simulation and dedicated AppKit board verified | See Docs/M4_LAB.md. No system input delivery. |
-| M5 real-time interaction | Offline task loop verified | Live provider, WebRTC/LiveKit integration and end-to-end interruption tests pending. Audio deferred. |
+| M5 real-time interaction | Single Flash match to reviewed local plan and TCP recovery verified | Live provider, WebRTC/LiveKit integration and end-to-end interruption tests pending. Audio deferred. |
 | M6 Windows/game research | Not started | Cross-platform capture and permissible game perception/control |
 
 ## Team results
@@ -92,3 +92,11 @@ M5 local checkpoint on m5/session-generation from main tree 2b07f6c. SessionTran
 Loopback checkpoint 7ec62b0. Scripts/run-session.sh loopback passed on IPv4 localhost only. One peer FIN to disconnected observation took 2.350 ms. One stop to worker drainage took 1.107 ms. Both had one provider call, zero committed steps and no replay. Timings include scheduling and polling (1 ms receive interval), not remote cancellation or GUI latency. Reconnect state only, no new socket handshake or payload framing tested. Next check framed synthetic replies across a new connection.
 
 Session generation follow-up passed a new localhost TCP connection with explicit reapproval and no replay. See Docs/M5_OFFLINE.md. The application retains in-memory transport only.
+
+M5 dedicated observation checkpoint 6265442. PR #17 merged. Ten session groups, injected Flash bridge and generated-pixel Vision integration passed. Release 44ab406 rejected capture before and after restart because screen recording preflight failed. Zero frames received. Pending current build preflight, dedicated synthetic live acceptance, and separately coordinated one-shot Flash verification. No real credential or paid request used. See Docs/M5_OFFLINE.md.
+
+Final build 6265442 passed direct release and SwiftPM compilation. Both preflight attempts including normal restart returned no recording permission, zero frames. App closed, no settings changed. Resume on the existing build after same-app recording renewal. Follow Docs/M5_OFFLINE.md. Dot handles credential replacement separately.
+
+Release 6265442 now passes screen recording preflight. Dedicated synthetic capture to M2, M3 mock plan and one reviewed M4 memory mark verified 3/3. Stop interrupted the next task at 0/3. Source cleared and capture idle. No additional paid calls.
+
+PR #18 operator acceptance passed. One synthetic Flash match in 968 ms, fresh local frame to reviewed plan in 396 ms, 3/3 with one memory-only mark. Offline replay, timestamp and revocation checks passed. See Docs/M5_OFFLINE.md. Live session media remains open.

@@ -35,6 +35,7 @@ import Foundation
         fatalError("test timed out")
     }
     static func main() async throws {
+        await windowChecks()
         await channelChecks()
         await routedPlan()
         let results = Session(provider: OfflineProvider(delayNS: 1))
@@ -392,5 +393,61 @@ extension Checks {
         await wait { session.phase == .ready }
         precondition(session.completed == 1 && slow.calls == 3)
         print("PASS connection generation, stale dispatch, late reply, mismatched envelope and explicit resume")
+    }
+}
+
+extension Checks {
+    static func windowChecks() async {
+        let epoch = UUID()
+        let source: SyntheticFeed = { SyntheticReading(epoch: epoch, timestamp: Date(), changes: 4) }
+        let absent = Session(provider: Fixture(fault: 0))
+        for invalid in [nil, SyntheticReading(epoch: epoch, timestamp: Date(), changes: 0),
+                        SyntheticReading(epoch: epoch, timestamp: Date(timeIntervalSinceNow: -4), changes: 1)] {
+            absent.windowMark { invalid }
+            precondition(absent.phase == .failed && !absent.next())
+        }
+        for fault in 0...5 {
+            let slow = Delayed()
+            let session = Session(provider: slow)
+            var active = epoch
+            session.windowMark { SyntheticReading(epoch: active, timestamp: Date(), changes: 3) }
+            await session.awaitPlan()
+            let id = session.planID
+            precondition(session.phase == .review && session.observation == .changed)
+            session.confirm(id)
+            precondition(session.next())
+            await wait { slow.blocked != nil }
+            slow.release()
+            await wait { session.phase == .ready }
+            precondition(session.evidence.first?.outcome == .changes(3))
+            precondition(session.next())
+            await wait { slow.blocked != nil }
+            switch fault {
+            case 0: session.pause()
+            case 1: session.connectivity(false); session.connectivity(true)
+            case 2: session.plan(.compare)
+            case 3: session.stop()
+            case 4: active = UUID()
+            default: session.clear()
+            }
+            slow.release()
+            await wait { !session.draining }
+            await session.awaitPlan()
+            precondition(!session.evidence.contains { $0.turn.step == .mark } && !session.next())
+            if fault == 0 { session.resume() }
+            if fault == 1 { session.reviewAgain() }
+            if fault < 2 {
+                await session.awaitPlan()
+                session.confirm(id)
+                precondition(session.phase == .review && !session.next())
+            }
+        }
+        let ok = Session(provider: OfflineProvider(delayNS: 1))
+        ok.windowMark(source)
+        await ok.awaitPlan()
+        ok.confirm(ok.planID)
+        while ok.next() { await wait { ok.phase != .pending } }
+        precondition(ok.phase == .complete && ok.completed == 3 && ok.evidence[1].outcome == .mark)
+        print("PASS fresh change to mock plan, six interrupted mark paths, fresh review, one memory mark")
     }
 }

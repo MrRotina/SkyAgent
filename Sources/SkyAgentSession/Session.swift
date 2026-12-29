@@ -13,6 +13,7 @@ struct Turn: Equatable {
     let goal: Goal
     let index: Int
     let step: Step
+    var changes: Int? = nil
 }
 struct Receipt: Equatable {
     let turn: Turn
@@ -42,11 +43,41 @@ struct OfflineProvider: SessionProvider {
     @Published private(set) var restored = 0
     var completed: Int { restored + evidence.count }
     private let board = SessionBoard()
+    private var feed: SyntheticFeed?
+    private var bound: SyntheticReading?
+    private var matched = false
+    @Published private(set) var planningMS: Int?
+    private var stopTime: UInt64?
+    @Published private(set) var stateMS: Double?
+    @Published private(set) var drainMS: Double?
+
+    func stoppedViewUpdated() {
+        guard phase == .stopped, let start = stopTime, stateMS == nil else { return }
+        stateMS = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+    }
+
+    private var sourceValid: Bool {
+        guard let feed = feed else { return true }
+        guard let start = bound, let latest = feed() else { return false }
+        return latest.epoch == start.epoch && latest.fresh && latest.timestamp >= start.timestamp &&
+            (0...30).contains(Date().timeIntervalSince(start.timestamp))
+    }
+    func windowMark(_ source: @escaping SyntheticFeed, matched: Bool = false) {
+        guard phase != .stopped else { return }
+        plan(.mark, source: source)
+        self.matched = matched
+    }
+    var isWindowTask: Bool { feed != nil }
+    var sourceStatus: String {
+        guard let sample = bound, let elapsed = planningMS else { return "专用合成窗口 · 需要新鲜变化观察" }
+        return (matched ? "云验证通过 · " : "") + "SkyAgent Synthetic · 变化块 " + String(sample.changes) + " · 帧到计划 " + String(elapsed) + " ms"
+    }
     private let planner: MockProvider
     private var planning: Task<Void, Never>?
     private var rounds = 0
     @Published private(set) var observation: Verdict?
     var modelStatus: String {
+        if isWindowTask { return sourceStatus }
         switch observation {
         case .described: return "离线模型 · 合成观察已描述"
         case .changed: return "离线模型 · 合成区域有变化"
@@ -57,15 +88,26 @@ struct OfflineProvider: SessionProvider {
     private func launchPlan() {
         guard planning == nil, phase == .planning, let goal = goal,
               let intent = OfflinePlan.Intent(rawValue: goal.rawValue) else { return }
+        if let source = feed {
+            guard connected, let reading = source(), reading.fresh, reading.changes > 0 else {
+                phase = .failed
+                return
+            }
+            bound = reading
+        }
+        let changes = bound?.changes
         planning = Task { @MainActor [weak self, planner, rounds, planID] in
-            let result = try? await planner.propose(ticket: planID, intent: intent, rounds: rounds)
+            let result = try? await planner.propose(ticket: planID, intent: intent, rounds: rounds, changes: changes)
             guard let self = self else { return }
             self.planning = nil
             guard self.phase == .planning else { return }
             guard !Task.isCancelled, planID == self.planID else { self.launchPlan(); return }
-            guard let result = result, self.accepts(result) else {
+            guard self.sourceValid, let result = result, self.accepts(result) else {
                 self.phase = .failed
                 return
+            }
+            if let reading = self.bound {
+                self.planningMS = Int(Date().timeIntervalSince(reading.timestamp) * 1000)
             }
             self.steps = result.operations.compactMap { Step(rawValue: $0.rawValue) }
             self.observation = result.observation
@@ -74,7 +116,7 @@ struct OfflineProvider: SessionProvider {
     }
     func accepts(_ result: OfflinePlan) -> Bool {
         guard let goal = goal, result.ticket == planID, result.intent.rawValue == goal.rawValue,
-              result.observation == (goal == .compare ? .changed : .described),
+              result.observation == (goal == .compare || isWindowTask ? .changed : .described),
               (1...10).contains(rounds), goal != .mark || rounds == 1,
               result.operations.count == rounds * 2 + 1, result.operations.last == .summarize,
               completed < result.operations.count else { return false }
@@ -91,6 +133,7 @@ struct OfflineProvider: SessionProvider {
     }
     func reviewAgain() {
         guard canReviewAgain else { return }
+        if let source = feed, completed < 2 { windowMark(source, matched: matched); return }
         planID = UUID()
         approved = nil
         observation = nil
@@ -145,6 +188,7 @@ struct OfflineProvider: SessionProvider {
     }
     func confirm(_ id: UUID) {
         guard phase == .review, observation != nil, completed < steps.count, id == planID, connected, worker == nil else { return }
+        guard sourceValid else { phase = .failed; return }
         if steps[completed] == .mark { board.prepare() }
         approved = id
         phase = .ready
@@ -177,13 +221,17 @@ struct OfflineProvider: SessionProvider {
         return true
     }
 
-    func plan(_ goal: Goal, rounds: Int = 1) {
+    func plan(_ goal: Goal, rounds: Int = 1, source: SyntheticFeed? = nil) {
         guard phase != .stopped else { return }
         invalidate()
         planID = UUID()
         approved = nil
         observation = nil
         board.reset()
+        matched = false
+        feed = source
+        bound = nil
+        planningMS = nil
         self.goal = nil
         restored = 0
         evidence.removeAll()
@@ -198,7 +246,8 @@ struct OfflineProvider: SessionProvider {
     @discardableResult func next() -> Bool {
         guard phase == .ready, approved == planID, connected, let generation = channel.generation, let goal = goal, worker == nil,
               completed < steps.count else { return false }
-        let turn = Turn(id: UUID(), goal: goal, index: completed, step: steps[completed])
+        guard sourceValid else { phase = .failed; return false }
+        let turn = Turn(id: UUID(), goal: goal, index: completed, step: steps[completed], changes: bound?.changes)
         pending = turn
         phase = .pending
         deadline = DispatchTime.now().uptimeNanoseconds + timeoutNS
@@ -224,6 +273,9 @@ struct OfflineProvider: SessionProvider {
 
     private func finish(_ turn: Turn, receipt: Receipt? = nil, error: Error? = nil) {
         worker = nil
+        if phase == .stopped, let start = stopTime {
+            drainMS = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+        }
         guard !expired(turn), !Task.isCancelled else { return }
         watchdog?.cancel()
         watchdog = nil
@@ -234,7 +286,7 @@ struct OfflineProvider: SessionProvider {
             phase = .disconnected
             return
         }
-        guard let receipt = receipt, receipt.turn == turn, receipt.verified,
+        guard sourceValid, let receipt = receipt, receipt.turn == turn, receipt.verified,
               receipt.outcome == .expected(turn) else {
             phase = .failed
             return
@@ -260,6 +312,7 @@ struct OfflineProvider: SessionProvider {
     func pause() {
         guard phase == .pending || phase == .ready else { return }
         invalidate()
+        if isWindowTask && completed < 2 { approved = nil }
         phase = .paused
     }
     func connectivity(_ online: Bool) {
@@ -275,20 +328,36 @@ struct OfflineProvider: SessionProvider {
         if online && phase == .disconnected {
             planID = UUID()
             approved = nil
-            phase = observation == nil ? .failed : .review
+            phase = observation == nil || (isWindowTask && completed < 2) ? .failed : .review
         }
     }
     func resume() {
-        guard connected, approved == planID, phase == .paused, worker == nil else { return }
+        guard connected, phase == .paused, worker == nil else { return }
+        if let source = feed, completed < 2 { windowMark(source, matched: matched); return }
+        guard approved == planID else { return }
         phase = .ready
     }
-    func stop() { invalidate(); phase = .stopped }
+    func stop() {
+        guard phase != .stopped else { return }
+        stopTime = DispatchTime.now().uptimeNanoseconds
+        stateMS = nil
+        drainMS = worker == nil ? 0 : nil
+        invalidate()
+        approved = nil
+        phase = .stopped
+    }
     func clear() {
         invalidate()
         planID = UUID()
         approved = nil
         observation = nil
         board.reset()
+        feed = nil
+        bound = nil
+        planningMS = nil
+        stopTime = nil
+        stateMS = nil
+        drainMS = nil
         goal = nil
         steps.removeAll()
         restored = 0

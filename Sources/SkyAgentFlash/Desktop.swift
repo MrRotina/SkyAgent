@@ -38,6 +38,7 @@ public final class DesktopSession: ObservableObject {
     @Published private(set) var caption = ""
     private var preparation: Task<SelectedFrame, Error>?
     private var generation = UUID()
+    private var verifiedSynthetic: @MainActor (Date) -> Void = { _ in }
     private var verifyWindow: @MainActor () async -> Bool = { false }
     private var stillValid: @MainActor () -> Bool = { false }
 
@@ -59,6 +60,7 @@ public final class DesktopSession: ObservableObject {
         setEnabled(false)
         selected = nil
         stillValid = { false }
+        verifiedSynthetic = { _ in }
         verifyWindow = { false }
         requiresFrame = capturing
         if !busy { phase = .idle }
@@ -66,11 +68,13 @@ public final class DesktopSession: ObservableObject {
     }
 
     public func freeze(_ image: CGImage, at time: Date, source: String, synthetic: Bool,
+                       onSyntheticMatch: @escaping @MainActor (Date) -> Void = { _ in },
                        verify: @escaping @MainActor () async -> Bool,
                        valid: @escaping @MainActor () -> Bool) {
         resetSource(capturing: true)
         guard !busy, preparation == nil, valid() else { phase = .failed(.forbidden); return }
         stillValid = valid
+        verifiedSynthetic = onSyntheticMatch
         verifyWindow = verify
         let ticket = generation
         preparing = true
@@ -212,6 +216,10 @@ public final class DesktopSession: ObservableObject {
                 enabled = false
             }
             phase = ticket != generation || !allowed || Task.isCancelled ? .cancelled : final
+            if phase == .correct, cloud, let frame = selected, grant == frame.id, frame.redFirst != nil,
+               (0...120).contains(Date().timeIntervalSince(frame.timestamp)) {
+                verifiedSynthetic(frame.timestamp)
+            }
             job = nil
         }
     }
