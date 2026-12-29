@@ -226,7 +226,7 @@ struct Surface: Equatable {
 
 /// One visual sample of the probe content, excluding borders and letterboxing.
 /// The source must rotate revision on every geometry or focus transition.
-struct ProbeMapping {
+public struct ProbeMapping {
     let surface: Surface
     let pixels: CGSize
     let revision: UUID
@@ -241,7 +241,7 @@ struct ProbeMapping {
         return Self.pixelCenter(x: x, y: y, pixels: pixels, rect: surface.frame)
     }
 
-    static func pixelCenter(x: Int, y: Int, pixels: CGSize, rect: CGRect) -> CGPoint? {
+    public static func pixelCenter(x: Int, y: Int, pixels: CGSize, rect: CGRect) -> CGPoint? {
         guard rect.size.width > 0, rect.size.height > 0,
               [rect.minX, rect.maxX, rect.minY, rect.maxY].allSatisfy({ $0.isFinite }),
               [pixels.width, pixels.height].allSatisfy({ (1...16384).contains($0) && $0.rounded() == $0 }),

@@ -116,3 +116,5 @@ macOS probe mapping passed synthetic scaling, movement, focus and revision rejec
 Host mapping checkpoint e3cbf45. Docs/TEST_PLAN.md now tracks live revision and multi-display calibration gates. ProbeMapping remains test-only at its call site. Documentation review only.
 
 macOS live geometry. Guarded probe mapping integrated. AppKit self-render calibration passed at 2× on one display, plus movement, resizing, focus and center occlusion. Injected expiry and interrupted hold passed. See Docs/M4_LAB.md and Docs/TEST_PLAN.md for unverified scope.
+
+macOS calibration b5276fa passed on one 2× display. Five settled ScreenCaptureKit phases, 30 synthetic marker measurements, max axis error 0.971 capture pixels. Center occlusion denied despite a visible marker. Retained-frame expiry and stop passed. No live input. See Docs/M4_LAB.md.

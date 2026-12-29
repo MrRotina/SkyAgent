@@ -6,6 +6,7 @@ func benchmark(_ model: CaptureViewModel) async {
     func log(_ message: String) { print(message); fflush(stdout) }
     func pause(_ ms: UInt64) async { try? await Task.sleep(nanoseconds: ms * 1_000_000) }
     guard CGPreflightScreenCaptureAccess() else { log("BLOCKED preflight"); exit(2) }
+    if CommandLine.arguments.contains("--alignment") { await alignment() }
     var children = [Process]()
     func fail(_ stage: String) async -> Never {
         log("FAIL " + stage)
