@@ -114,3 +114,5 @@ M5 macOS task integration. Synthetic task polling coalesces updates without chan
 macOS probe mapping passed synthetic scaling, movement, focus and revision rejection with existing guard regressions. No live dispatch or new permission. See Docs/M4_LAB.md.
 
 Host mapping checkpoint e3cbf45. Docs/TEST_PLAN.md now tracks live revision and multi-display calibration gates. ProbeMapping remains test-only at its call site. Documentation review only.
+
+macOS live geometry. Guarded probe mapping integrated. AppKit self-render calibration passed at 2× on one display, plus movement, resizing, focus and center occlusion. Injected expiry and interrupted hold passed. See Docs/M4_LAB.md and Docs/TEST_PLAN.md for unverified scope.

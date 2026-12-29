@@ -7,6 +7,50 @@ import SwiftUI
 @MainActor final class NativeBoard: NSView, BoardPort {
     enum Mode { case probe, dry, native }
     private(set) var mode: Mode = .probe
+    private(set) var geometryID = UUID()
+    private final class Watch {
+        let name: Notification.Name
+        weak var object: AnyObject?
+        init(_ name: Notification.Name, _ object: AnyObject) { self.name = name; self.object = object }
+    }
+    private var watched: [Watch] = []
+
+    @objc private func geometryChanged(_ note: Notification) {
+        geometryID = UUID()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        for watch in watched {
+            NotificationCenter.default.removeObserver(self, name: watch.name, object: watch.object)
+        }
+        watched.removeAll()
+        geometryID = UUID()
+        guard let host = window else { return }
+        postsFrameChangedNotifications = true
+        postsBoundsChangedNotifications = true
+        let center = NotificationCenter.default
+        func watch(_ name: Notification.Name, _ object: AnyObject) {
+            watched.append(Watch(name, object))
+            center.addObserver(self, selector: #selector(geometryChanged(_:)), name: name, object: object)
+        }
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification,
+                     NSWindow.didChangeScreenNotification, NSWindow.didChangeBackingPropertiesNotification,
+                     NSWindow.didResignKeyNotification, NSWindow.willMiniaturizeNotification,
+                     NSWindow.willCloseNotification, NSWindow.didChangeOcclusionStateNotification] {
+            watch(name, host)
+        }
+        watch(NSView.frameDidChangeNotification, self)
+        watch(NSView.boundsDidChangeNotification, self)
+        watch(NSApplication.didResignActiveNotification, NSApp)
+        watch(NSApplication.didChangeScreenParametersNotification, NSApp)
+    }
+
+    override func resignFirstResponder() -> Bool {
+        geometryID = UUID()
+        return super.resignFirstResponder()
+    }
+
     private var expectedEvent: NSEvent?
     var requiresAllowance: Bool { mode == .native }
     private var pressed = false
@@ -78,7 +122,7 @@ import SwiftUI
                            window: w.windowNumber, instance: instance)
         let rect = w.convertToScreen(convert(bounds, to: nil))
         return Surface(identity: id, frame: rect, focused: NSApp.isActive && w.isKeyWindow &&
-                       w.firstResponder === self, trusted: true)
+                       w.firstResponder === self, trusted: true, geometryID: geometryID)
     }
 
     func owns(_ point: CGPoint) -> Bool {

@@ -60,3 +60,11 @@ In the release UI, an expired board was locked with one allowance remaining. Aft
 ### Probe image coordinates
 
 `Scripts/run-actions.sh guard-test` passed with an injected probe surface. ProbeMapping converts the center of a top-left image pixel to AppKit screen points using the exact content rectangle. Callers must exclude padding and rotate the revision on every geometry or focus transition, even if later restored. The synthetic checks cover negative screen origin, 640 × 320 pixels over 320 × 160 and 480 × 240 point content, boundary violations, movement, resizing, focus loss, changed resolution, identity, trust and stale revision. No OS events were sent. This isolated conversion has no input authority. Live revision tracking and physical display calibration remain unverified.
+
+### Live geometry follow-up
+
+The guarded probe now checks ProbeMapping against its existing fixed 320 × 160 logical action grid and requires agreement with the original point calculation. A new AppKit revision invalidates an armed snapshot even when the rectangle returns to its original value. The executor rechecks the ten-second observation limit before start. No new input destination or permission is enabled.
+
+`Scripts/run-actions.sh calibration` created two short-lived AppKit windows, rendered the board into its own bitmap and compared pixel-center mappings against the inverse AppKit backing conversion. On the single attached 2× display the maximum error was 0 pixels at the center and four corners of both 640 × 320 and 576 × 288 bitmaps. Moving and restoring the window, resizing and restoring, first responder and key-window transitions changed the revision. Covering the center with the second window denied ownership. Ownership returned after uncovering. The board ended with no marks or held keys. No screen capture or input dispatch occurred.
+
+`Scripts/run-actions.sh guard-test` independently passed injected stale revision, expiry after arming, cancellation and geometry changes during a simulated hold with one release. The native probe compiled separately without replacing its installed bundle. These checks do not establish a live authorized action, capture-to-window alignment, physical shortcut delivery, or mixed-scale and multi-display calibration. Temporary occlusion is checked at the point of use. Full occlusion history is not guaranteed.

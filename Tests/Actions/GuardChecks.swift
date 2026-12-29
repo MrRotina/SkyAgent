@@ -139,7 +139,7 @@ import SwiftUI
         }
         print("PASS probe permission, arm without dispatch, confirm, replay and release")
         let point = Action.point(x: 0, y: 159)
-        for fault in 0...8 {
+        for fault in 0...9 {
             let port = FakeBoard()
             let gate = GuardedExecutor(pinned: port.surface.identity, port: port)
             let status = NSHostingView(rootView: GuardStatus(executor: gate))
@@ -157,6 +157,7 @@ import SwiftUI
             case 5: port.surface.trusted = false
             case 6: port.surface.frame.origin.x += 1
             case 7: port.covered = true
+            case 9: port.surface.geometryID = UUID()
             default: break
             }
             lab.execute()
@@ -178,7 +179,18 @@ import SwiftUI
         denied.execute()
         try await wait(denied)
         precondition(invalid.starts == 0)
-        for fault in 0...4 {
+        let stale = FakeBoard()
+        let gate = GuardedExecutor(pinned: stale.surface.identity, port: stale)
+        let old = Plan(observation: Observation(target: gate.target, revision: stale.state.revision,
+            time: ProcessInfo.processInfo.systemUptime - 9.5), action: point)
+        try gate.arm(old)
+        try gate.authorize(old)
+        try await Task.sleep(nanoseconds: 550_000_000)
+        do { try gate.start(point); fatalError("expired coordinates") } catch Block.stale {}
+        gate.releaseAll()
+        precondition(stale.starts == 0 && gate.state == .idle)
+        print("PASS expired after arming and before dispatch")
+        for fault in 0...5 {
             let port = FakeBoard()
             let gate = GuardedExecutor(pinned: port.surface.identity, port: port)
             let lab = Lab(executor: gate)
@@ -192,6 +204,7 @@ import SwiftUI
             case 1: lab.cancel(emergency: true)
             case 2: port.surface.trusted = false
             case 4: lab.cancel(emergency: false)
+            case 5: port.surface.geometryID = UUID()
             default: break
             }
             try await wait(lab)
