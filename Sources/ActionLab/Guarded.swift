@@ -2,7 +2,9 @@ import Foundation
 import Combine
 
 /// Coordinates use the board's top-left origin and AppKit screen points.
+enum BoardScope { case probe, desktop }
 struct BindingID: Equatable {
+    var scope: BoardScope = .probe
     var bundle: String
     var pid: Int32
     var window: Int
@@ -17,7 +19,11 @@ struct Surface: Equatable {
 
     func point(_ action: Action, pinned: BindingID) throws -> CGPoint? {
         guard trusted else { throw Block.permission }
-        guard identity == pinned, focused, pinned.bundle == "com.skyagent.actionprobe",
+        if pinned.scope == .desktop {
+            guard pinned.bundle == "com.skyagent.local", pinned.pid == ProcessInfo.processInfo.processIdentifier,
+                  action == .point(x: 160, y: 80) else { throw Block.forbidden }
+        } else if pinned.bundle != "com.skyagent.actionprobe" { throw Block.target }
+        guard identity == pinned, focused,
               pinned.pid > 0, pinned.window > 0, frame.size == CGSize(width: 320, height: 160),
               frame.minX.isFinite, frame.maxX.isFinite, frame.minY.isFinite, frame.maxY.isFinite
         else { throw Block.target }
@@ -37,6 +43,7 @@ struct Surface: Equatable {
 
 @MainActor protocol BoardPort: AnyObject {
     var state: Board { get }
+    var requiresAllowance: Bool { get }
     func snapshot() throws -> Surface
     func owns(_ point: CGPoint) -> Bool
     func begin(_ action: Action, at point: CGPoint?, expected: Surface) throws
@@ -157,4 +164,49 @@ struct Surface: Equatable {
         ticket = nil
         lab.cancel(emergency: true)
     }
+}
+
+/// One ticket per opening. The native allowance belongs to the host, not the window.
+@MainActor final class DesktopAllowance {
+    private(set) var available = true
+    func reserve() throws {
+        guard available else { throw Block.forbidden }
+        available = false
+    }
+}
+
+@MainActor final class DesktopTrial {
+    private(set) var session: ProbeSession?
+    private(set) var ended = false
+    private let allowance: DesktopAllowance
+    private let now: () -> TimeInterval
+    private let deadline: TimeInterval
+    init(allowance: DesktopAllowance, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.allowance = allowance
+        now = clock
+        deadline = clock() + 30
+    }
+    var canPrepare: Bool { session == nil && !ended && now() + 10 <= deadline }
+    func prepare(_ port: BoardPort, native: Bool) throws {
+        guard canPrepare else { throw Block.stopped }
+        guard port.requiresAllowance == native else { throw Block.forbidden }
+        let surface = try port.snapshot()
+        guard surface.identity.scope == .desktop else { throw Block.target }
+        let candidate = ProbeSession(identity: surface.identity, port: port)
+        try candidate.arm(hold: false)
+        if native { try allowance.reserve() }
+        session = candidate
+    }
+    func confirm() {
+        guard !ended, now() < deadline, let s = session, let id = s.ticket else { stop(); return }
+        s.confirm(id)
+    }
+    func poll(focused: Bool) {
+        guard !ended else { return }
+        if !focused || now() >= deadline ||
+            (session?.lab.plan.map { ProcessInfo.processInfo.systemUptime - $0.observation.time >= 10 } ?? false) {
+            stop()
+        }
+    }
+    func stop() { ended = true; session?.stop() }
 }

@@ -9,7 +9,8 @@ let package = Package(
                .executable(name: "SkyAgentMock", targets: ["SkyAgentMock"]),
                .executable(name: "SkyAgentFlash", targets: ["SkyAgentFlash"])],
     targets: [
-        .executableTarget(name: "SkyAgentActionLab", path: "Sources/ActionLab"),
+        .target(name: "SkyAgentActions", path: "Sources/ActionLab"),
+        .executableTarget(name: "SkyAgentActionLab", dependencies: ["SkyAgentActions"], path: "Sources/ActionDemo"),
         .target(name: "SkyAgentCore"),
         .target(name: "SkyAgentModels"),
         .target(name: "SkyAgentFlashKit", dependencies: ["SkyAgentModels", "SkyAgentPerception"], path: "Sources/SkyAgentFlash"),
@@ -17,7 +18,7 @@ let package = Package(
         .executableTarget(name: "SkyAgentMock", dependencies: ["SkyAgentModels"]),
         .target(name: "SkyAgentCapture", dependencies: ["SkyAgentCore"]),
         .target(name: "SkyAgentPerception"),
-        .executableTarget(name: "SkyAgentApp", dependencies: ["SkyAgentCore", "SkyAgentCapture", "SkyAgentPerception", "SkyAgentFlashKit"]),
+        .executableTarget(name: "SkyAgentApp", dependencies: ["SkyAgentActions", "SkyAgentCore", "SkyAgentCapture", "SkyAgentPerception", "SkyAgentFlashKit"]),
         .testTarget(name: "SkyAgentCoreTests", dependencies: ["SkyAgentCore"])
     ]
 )

@@ -46,3 +46,13 @@ The rebuilt probe initially showed locked status. The operator authorized renewa
 - In a fresh probe the 1200 ms simulated Space hold reached active. Esc during the hold produced manual stop, cancelled status, released key, zero completed holds and disabled confirmation. The probe then exited.
 
 All effects stayed inside the AppKit board. Occlusion and precisely timed focus loss during a hold were tested by injection only. No cross-application control, OS input delivery or global emergency shortcut was verified.
+
+## Main window integration
+
+Build with `./Scripts/build-app.sh release`. Open SkyAgent and select 动作试验. No capture, model, file or network input is involved. The blank board starts in simulation. The only desktop plan is a center click at (160, 80). Prepare within the first 20 seconds, then confirm within 10 seconds. The 30-second session stops on Esc, closing or resigning key. A new window resets simulation only. No global shortcut or keyboard posting is installed.
+
+The native option defaults off. Only the app's own board accepts the in-process event pair. It checks its original window object, content view, bundle, PID, window number, instance, focus, geometry and hit ownership. This path needs no Accessibility permission. The separate probe retains its own trust check. Native preparation consumes the only allowance for this process even if cancelled. The window dispatches a synchronous AppKit down/up pair and requires both acknowledgements from that board. Local press state clears on exit. Esc revokes pending plans but cannot interrupt synchronous delivery already in progress.
+
+Release build and signature checks passed. Simulation reached armed and verified, disabled replay and left one native allowance. Esc while armed disabled both preparation and confirmation. Four action groups and four guard groups passed, including injected deadline, identity, trust, quota, cancellation, occlusion and replay checks.
+
+In the release UI, an expired board was locked with one allowance remaining. After opt-in, one confirmed native center click produced one blue mark, zero Space completions and verified status. Preparation and confirmation were disabled. Reopening returned to simulation with zero native allowance and a disabled native option. The main window remained uncaptured. No permissions changed. This verifies only local AppKit dispatch. Cross-process input and global stop remain unverified.

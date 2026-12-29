@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 @MainActor final class FakeBoard: BoardPort {
+    var requiresAllowance = false
     var state = Board()
     var surface = Surface(identity: BindingID(bundle: "com.skyagent.actionprobe", pid: 123, window: 7,
         instance: UUID()), frame: CGRect(x: -400, y: 60, width: 320, height: 160), focused: true, trusted: true)
@@ -40,6 +41,42 @@ import SwiftUI
     }
     static func main() async throws {
         _ = NSApplication.shared
+        for fault in 0...9 {
+            var now = 0.0
+            let allowance = DesktopAllowance()
+            let trial = DesktopTrial(allowance: allowance, clock: { now })
+            let port = FakeBoard()
+            port.surface.identity = BindingID(scope: .desktop, bundle: "com.skyagent.local",
+                pid: ProcessInfo.processInfo.processIdentifier, window: 3, instance: UUID())
+            port.requiresAllowance = fault != 9
+            if fault == 1 { port.surface.identity.pid += 1 }
+            if fault == 2 { port.surface.trusted = false }
+            if fault == 3 { now = 31 }
+            if fault == 4 { port.surface.identity.bundle = "com.skyagent.actionprobe" }
+            if (1...4).contains(fault) {
+                do { try trial.prepare(port, native: true); fatalError("unexpected arm") } catch {}
+                precondition(allowance.available && port.starts == 0)
+                continue
+            }
+            precondition((try? port.surface.point(.point(x: 159, y: 80), pinned: port.surface.identity)) == nil)
+            do { _ = try port.surface.point(.hold(.space, milliseconds: 50), pinned: port.surface.identity)
+                fatalError("desktop hold") } catch {}
+            try trial.prepare(port, native: fault != 9)
+            precondition(allowance.available == (fault == 9))
+            if fault != 9 {
+                do { try DesktopTrial(allowance: allowance).prepare(port, native: true)
+                    fatalError("reused quota") } catch {}
+            }
+            if fault == 5 { port.covered = true }
+            if fault == 6 { trial.poll(focused: false) }
+            if fault == 7 { now = 31 }
+            if fault == 8 { trial.stop() }
+            trial.confirm()
+            try await wait(trial.session!.lab)
+            trial.confirm()
+            precondition(port.commits == (fault == 0 || fault == 9 ? 1 : 0))
+        }
+        print("PASS desktop scope, budget, timeout, occlusion, cancellation, focus, dry run and replay")
         for scenario in 0...3 {
             let port = FakeBoard()
             let probe = ProbeSession(identity: port.surface.identity, port: port)

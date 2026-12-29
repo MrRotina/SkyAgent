@@ -23,7 +23,7 @@ case "${1:-build}" in
     build)
         app="$PWD/build/SkyAgentActionLab.app"
         mkdir -p "$app/Contents/MacOS"
-        xcrun swiftc "${flags[@]}" -O Sources/ActionLab/*.swift -o "$app/Contents/MacOS/SkyAgentActionLab"
+        xcrun swiftc "${flags[@]}" -O Sources/ActionLab/*.swift Sources/ActionDemo/App.swift -o "$app/Contents/MacOS/SkyAgentActionLab"
         cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

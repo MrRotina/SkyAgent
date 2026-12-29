@@ -1,6 +1,6 @@
 # SkyAgent
 
-A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 includes an offline provider simulation. The macOS app retains optional on-device visual perception. The desktop panel and DeepSeek CLI can send a built-in synthetic image with explicit opt-in. The desktop panel can also freeze an explicitly selected window for local analysis. Sending its full unmasked PNG to DeepSeek requires a separate per-frame confirmation. The desktop app has no system action control. A separate M4 lab simulates actions in memory.
+A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 includes an offline provider simulation. The macOS app retains optional on-device visual perception. The desktop panel and DeepSeek CLI can send a built-in synthetic image with explicit opt-in. The desktop panel can also freeze an explicitly selected window for local analysis. Sending its full unmasked PNG to DeepSeek requires a separate per-frame confirmation. The desktop 动作试验 window defaults to a simulated center click on its own blank board. Explicit confirmation permits one in-window AppKit center click per process. No cross-app input is available. A separate M4 lab simulates actions in memory.
 
 ## Build and test
 

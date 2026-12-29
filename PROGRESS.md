@@ -64,3 +64,7 @@ PR #7 merged at 1b6ec82. New m4/action-lab branch. Typed in-process commands onl
 Based on PR #8 at 948b596. Optimized lab build, four action groups, three injected guard groups and the signed probe build passed. The demo still uses MockExecutor.
 
 The separately authorized AppKit probe passed foreground activation, single confirmed center mark and Esc cancellation during a local hold. Reconnection showed a stopped, released board. The probe exited after testing. See Docs/M4_LAB.md for scope. Remaining work includes controlled integration beyond this isolated board and separate approval before any system input trial.
+
+### M4 desktop board
+
+Branch m4/desktop-board, based on the verified tree of main 26b974f. Main app simulation, local Esc, signature and eight test groups passed. One local AppKit center click verified and allowance stayed at zero after reopening. No new permissions or system events. See Docs/M4_LAB.md. M5 has not started.
