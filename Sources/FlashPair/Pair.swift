@@ -9,7 +9,8 @@ func bitmap() -> CGContext {
 }
 
 @MainActor final class Pair<Peer: FlashTransport> {
-    let epoch = UUID()
+    let epoch: UUID
+    private let valid: @MainActor () -> Bool
     lazy var bridge = FrameBridge(epoch: epoch)
     let peer: Peer
     var attempts = 0, accepted = 0
@@ -21,7 +22,10 @@ func bitmap() -> CGContext {
     private(set) var estimate = 0.0
     private(set) var usage: Tokens?
     private(set) var failure: ModelError?
-    init(_ peer: Peer, timeoutMS: Int = 2000, allowance: Double = 0.0008) {
+    init(_ peer: Peer, epoch: UUID = UUID(), valid: @escaping @MainActor () -> Bool = { true },
+         timeoutMS: Int = 2000, allowance: Double = 0.0008) {
+        self.epoch = epoch
+        self.valid = valid
         self.peer = peer
         self.timeoutMS = min(2000, timeoutMS)
         self.allowance = allowance.isFinite ? min(0.0008, allowance) : 0
@@ -62,7 +66,7 @@ func bitmap() -> CGContext {
             do {
                 let frame = try SelectedFrame(image: image, timestamp: sample.timestamp,
                                               source: "Synthetic", synthetic: true)
-                guard !stopped, sample.epoch == epoch, sample.generation == bridge.generation,
+                guard !stopped, valid(), sample.epoch == epoch, sample.generation == bridge.generation,
                       (0...2).contains(Date().timeIntervalSince(sample.timestamp)) else { return false }
                 let flash = Flash(transport: peer, consent: .image, budgetUSD: cap, sample: frame)
                 let router = ModelRouter(provider: flash, cloudEnabled: true, cloudFixture: .image,
@@ -73,7 +77,7 @@ func bitmap() -> CGContext {
                       cost.isFinite, cost <= cap, estimate + cost <= allowance else { throw ModelError.budget }
                 guard counter.attempts == 1, counter.retries == 0,
                       response.confidence == 1, !stopped, !Task.isCancelled else { return false }
-                guard bridge.finish(sample) else { throw ModelError.timeout }
+                guard valid(), bridge.finish(sample) else { throw ModelError.timeout }
                 usage = tokens
                 estimate += cost
                 return true
@@ -86,7 +90,7 @@ func bitmap() -> CGContext {
         let ok = await withTaskCancellationHandler(operation: { await worker.value },
                                                    onCancel: { worker.cancel() })
         job = nil
-        guard ok, !stopped, !Task.isCancelled else { stop(); return false }
+        guard ok, !stopped, !Task.isCancelled, valid() else { stop(); return false }
         accepted += 1
         next = ProcessInfo.processInfo.systemUptime + 2
         return true
