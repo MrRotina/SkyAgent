@@ -153,13 +153,13 @@ struct OfflineProvider: SessionProvider {
     private var deadline: UInt64?
     private var watchdog: Task<Void, Never>?
     private var worker: Task<Void, Never>? { willSet { objectWillChange.send() } }
-    @Published private(set) var connected = true
+    @Published private(set) var connected = true { didSet { channel.setOnline(connected) } }
     var draining: Bool { worker != nil && pending == nil }
-    private let provider: SessionProvider
+    private let channel: SessionChannel
 
     init(provider: SessionProvider, timeoutMS: Int = 5000, planner: MockProvider = MockProvider()) {
         self.planner = planner
-        self.provider = provider
+        self.channel = SessionChannel(InMemoryTransport(provider: provider))
         timeoutNS = UInt64(max(1, min(timeoutMS, 60_000))) * 1_000_000
     }
 
@@ -196,7 +196,7 @@ struct OfflineProvider: SessionProvider {
     }
 
     @discardableResult func next() -> Bool {
-        guard phase == .ready, approved == planID, connected, let goal = goal, worker == nil,
+        guard phase == .ready, approved == planID, connected, let generation = channel.generation, let goal = goal, worker == nil,
               completed < steps.count else { return false }
         let turn = Turn(id: UUID(), goal: goal, index: completed, step: steps[completed])
         pending = turn
@@ -206,14 +206,14 @@ struct OfflineProvider: SessionProvider {
             do { try await Task.sleep(nanoseconds: timeoutNS) } catch { return }
             _ = self?.expired(turn)
         }
-        worker = Task { @MainActor [weak self, provider] in
+        worker = Task { @MainActor [weak self, channel] in
             do {
                 try Task.checkCancellation()
                 guard self?.expired(turn) == false else {
                     self?.finish(turn, error: CancellationError())
                     return
                 }
-                let receipt = try await provider.evaluate(turn)
+                let receipt = try await channel.exchange(turn, generation: generation)
                 self?.finish(turn, receipt: receipt)
             } catch {
                 self?.finish(turn, error: error)
@@ -273,8 +273,9 @@ struct OfflineProvider: SessionProvider {
             phase = .disconnected
         }
         if online && phase == .disconnected {
-            if observation == nil { phase = .failed }
-            else { phase = approved == planID ? .paused : .review }
+            planID = UUID()
+            approved = nil
+            phase = observation == nil ? .failed : .review
         }
     }
     func resume() {
