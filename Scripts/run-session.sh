@@ -7,6 +7,7 @@ mkdir -p "$b/ModuleCache"
 case "${1:-demo}" in
 demo|interactive) entry=Sources/SessionCLI/Entry.swift ;;
 test) entry=Tests/Session/Checks.swift ;;
+loopback) entry=Tests/Session/Loopback.swift ;;
 *) exit 2 ;;
 esac
 xcrun swiftc -sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.0 \

@@ -35,6 +35,7 @@ import Foundation
         fatalError("test timed out")
     }
     static func main() async throws {
+        await channelChecks()
         await routedPlan()
         let results = Session(provider: OfflineProvider(delayNS: 1))
         for goal in ["比较 4", "检查 5"] {
@@ -125,7 +126,8 @@ import Foundation
                 s.resume()
                 precondition(!s.next())
                 s.connectivity(true)
-                precondition(s.phase == .paused && !s.next() && p.calls == 1)
+                precondition(s.phase == .review && !s.next() && p.calls == 1)
+                s.confirm(s.planID)
             }
             if interruption <= 1 {
                 s.resume()
@@ -336,5 +338,59 @@ extension Checks {
         s.clear()
         precondition(s.phase == .idle && s.steps.isEmpty)
         print("PASS M3 mock planning, malformed reply, explicit retry, injected mark, stale approval, replacement, disconnect and stop")
+    }
+}
+
+@MainActor private struct WrongGeneration: SessionTransport {
+    func exchange(_ request: SessionPacket<Turn>) async throws -> SessionPacket<Receipt> {
+        let turn = request.value
+        return SessionPacket(generation: UUID(), value: Receipt(turn: turn, verified: true, outcome: .expected(turn)))
+    }
+}
+
+extension Checks {
+    static func channelChecks() async {
+        let turn = Turn(id: UUID(), goal: .inspect, index: 0, step: .sample)
+        let slow = Delayed()
+        let link = SessionChannel(InMemoryTransport(provider: slow))
+        let first = link.generation!
+        let old = Task { try? await link.exchange(turn, generation: first) }
+        await wait { slow.blocked != nil }
+        link.setOnline(false)
+        precondition(link.generation == nil)
+        link.setOnline(true)
+        let second = link.generation!
+        link.setOnline(true)
+        precondition(first != second && link.generation == second)
+        slow.release()
+        let late = await old.value
+        let stale = try? await link.exchange(turn, generation: first)
+        precondition(late == nil && stale == nil && slow.calls == 1)
+        let invalid = SessionChannel(WrongGeneration())
+        let forged = try? await invalid.exchange(turn, generation: invalid.generation!)
+        precondition(forged == nil)
+        let session = Session(provider: slow)
+        session.plan(.inspect)
+        await session.awaitPlan()
+        session.confirm(session.planID)
+        precondition(session.next())
+        await wait { slow.blocked != nil }
+        let oldPlan = session.planID
+        session.connectivity(false)
+        session.connectivity(true)
+        session.resume()
+        precondition(session.phase == .review && !session.next())
+        slow.release()
+        await wait { !session.draining }
+        precondition(session.completed == 0 && slow.calls == 2 && !session.next())
+        session.confirm(oldPlan)
+        precondition(!session.next())
+        session.confirm(session.planID)
+        precondition(session.next())
+        await wait { slow.blocked != nil }
+        slow.release()
+        await wait { session.phase == .ready }
+        precondition(session.completed == 1 && slow.calls == 3)
+        print("PASS connection generation, stale dispatch, late reply, mismatched envelope and explicit resume")
     }
 }

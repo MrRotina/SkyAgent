@@ -56,3 +56,9 @@ At 8e9f6af the release panel showed a synthetic change for the 21-step compariso
 Eight session groups and five M3 mock groups passed. A malformed planning reply consumed exactly one attempt and produced no steps. Explicit review succeeded on the second attempt. Tests also rejected stale tickets, duplicate or injected marks, and early approval, and covered replacement, disconnect and stop. One run measured 51,292 ns maximum synchronous turn invalidation across five interruptions. This excludes user input, scheduling, worker exit and remote latency.
 
 The original M5 scope includes a real-time provider and WebRTC/LiveKit evaluation and integration. These remain open. Reconnect and interruption evidence is local simulation only. No real network-loss test, end-to-end interruption bound, live board perception or real model planning has been established. Future synthetic integration should keep the action target in memory and separately validate an allowlisted plan before confirmation. Audio remains deferred.
+
+## Connection generation and explicit recovery
+
+Reconnect now replaces prior resume-only behavior. A new connection invalidates approval. Review and confirm again, then manually advance. No step is replayed. The session channel rejects wrong-generation envelopes, stale dispatch and delayed receipts. The production transport remains in memory.
+
+Scripts/run-session.sh loopback uses IPv4 localhost only. After a FIN with one outstanding read, a new TCP pair was connected. Resume and the old approval failed. Fresh confirmation and one manual advance accepted a one-byte test acknowledgment on the new pair. Nine session test groups also passed. A local run measured 2.058 ms from initiating FIN to observing disconnection and 1.191 ms from stopping to observing worker release, including polling. This exercises test-only sockets, without a remote protocol, authentication or a GUI latency claim.
