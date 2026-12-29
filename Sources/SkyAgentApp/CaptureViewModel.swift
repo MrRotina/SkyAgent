@@ -56,6 +56,17 @@ final class CaptureViewModel: ObservableObject {
         }
     }
 
+    // Pull only on explicit review. Never attach a cloud worker to the capture callback.
+    private let pairReview = PairReviewSlot()
+    func makeSyntheticPairFeed() -> SyntheticPairFeed? {
+        pairReview.replace { [weak self] in
+            guard let self = self, let frame = self.frame else { return nil }
+            return SyntheticPairFeed.Snapshot(running: self.canStop, helperActive: self.synthetic.active,
+                helperID: self.synthetic.id, selectedID: self.selectedID, epoch: self.epoch,
+                image: frame.image, timestamp: frame.capturedAt, arrival: frame.receivedUptime)
+        }
+    }
+
     func taskReading() -> SyntheticReading? {
         guard canStop, synthetic.active, synthetic.id == selectedID, selectedID.hasPrefix("window:"),
               let reading = pipeline?.snapshot().observation else { return nil }
@@ -93,6 +104,7 @@ final class CaptureViewModel: ObservableObject {
     }
 
     private func revokeFrame() {
+        pairReview.revoke()
         matchedFrame = nil
         epoch = UUID()
         testing.resetSource(capturing: true)

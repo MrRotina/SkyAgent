@@ -15,7 +15,23 @@ xcrun swiftc "${flags[@]}" -emit-module -emit-library -static -module-name SkyAg
     -emit-module-path "$build/SkyAgentPerception.swiftmodule" Sources/SkyAgentPerception/*.swift -o "$build/libSkyAgentPerception.a"
 if [[ "${1:-}" == bridge-test ]]; then entry=Tests/Models/BridgeChecks.swift; fi
 if [[ "${1:-}" == desktop-test ]]; then entry=Tests/Models/DesktopChecks.swift; fi
-if [[ "$entry" == Tests/* ]]; then
+if [[ "${1:-}" == pair-test || "${1:-}" == pair-cli ]]; then
+    entry=Tests/Models/PairChecks.swift
+    if [[ "$1" == pair-cli ]]; then entry=Sources/FlashPair/PairCLI.swift; shift; fi
+    flags+=(-D FLASH_PAIR_FIXTURE Sources/FlashPair/Pair.swift Sources/SkyAgentSession/{FrameBridge,ObservationFlow,SyntheticReading}.swift)
+fi
+if [[ "${1:-}" == capture-pair-test ]]; then
+    entry=Tests/Models/CapturePairChecks.swift
+    flags+=(Sources/FlashPair/{Pair,CaptureTrial}.swift Sources/SkyAgentApp/{SyntheticPairFeed,PairReview}.swift
+            Sources/SkyAgentSession/{FrameBridge,ObservationFlow,SyntheticReading}.swift)
+fi
+if [[ "${1:-}" == visual-cli || "${1:-}" == visual-test ]]; then
+    entry=Tests/Models/VisualFlashChecks.swift
+    if [[ "$1" == visual-cli ]]; then entry=Sources/FlashVisual/VisualCLI.swift; shift; fi
+    flags+=(Sources/ActionLab/{Actions,SessionBoard}.swift Sources/SkyAgentSession/{VisualPlan,ProposalReview}.swift
+            Sources/FlashVisual/VisualFlash.swift)
+fi
+if [[ "$entry" == Tests/* || "$entry" == Sources/FlashPair/* || "$entry" == Sources/FlashVisual/* ]]; then
     xcrun swiftc "${flags[@]}" -I "$build" -L "$build" -lSkyAgentModels -lSkyAgentPerception Sources/SkyAgentFlash/*.swift "$entry" -o "$build/$(basename "$entry" .swift)"
 else
     xcrun swiftc "${flags[@]}" -I "$build" -emit-module -emit-library -static -module-name SkyAgentFlashKit \

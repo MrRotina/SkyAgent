@@ -52,3 +52,9 @@ Run these commands from the repository root on the target Mac. They use the exis
 The demo submits three built-in fixtures and reports a budget stop on the fourth request. Units are simulated attempts. It accepts no custom payload, model endpoint or credentials. It does not consume capture or OCR output. See [M3 verification](Docs/M3_VERIFICATION.md).
 
 For the local capture integration use only 专用合成采集 with local OCR at 2 Hz and 上半屏 masking. Once changes appear, choose 离线任务 → 窗口标记. Only an aggregate change count goes into mock planning. Review and step manually. Close the panel and stop capture separately. See [acceptance and limitations](Docs/M5_OFFLINE.md).
+
+For an offline two-image Flash rehearsal use `Scripts/run-flash.sh pair-cli --offline`. See [pair checks and operator safeguards](Docs/FLASH_PAIR.md). Two independent live HTTP requests passed with generated images. Continuous GUI capture remains unverified.
+
+For an offline, reviewed visual plan try `visual blue 3 B` in `Scripts/run-session.sh interactive`. Only a synthetic memory board is used. See [commands and safety checks](Docs/M4_LAB.md).
+
+The [visual proposal CLI](Docs/VISUAL_CLI.md) supports an offline rehearsal and a separately enabled, one-request synthetic vision test. It defaults to suggestion-only review, with no system input.

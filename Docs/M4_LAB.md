@@ -136,3 +136,45 @@ Use `build/Benchmark/SkyAgent.app/Contents/MacOS/SkyAgent --visual-click` with o
 - `--pid-confirm-once` is reserved for a separately verified authorized test. It was not run. The live controller must also pass both checks in its own process. Only the verified direct parent can receive the pair, with no PID argument, global fallback or retry. Both processes recheck the generation, placement and ownership. The target matches the sender PID and a per-attempt event tag and the capture side requires the blue marker after the matching receipt. Submission alone would not establish delivery.
 
 No real CGEvent was posted. Keep the branch in draft until the dedicated standalone identity passes and the one-shot receipt and independent color change are verified. Prior AXPress consent and a matching bundle identifier alone do not establish this capability.
+
+## Typed offline actions
+
+The lab plan retains its existing point mark as the simulated click. Three additional actions require a separate confirmation bound to the current plan UUID. They use the same synthetic window, revision, age and start-rate limits.
+
+- Scroll at a valid board point by one to eight lines in either direction. Verify the point and cumulative offset.
+- Replace the mock field with 1–48 printable ASCII or basic CJK scalars, at most 128 UTF-8 bytes. Reject blank input, line breaks, tabs and directional controls. Only synthetic text is used. The latest value lives in board memory until replaced, cleared or discarded. The audit omits it.
+- Simulate Shift with Left or Right for 20–500 ms. Verify the completed chord and released state. A stuck chord blocks reset.
+
+Run `Scripts/run-actions.sh test` and `Scripts/run-actions.sh guard-test`. Tests cover parameter rejection, wrong targets, stale observations, one-use confirmation, feedback, cancellation, failed release and no automatic replay. Native mapping and commit reject these new cases. No GUI commands, model output, clipboard or system events are connected to them. The session board still permits only a center mark.
+
+## Reviewed memory task in the offline console
+
+Run `Scripts/run-session.sh interactive` and enter `board`. This separate task uses a private 320 × 160 mock board. Its four typed steps mark the center, scroll two lines there, replace the synthetic field with the fixed sample “Sample A” and simulate Shift+Right for 250 ms. No user text, capture, model, native executor or system input enters this path.
+
+1. Read the current step and its UUID. Enter `confirm <UUID>`, then `next <UUID>` with that same value. Bare confirmation and previous or foreign step identifiers are refused.
+2. Use `status` or `history` to collect verified progress and the next review. Wait at least 500 ms between starts. Each proposal expires after ten seconds. A failed attempt consumes its approval. No automatic retries occur.
+3. Before the first dispatch, `board reverse` replaces the order and invalidates the old approval. After dispatch no replacement is allowed. For this task, `pause`, `disconnect` and `stop` abort the sequence. Use `clear` after the worker drains, then `connect` if disconnected. Starting another task requires fresh approval. Clear drops the plan and receipts, retaining the same in-memory mock surface and rate limit until process exit. Use `quit` to exit.
+
+The original center-only session remains separate. The new sequence validates synthetic target identity and board revisions only. Live frame provenance, graphical review and cross-process delivery are outside this check.
+
+## Reviewed visual proposals · memory only
+
+Run `Scripts/run-session.sh visual-test` for deterministic checks. The interactive console accepts `visual blue 3 B`. The grammar is `visual <red|blue> <1–8> <A|B>`. It means click the specified marker, scroll down that many lines there, insert that synthetic letter and simulate Shift+Right. The console shows the proposed step before each token-bound confirmation. Use `confirm <UUID>` then `next <UUID>`, followed by `history`. Each step has its own UUID. The original observation has a ten-second lifetime across the whole sequence. Starts are at least 500 ms apart. Use `clear` after interruption, then request a fresh plan. No automatic continuation.
+
+VisualPlanProvider is independent of the existing description API. Only mock providers are admitted. RasterPlanner computes the centroid from a 320 × 160 indexed synthetic image. Commands are decoded from at most 1024 bytes of canonical sorted-key JSON. The memory-v1 envelope binds the ticket, board source UUID and frame UUID. Exact round-trip encoding excludes extra or duplicate fields and noncanonical representations. The adapter checks the ordered four-action grammar, pixel bounds and color, matching scroll target, requested sample and line count, and a 20–500 ms Shift+Right duration. No raw command text reaches an executor. A changed or expired observation is checked before approval, dispatch, during holds and before commit. Only the existing memory board receives validated values.
+
+The same blue instruction produced x=239 and x=79 on mirrored fixtures. The CLI test harness supplied separate simulated operator confirmations and verified four receipts and released state. Tests cover unknown commands, malformed fields, scope mismatch, withdrawal and stale approvals. This is a limited synthetic task grammar and deterministic mock, with no general language planning, live provider, screen, system input or network.
+
+### PID controller identity and daytime checklist · draft
+
+The existing AXPress app in `build/SkyAgentPressController.app` and the PID variant in `build/Benchmark/SkyAgentPressController.app` both verified with bundle ID `com.skyagent.presscontroller`. Both have ad hoc signatures, no team, and distinct designated requirements tied to their own CDHashes. The PID build embeds the exact ClickTarget CDHash, so even a fixture-only change can change the controller identity. A matching name or ID does not prove continuity of authorization. The changed path, code identity and shell attribution are plausible factors. The exact OS decision was not determined.
+
+**Current build.** Keep the verified pair in its existing Benchmark paths. Run `Scripts/build-pid-mouse.sh --verify-only` before reuse. This checks strict signatures, identifiers, executable and the embedded target hash literal without launching or signing. The literal check is a packaging diagnostic. The live SecCode parent check is still required. Unknown flags fail closed. Do not run the no-argument rebuild for permission diagnosis.
+
+**Release proposal, not applied.** Use one reviewed controller per stable ID and one fixed install path. Avoid shipping two different helpers sharing the same ID. Keep AXPress separate during development. For a future authorized distribution build, sign the final target first, pin its exact hash, then sign the controller with a consistent Developer ID Application identity and team under the standard signing requirements. Check the previous and new designated requirements for compatibility and verify each strict signature before replacing any installation. A separately identified variant needs its own initial authorization. Never relax the target pin or copy grants. Stable signed identity can reduce repeated approvals, with no guarantee of TCC retention. No certificate, Keychain or system setting changes were made.
+
+**Daytime acceptance on an unlocked Mac.** Use only the already approved dedicated synthetic fixture.
+
+1. Run the static check above. On failure stop and review the build pair.
+2. Run `build/Benchmark/SkyAgent.app/Contents/MacOS/SkyAgent --visual-click --pid-preflight` once. Require independent AX and post success. On denial or ambiguity stop before capture. No shell substitution or permission retry.
+3. Only with existing capture access and all guards passing, run the same command with `--pid-confirm-once` instead of `--pid-preflight` once. Require a matching one-down/one-up receipt, independent blue-frame verification, capture stop and child exit. Any uncertain delivery remains unverified. Never auto-retry.

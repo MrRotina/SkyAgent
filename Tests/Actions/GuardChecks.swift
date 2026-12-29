@@ -77,6 +77,20 @@ import SwiftUI
     }
     static func main() async throws {
         geometry()
+        let isolated = FakeBoard()
+        let pinned = isolated.surface.identity
+        let guardOnly = GuardedExecutor(pinned: pinned, port: isolated)
+        for action in [Action.scroll(x: 0, y: 0, lines: 1), .typeText("sample"),
+                       .chord(.shiftLeft, milliseconds: 20)] {
+            do { _ = try isolated.surface.point(action, pinned: pinned); fatalError() }
+            catch Block.forbidden {}
+            let observation = Observation(target: guardOnly.target, revision: 0,
+                                          time: ProcessInfo.processInfo.systemUptime)
+            do { try guardOnly.arm(Plan(observation: observation, action: action)); fatalError() }
+            catch Block.confirmation {}
+        }
+        precondition(isolated.starts == 0 && isolated.commits == 0 && guardOnly.state == .idle)
+        print("PASS mock-only actions rejected before native board start")
         _ = NSApplication.shared
         for fault in 0...9 {
             var now = 0.0

@@ -14,8 +14,8 @@ struct Rates: Sendable {
 struct Tokens: Decodable, Sendable {
     let prompt_tokens, completion_tokens, total_tokens: Int
     let prompt_cache_hit_tokens, prompt_cache_miss_tokens: Int?
-    func validatedHits() throws -> Int {
-        guard (1...1_000_000).contains(prompt_tokens), (1...48).contains(completion_tokens),
+    func validatedHits(limit: Int = 48) throws -> Int {
+        guard (1...1_000_000).contains(prompt_tokens), completion_tokens > 0, completion_tokens <= limit,
               total_tokens == prompt_tokens + completion_tokens else { throw ModelError.invalidResponse }
         let misses = prompt_cache_miss_tokens ?? prompt_tokens
         guard (0...prompt_tokens).contains(misses) else { throw ModelError.invalidResponse }
@@ -26,7 +26,7 @@ struct Tokens: Decodable, Sendable {
     }
 }
 
-private struct Envelope: Decodable {
+struct Envelope: Decodable {
     struct Choice: Decodable {
         struct Message: Decodable {
             let role, content: String

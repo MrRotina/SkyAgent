@@ -124,3 +124,43 @@ macOS synthetic visual click at 3642f95 passed once. Real ScreenCaptureKit red c
 Draft only. Dedicated PID mouse preflight passed two real synthetic target checks, 24 injected refusals, expiry and replay. CGEvent objects were discarded without posting. No live cross-process mouse delivery or corrective permission changes. See Docs/M4_LAB.md.
 
 PID mouse draft. Independent application preflight denied both AX and post access despite a positive shell context. Integrated exit 3 before target launch. Signed-parent mock handshake passed, zero real posts. No permission change or replacement of the prior AXPress app. See Docs/M4_LAB.md.
+
+## Host visual actions · offline subset
+
+Added confirmed scroll, bounded synthetic text and Shift-arrow chords to the existing typed lab plan. See [scope and limits](Docs/M4_LAB.md). Local action, guard and session suites passed 5, 7 and 12 groups respectively. The fake native port recorded zero starts and commits for the new actions. No real input, screen capture or permission changes. Session integration beyond the center mark and cross-process input remain unverified.
+
+## Reviewed offline board task
+
+The [interactive console](Docs/M4_LAB.md) completed four individually confirmed steps with four verified receipts and released state. All 14 session test groups passed including foreign approval, replacement, expiration, rate failure, cancellation, disconnect and fresh review. Separate action module compilation and session type checking passed. No GUI, live source, native input or network model was exercised.
+
+## Flash synthetic PNG pair · offline
+
+`Scripts/run-flash.sh pair-test` passed with two opposite PNGs, 2153 ms between local mock requests, zero retries, third attempt blocked and zero late publication after stop. Normal Flash module type checking passed. See [pair gates and scope](Docs/FLASH_PAIR.md). Superseded by the independent CLI below.
+
+## Independent two-image CLI · live verified
+
+[Operator entry and boundaries](Docs/FLASH_PAIR.md). Shared pair coordinator, CLI rehearsal, argument and terminal refusal, two budget failures, timeout, late cancellation and interrupt checks passed. Separate operator trial at 7c6ada3 passed 2/2 generated PNGs over HTTP, 730 and 454 ms, 563 tokens, cumulative peak estimate USD 0.0001878. Live capture and remote cancellation remain unverified.
+
+## Synthetic capture handoff · offline only
+
+[Pair handoff](Docs/FLASH_PAIR.md) passed 2/2 injected 640 × 360 PNG receipts, stale grant and source-loss checks, mid-response epoch replacement and stop. Isolated release build, pair-test, offline CLI and argument/interrupt regressions passed. The production view model has an internal feed factory. The observable trial and receiver remain test-only. No live capture, GUI or cloud operation in this batch.
+
+## Standalone pair review state
+
+App-side view model and SwiftUI component compiled in an isolated release build. Three offline test groups passed for per-frame consent, synchronous revocation, freshness, limits and feedback. Only the test driver is wired. GUI presentation and real capture remain pending. See [scope](Docs/FLASH_PAIR.md).
+
+## Offline structured visual proposals
+
+Added a provider-neutral mock proposal boundary with a restricted text goal and synthetic indexed image. Three visual groups and 26 existing session/action/guard groups passed. Separate module checks passed. Interactive CLI harness verified 4/4 memory receipts, blocking every pre-confirmation advance. The mirrored marker moved the proposed x coordinate from 239 to 79. See the later restricted CLI trial for real model evidence. Real targets remain untested. See [constraints](Docs/M4_LAB.md).
+
+## Single synthetic visual proposal · offline acceptance
+
+The [independent CLI](Docs/VISUAL_CLI.md) passed injected PNG, strict schema, budget, expiry, one-shot, refusal, timeout and memory-only review checks. Existing visual and Flash tests passed. No live request or real credential used. A separate operator trial at cffe906 verified one live proposal at (240, 80) in 734 ms, 424 tokens, estimated USD 0.0001785. Zero steps executed. General planning and real execution remain unverified.
+
+## Model proposal review
+
+The observable four-step review state is wired to the synthetic plan CLI. Seven binding and failure checks passed alongside offline CLI 4/4 and the existing visual regressions. No additional cloud request. Home screen wiring and GUI acceptance remain pending.
+
+## Dedicated PID controller · pending system delivery
+
+Synced the draft through PR #42. Existing benchmark pair passed the static identity and pin check. Isolated wrong AXPress variant, redirected path and invalid argument checks were rejected. Controller type-check passed with warnings as errors. No app launch, signing, capture, permission change or event posting. Last standalone AX and post results remain false. See the [identity plan and daytime checklist](Docs/M4_LAB.md#pid-controller-identity-and-daytime-checklist--draft).
