@@ -113,3 +113,23 @@ All four returned matching DENIED receipts with zero down and zero up. They exer
 The separate operator command `"$app" --visual-click --confirm-once` ran once on a 2× display at code checkpoint 3642f95. The target checked generation, window identity, parent, foreground, first responder, unchanged geometry, visibility, top window and hit-tested view. Before each event it required a fresh frame and a location within one point per axis of its private marker center. The target dispatched one synchronous NSEvent down/up pair with NSWindow.sendEvent to its own view. It returned MARK with one down and one up. A later ScreenCaptureKit frame independently showed a blue cluster within one point per axis of the red centroid. Capture stopped with an empty mailbox and unchanged count after 150 ms. The helper exited and no ClickTarget remained.
 
 This establishes a real local AppKit event round trip using a cooperative test target. It does not test system pointer movement, OS-level cross-application delivery, global emergency routing or control of ordinary apps. No Input Monitoring, AX action, private window, saved image or cloud provider was used. The one-shot permission is per launch. Do not retry automatically after ambiguous delivery.
+
+## Typed offline actions
+
+The lab plan retains its existing point mark as the simulated click. Three additional actions require a separate confirmation bound to the current plan UUID. They use the same synthetic window, revision, age and start-rate limits.
+
+- Scroll at a valid board point by one to eight lines in either direction. Verify the point and cumulative offset.
+- Replace the mock field with 1–48 printable ASCII or basic CJK scalars, at most 128 UTF-8 bytes. Reject blank input, line breaks, tabs and directional controls. Only synthetic text is used. The latest value lives in board memory until replaced, cleared or discarded. The audit omits it.
+- Simulate Shift with Left or Right for 20–500 ms. Verify the completed chord and released state. A stuck chord blocks reset.
+
+Run `Scripts/run-actions.sh test` and `Scripts/run-actions.sh guard-test`. Tests cover parameter rejection, wrong targets, stale observations, one-use confirmation, feedback, cancellation, failed release and no automatic replay. Native mapping and commit reject these new cases. No GUI commands, model output, clipboard or system events are connected to them. The session board still permits only a center mark.
+
+## Reviewed memory task in the offline console
+
+Run `Scripts/run-session.sh interactive` and enter `board`. This separate task uses a private 320 × 160 mock board. Its four typed steps mark the center, scroll two lines there, replace the synthetic field with the fixed sample “Sample A” and simulate Shift+Right for 250 ms. No user text, capture, model, native executor or system input enters this path.
+
+1. Read the current step and its UUID. Enter `confirm <UUID>`, then `next <UUID>` with that same value. Bare confirmation and previous or foreign step identifiers are refused.
+2. Use `status` or `history` to collect verified progress and the next review. Wait at least 500 ms between starts. Each proposal expires after ten seconds. A failed attempt consumes its approval. No automatic retries occur.
+3. Before the first dispatch, `board reverse` replaces the order and invalidates the old approval. After dispatch no replacement is allowed. For this task, `pause`, `disconnect` and `stop` abort the sequence. Use `clear` after the worker drains, then `connect` if disconnected. Starting another task requires fresh approval. Clear drops the plan and receipts, retaining the same in-memory mock surface and rate limit until process exit. Use `quit` to exit.
+
+The original center-only session remains separate. The new sequence validates synthetic target identity and board revisions only. Live frame provenance, graphical review and cross-process delivery are outside this check.

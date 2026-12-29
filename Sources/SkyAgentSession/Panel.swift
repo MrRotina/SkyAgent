@@ -30,6 +30,7 @@ public struct TaskHome {
 }
 
 @MainActor public struct TaskComposer: View {
+    @State private var reviewingBoard = false
     @Binding private var home: TaskHome
     let feed: SyntheticFeed
     let claim: @MainActor () -> SyntheticFeed?
@@ -49,6 +50,7 @@ public struct TaskHome {
             HStack {
                 Label("离线任务", systemImage: "checklist").font(.title3.bold())
                 Spacer()
+                if home.diagnostics { Button("合成窗口四步模拟") { reviewingBoard = true } }
                 Button("任务与存档") { home.openArchive() }
             }
             HStack {
@@ -61,6 +63,9 @@ public struct TaskHome {
             }.controlSize(.large)
             Text("仅使用合成样本和模拟画板。生成计划后需确认，再逐步执行。")
                 .font(.callout).foregroundStyle(.secondary)
+        }
+        .sheet(isPresented: $reviewingBoard) {
+            BoardReviewPanel(feed: feed, stopCapture: stopCapture)
         }
         .sheet(item: $home.request) { item in
             TaskPanel(feed: feed, claim: claim, initial: item.text,

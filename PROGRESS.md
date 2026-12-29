@@ -126,3 +126,17 @@ macOS synthetic visual click at 3642f95 passed once. Real ScreenCaptureKit red c
 - Default to offline task entry and manual review. Keep source, stop, errors and OCR warnings outside developer controls. No new event delivery or cloud authorization.
 - `Scripts/run-session.sh test` passed 13 groups including default mode, duplicate submission, no execution before approval, archive navigation state and strict input rejection.
 - Isolated release build passed. Pending in the release GUI: check empty submission disabled, submit 检查 2, confirm five steps with zero executed, confirm manually, pause/resume and stop. Close, toggle 开发者模式, verify diagnostics and sample shortcuts return, then hide them. Check small-window layout and capture stop visibility with a dedicated synthetic window only. No live capture or system input tested in this batch.
+
+## Host visual actions · offline subset
+
+Added confirmed scroll, bounded synthetic text and Shift-arrow chords to the existing typed lab plan. See [scope and limits](Docs/M4_LAB.md). Local action, guard and session suites passed 5, 7 and 12 groups respectively. The fake native port recorded zero starts and commits for the new actions. No real input, screen capture or permission changes. Session integration beyond the center mark and cross-process input remain unverified.
+
+## Reviewed offline board task
+
+The [interactive console](Docs/M4_LAB.md) completed four individually confirmed steps with four verified receipts and released state. All 14 session test groups passed including foreign approval, replacement, expiration, rate failure, cancellation, disconnect and fresh review. Separate action module compilation and session type checking passed. No GUI, live source, native input or network model was exercised.
+
+## Draft home · dedicated source review
+
+- Integrated the reviewed memory task with the existing synthetic observation feed in developer mode. The mock checks source validity at start, during the chord and before commit. A changed epoch, missing feed, timestamp rollback or observation outside 0–2 seconds revokes the task. New readings cannot extend the independent ten-second step expiry.
+- Isolated release build and 17 offline session groups passed. Injected fresh observations produced four verified steps. Losing the feed during Shift+Right released the simulated keys with only three verified steps.
+- GUI, actual capture timing and layout remain unverified. Pending manual check with only the dedicated synthetic source. No real input, frame transmission or permission changes.

@@ -54,3 +54,7 @@ Run these commands from the repository root on the target Mac. They use the exis
 The demo submits three built-in fixtures and reports a budget stop on the fourth request. Units are simulated attempts. It accepts no custom payload, model endpoint or credentials. It does not consume capture or OCR output. See [M3 verification](Docs/M3_VERIFICATION.md).
 
 For the local capture integration enable 开发者模式 and use only 专用合成采集 with local OCR at 2 Hz and 上半屏 masking. Once changes appear, choose 任务与存档 → 窗口标记. Only an aggregate change count goes into mock planning. Review and step manually. Close the panel and stop capture separately. See [acceptance and limitations](Docs/M5_OFFLINE.md).
+
+### Draft four-step memory review
+
+In 开发者模式 enable local OCR, start 专用合成采集 and wait for a fresh observation before opening 合成窗口四步模拟. Confirm and execute each step separately. The panel checks the synthetic source generation and observation time. It uses fixed memory-board coordinates and sample text. No pixels or recognized text are passed to the task. Stop the task or capture to revoke pending approval. Close and reopen for a fresh plan. Live GUI acceptance is pending.

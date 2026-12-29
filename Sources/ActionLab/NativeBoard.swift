@@ -158,7 +158,7 @@ import SwiftUI
         case let .hold(key, _):
             guard state.held == key else { throw Block.execution }
             state.taps += 1
-        case .clearBoard: throw Block.forbidden
+        case .scroll, .typeText, .chord, .clearBoard: throw Block.forbidden
         }
         state.revision += 1
         needsDisplay = true
