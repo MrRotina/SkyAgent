@@ -78,3 +78,11 @@ M4 isolated controller checkpoint. Scripts/build-press.sh and Scripts/test-isola
 M4 controller follow-up. One operator-confirmed semantic press verified Mark 1 on the bundled test button and consumed the single allowance. Do not repeat. The default build now isolates stop testing without linking the press adapter. App-directed chord testing reached only the local fallback. A separate physical shortcut trial ended without a verified global callback. Keep PR #11 draft pending global evidence.
 
 PR #11 follow-up. Scripts/test-stop.sh passed the real Carbon handler using in-process notifications. Hardware routing is a separate check. Use the existing stop-only build and do not repeat AXPress.
+
+### M5 independent offline prototype
+
+Branch m5/offline-session derives from the verified main tree at d6a9488 while PR #11 hardware routing is pending. The demo and fault tests passed with synthetic inputs. See Docs/M5_OFFLINE.md. No system integration or M5 acceptance is claimed.
+
+Offline session follow-up. Added interactive step history and a monotonic deadline with late-result rejection. The test and interactive script paths passed. No cloud, audio, capture or system actions. PR #11 hardware routing is independent and remains open.
+
+M5 offline task panel accepted independently at code checkpoint 62b0715. Release GUI verified 3/3 receipts, simulated interruption, manual recovery, replacement confirmation, stop and close during a long plan. SwiftPM 5.7 app build and CLI demo passed after manifest alignment. See Docs/M5_OFFLINE.md. Real media and persistent recovery remain open. M4 hardware shortcut verification remains pending separately.
