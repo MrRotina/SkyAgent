@@ -16,6 +16,7 @@ struct Surface: Equatable {
     var frame: CGRect
     var focused: Bool
     var trusted: Bool
+    var geometryID = UUID()
 
     func point(_ action: Action, pinned: BindingID) throws -> CGPoint? {
         guard trusted else { throw Block.permission }
@@ -70,8 +71,17 @@ struct Surface: Equatable {
     }
 
     private func check(_ action: Action, _ surface: Surface) throws -> CGPoint? {
-        guard try port.snapshot() == surface else { throw Block.target }
+        let live = try port.snapshot()
+        guard live == surface else { throw Block.target }
         let point = try surface.point(action, pinned: pinned)
+        if pinned.scope == .probe, case let .point(x, y) = action {
+            // The approved action uses the fixed logical image, never raw screen coordinates.
+            let grid = CGSize(width: target.width, height: target.height)
+            let expected = ProbeMapping(surface: surface, pixels: grid, revision: surface.geometryID)
+            let current = ProbeMapping(surface: live, pixels: grid, revision: live.geometryID)
+            guard let mapped = expected.map(x: x, y: y, current: current),
+                  mapped == point else { throw Block.target }
+        }
         if let point = point, !port.owns(point) { throw Block.obscured }
         return point
     }
@@ -97,6 +107,9 @@ struct Surface: Equatable {
             throw Block.confirmation
         }
         checked = false
+        guard (0...10).contains(ProcessInfo.processInfo.systemUptime - plan.observation.time) else {
+            throw Block.stale
+        }
         let point = try check(action, surface)
         state = .active
         if case let .hold(key, _) = action { held = key }
@@ -222,11 +235,14 @@ struct ProbeMapping {
     // This conversion grants no authority to dispatch an input event.
     func map(x: Int, y: Int, current: ProbeMapping) -> CGPoint? {
         let id = surface.identity
-        let rect = surface.frame
         guard id.scope == .probe, id.bundle == "com.skyagent.actionprobe",
               id.pid > 0, id.window > 0, surface.trusted, surface.focused,
-              current.revision == revision, current.surface == surface, current.pixels == pixels,
-              rect.size.width > 0, rect.size.height > 0,
+              current.revision == revision, current.surface == surface, current.pixels == pixels else { return nil }
+        return Self.pixelCenter(x: x, y: y, pixels: pixels, rect: surface.frame)
+    }
+
+    static func pixelCenter(x: Int, y: Int, pixels: CGSize, rect: CGRect) -> CGPoint? {
+        guard rect.size.width > 0, rect.size.height > 0,
               [rect.minX, rect.maxX, rect.minY, rect.maxY].allSatisfy({ $0.isFinite }),
               [pixels.width, pixels.height].allSatisfy({ (1...16384).contains($0) && $0.rounded() == $0 }),
               x >= 0, y >= 0, CGFloat(x) < pixels.width, CGFloat(y) < pixels.height else { return nil }

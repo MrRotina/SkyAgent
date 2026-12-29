@@ -49,13 +49,13 @@ Run ./Scripts/run-actions.sh guard-test with the injected board only. Do not ena
 
 ## macOS host visual mapping acceptance
 
-Follow [ADR 0001](ADR/0001-realtime-path.md) on the dedicated synthetic probe only. The [injected geometry regression](M4_LAB.md) passed at e3cbf45. In Sources/ActionLab, Guarded.swift defines ProbeMapping. Only Tests/Actions/GuardChecks.swift calls it. The existing executor still uses Surface.point on the fixed board. NativeBoard.swift supplies snapshot(), owns(_:) and validate(). Preserve these checks. Coordinate conversion cannot authorize input.
+Follow [ADR 0001](ADR/0001-realtime-path.md) on the dedicated synthetic probe only. The [injected geometry regression](M4_LAB.md) passed at e3cbf45. In Sources/ActionLab, Guarded.swift defines ProbeMapping. GuardedExecutor.check now requires ProbeMapping to agree with Surface.point for the fixed logical probe grid. NativeBoard.swift supplies snapshot(), owns(_:) and validate(). Preserve these checks. Coordinate conversion cannot authorize input.
 
-Pending checks for the next read-only run, with no event dispatch
+Remaining checks after [single-display calibration](M4_LAB.md), with no event dispatch
 
 - [ ] Bind fixture identity, capture epoch, frame timestamp, pixel crop and content rectangle at observation. Exclude title bars, borders and preview padding. Reject unknown transforms.
-- [ ] Rotate revision on move, resize, display or backing-scale change, focus loss, minimization and close. Move away and back and refocus. Every old mapping must remain invalid even when its rectangle matches again.
-- [ ] Compare center and four inset corner pixel centers with AppKit view-to-screen and inverse conversions. Record maximum error in source pixels for each available scale, including mixed-scale displays and negative origins. Mark unavailable layouts untested. Reject ambiguous spanning geometry.
-- [ ] Recheck snapshot and point ownership with a second synthetic window covering the marker. Reject occlusion, changed identity, stale frame and revoked permission. Require a fresh observation and review after invalidation. Record counts and errors only.
+- [ ] Move and resize restoration and focus transitions passed on one display. Verify revision changes across displays, backing-scale changes, minimization and close.
+- [ ] Repeat the center and four corner pixel checks beyond the tested 2× display. Record maximum error in source pixels for each available scale, including mixed-scale displays and negative origins. Mark unavailable layouts untested. Reject ambiguous spanning geometry.
+- [ ] Point ownership passed under a second synthetic window. Verify the complete authorized probe execution path independently. Reject occlusion, changed identity, stale frame and revoked permission. Require a fresh observation and review after invalidation. Record counts and errors only.
 
 Separate gaps remain for release task-sheet polling, physical emergency shortcut routing and cross-device cancellation. No live mapping or general application control is certified here.
