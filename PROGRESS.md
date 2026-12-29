@@ -10,7 +10,7 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 | M3 model providers | Mock and Flash CLI verified | See Docs/M3_VERIFICATION.md and Docs/M3_FLASH.md. One live synthetic image passed in 778 ms. |
 | M4 controlled actions | Simulation and dedicated AppKit board verified | See Docs/M4_LAB.md. No system input delivery. |
 | M5 real-time interaction | Single Flash match to reviewed local plan and TCP recovery verified | Live provider, WebRTC/LiveKit integration and end-to-end interruption tests pending. Audio deferred. |
-| M6 Windows/game research | Not started | Cross-platform capture and permissible game perception/control |
+| M6 Windows/game research | Read-only test scope defined | Windows synthetic window capture unverified. See ADR 0001. |
 
 ## Team results
 - Desktop research/capture Agent: public source review, ScreenCaptureKit capture, production bounded latest-frame mailbox and session isolation.
@@ -100,3 +100,5 @@ Final build 6265442 passed direct release and SwiftPM compilation. Both prefligh
 Release 6265442 now passes screen recording preflight. Dedicated synthetic capture to M2, M3 mock plan and one reviewed M4 memory mark verified 3/3. Stop interrupted the next task at 0/3. Source cleared and capture idle. No additional paid calls.
 
 PR #18 operator acceptance passed. One synthetic Flash match in 968 ms, fresh local frame to reviewed plan in 396 ms, 3/3 with one memory-only mark. Offline replay, timestamp and revocation checks passed. See Docs/M5_OFFLINE.md. Live session media remains open.
+
+M5 TCP loopback now checks bounded versioned receipts against both connection and turn. Five fault paths rejected before mark completion. Ten default groups passed. See Docs/M5_OFFLINE.md and Docs/ADR/0001-realtime-path.md for transport gaps and the M6 synthetic window scope.

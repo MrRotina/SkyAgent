@@ -80,3 +80,9 @@ In the release GUI the operator verified the dedicated 960 × 540 synthetic wind
 After returning at 18:43:48, adopting this match disabled reuse. A fresh three-tile local observation took 396 ms from frame to plan. The two measurements refer to different frames and exclude the intervening operator delay. The local mock plan required confirmation before advancement and completed 3/3 with one memory mark at (160, 80). Closing and stopping cleared the preview and source with zero FPS, 1,122 received, 23 overwrites and no conversion failures. The synthetic helper was absent at follow-up.
 
 Injected transport checks also rejected incorrect colors, expired and future matches, repeat attempts and revoked grants. The only cloud contribution was a single image classification. Planning remained local with no continuous model stream or system control.
+
+### TCP receipt boundary
+
+Run `Scripts/run-session.sh loopback` on macOS. Only this test injects a TCP transport. A loopback peer echoes a length-prefixed ASCII version, generation UUID, turn UUID, goal, ordinal, step and optional tile count. Each side caps the body at 128 bytes. Only an exact echo produces the local synthetic receipt. This measures correlation, not authentication or verification of remote work.
+
+In one local run, peer FIN to disconnected and drained took 2.320 ms. Stop to drained took 1.344 ms. A new connection rotated both IDs, required new confirmation and accepted a split reply only after completion. At the mark step, wrong generation, wrong turn, 129-byte declared size, truncated body and a previous sample reply all halted progress at 1/3. No automatic retry. All ten default session groups passed with `Scripts/run-session.sh test`. No public listener, remote model, media or OS input was exercised.
