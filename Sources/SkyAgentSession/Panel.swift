@@ -39,11 +39,13 @@ private extension Session.Phase {
 
 @MainActor private struct TaskPanel: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var notice = "仅手动保存，覆盖上次存档。恢复需重新确认。"
+    private let store = CheckpointStore.local
     @StateObject private var session = Session(provider: OfflineProvider(delayNS: 1_500_000_000))
 
     var body: some View {
         let planID = session.planID
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("离线任务").font(.title.bold())
                 Spacer()
@@ -69,7 +71,7 @@ private extension Session.Phase {
                 Text(session.phase.name).font(.headline)
                 if session.draining { Text("等待旧请求退出").font(.caption) }
                 Spacer()
-                Text("已验证 \(session.evidence.count) / \(session.steps.count)").monospacedDigit()
+                Text("进度 \(session.completed) / \(session.steps.count)").monospacedDigit()
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -78,7 +80,9 @@ private extension Session.Phase {
                         HStack {
                             Text("\(i + 1). \(step.name)")
                             Spacer()
-                            if i < session.evidence.count {
+                            if i < session.restored {
+                                Text("来自存档").foregroundStyle(.secondary)
+                            } else if i < session.completed {
                                 Label("模拟回执已验证", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                             } else if i == session.pending?.index {
                                 Text("执行中").foregroundStyle(.blue)
@@ -104,9 +108,28 @@ private extension Session.Phase {
                 }.disabled(session.phase == .stopped)
                 Divider()
                 HStack {
-                    Button("清空任务") { session.clear() }
+                    Button("暂停并保存") {
+                        do {
+                            try session.save(to: store)
+                            notice = "已保存进度 \(session.completed)/\(session.steps.count)。后续进度需再次保存。"
+                        } catch { notice = "保存失败，未确认写入。请检查本地存储。" }
+                    }.disabled(!session.canSave)
+                    Button("恢复存档") {
+                        do {
+                            notice = try session.restore(from: store) ? "已读取。请核对步骤，断线时先模拟重连。" : "没有本地存档。"
+                        } catch { notice = "存档无效或无法读取，未恢复。" }
+                    }.disabled(session.phase != .idle || session.draining)
+                    Button("删除存档") {
+                        do { try store.erase(); notice = "本地存档已清除。" }
+                        catch { notice = "删除失败，存档可能仍存在。" }
+                    }
+                }
+                Text(notice).font(.caption)
+                HStack {
+                    Button("清空当前任务") { session.clear() }
+                    Text("清空或关闭保留手动存档").font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("关闭并清空") { session.clear(); dismiss() }
+                    Button("关闭") { session.clear(); dismiss() }
                 }
             }
         }

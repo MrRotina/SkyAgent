@@ -33,7 +33,8 @@ import Foundation
         }
         fatalError("test timed out")
     }
-    static func main() async {
+    static func main() async throws {
+        try await recovery()
         let voice = Session(provider: Fixture(fault: 0))
         voice.plan(.inspect)
         let stale = voice.planID
@@ -136,5 +137,69 @@ import Foundation
         s.clear()
         precondition(s.evidence.isEmpty)
         print("PASS provider faults, bounded 21-step history, resume and cleanup")
+    }
+}
+
+extension Checks {
+    static func recovery() async throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let store = CheckpointStore(directory: temp)
+        func reject(_ op: () throws -> Void) {
+            do { try op(); fatalError("unexpected success") } catch {}
+        }
+        let source = Session(provider: Fixture(fault: 0))
+        source.plan(.inspect)
+        reject { try source.save(to: store) }
+        source.confirm(source.planID)
+        precondition(source.next())
+        await wait { source.phase == .ready }
+        try source.save(to: store)
+        precondition(source.phase == .paused)
+        source.connectivity(false)
+        try source.save(to: store)
+        let fresh = Session(provider: Fixture(fault: 0))
+        let found = try fresh.restore(from: store)
+        precondition(found && fresh.phase == .disconnected && fresh.completed == 1 && fresh.evidence.isEmpty)
+        fresh.connectivity(true)
+        fresh.confirm(source.planID)
+        precondition(fresh.phase == .review && !fresh.next())
+        fresh.confirm(fresh.planID)
+        for index in 1...2 {
+            precondition(fresh.next())
+            await wait { fresh.phase != .pending }
+            precondition(fresh.evidence.last?.turn.index == index)
+        }
+        precondition(fresh.phase == .complete && fresh.completed == 3)
+        reject { _ = try fresh.restore(from: store) }
+        fresh.clear()
+        let slow = Delayed()
+        let active = Session(provider: slow)
+        active.plan(.compare, rounds: 10)
+        active.confirm(active.planID)
+        precondition(active.next())
+        await wait { slow.blocked != nil }
+        try active.save(to: store)
+        slow.release()
+        await wait { !active.draining }
+        let restored = try fresh.restore(from: store)
+        precondition(restored && fresh.completed == 0 && fresh.steps.count == 21 && fresh.phase == .review)
+        fresh.clear()
+        reject { try store.save(.init(goal: .inspect, rounds: 1, completed: 3, disconnected: false)) }
+        let data = try Data(contentsOf: store.file)
+        precondition(data.count == 37)
+        for bad in [Data(), data.dropLast(), data + Data([0]), Data([2]) + data.dropFirst(), data.dropLast() + Data([data.last! ^ 1])] {
+            try bad.write(to: store.file)
+            reject { _ = try fresh.restore(from: store) }
+            precondition(fresh.phase == .idle && fresh.completed == 0 && !fresh.next())
+        }
+        try store.erase()
+        try store.erase()
+        let missing = try fresh.restore(from: store)
+        precondition(!missing)
+        try FileManager.default.createDirectory(at: store.file, withIntermediateDirectories: false)
+        reject { try store.erase() }
+        reject { _ = try fresh.restore(from: store) }
+        print("PASS manual snapshot, disconnect/restart, fresh approval, late cancel, corruption, deletion")
     }
 }
