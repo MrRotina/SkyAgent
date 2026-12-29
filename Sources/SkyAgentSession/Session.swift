@@ -3,6 +3,7 @@ import SkyAgentActions
 #endif
 import Foundation
 import Combine
+import SkyAgentModels
 
 /// No text, credentials, model commands or system actions cross this boundary.
 enum Goal: String { case inspect, compare, mark }
@@ -31,7 +32,7 @@ struct OfflineProvider: SessionProvider {
 }
 
 @MainActor final class Session: ObservableObject {
-    enum Phase: String { case idle, review, ready, pending, paused, disconnected, timedOut, failed, complete, stopped }
+    enum Phase: String { case idle, planning, review, ready, pending, paused, disconnected, timedOut, failed, complete, stopped }
     @Published private(set) var phase = Phase.idle
     @Published private(set) var goal: Goal?
     @Published private(set) var evidence: [Receipt] = []
@@ -41,14 +42,60 @@ struct OfflineProvider: SessionProvider {
     @Published private(set) var restored = 0
     var completed: Int { restored + evidence.count }
     private let board = SessionBoard()
+    private let planner: MockProvider
+    private var planning: Task<Void, Never>?
+    private var rounds = 0
+    @Published private(set) var observation: Verdict?
+    var modelStatus: String {
+        switch observation {
+        case .described: return "离线模型 · 合成观察已描述"
+        case .changed: return "离线模型 · 合成区域有变化"
+        default: return phase == .planning ? "离线模型规划中" : "离线模型"
+        }
+    }
+    // One planning worker. Replacement keeps only the newest intent until the old worker exits.
+    private func launchPlan() {
+        guard planning == nil, phase == .planning, let goal = goal,
+              let intent = OfflinePlan.Intent(rawValue: goal.rawValue) else { return }
+        planning = Task { @MainActor [weak self, planner, rounds, planID] in
+            let result = try? await planner.propose(ticket: planID, intent: intent, rounds: rounds)
+            guard let self = self else { return }
+            self.planning = nil
+            guard self.phase == .planning else { return }
+            guard !Task.isCancelled, planID == self.planID else { self.launchPlan(); return }
+            guard let result = result, self.accepts(result) else {
+                self.phase = .failed
+                return
+            }
+            self.steps = result.operations.compactMap { Step(rawValue: $0.rawValue) }
+            self.observation = result.observation
+            self.phase = self.connected ? .review : .disconnected
+        }
+    }
+    func accepts(_ result: OfflinePlan) -> Bool {
+        guard let goal = goal, result.ticket == planID, result.intent.rawValue == goal.rawValue,
+              result.observation == (goal == .compare ? .changed : .described),
+              (1...10).contains(rounds), goal != .mark || rounds == 1,
+              result.operations.count == rounds * 2 + 1, result.operations.last == .summarize,
+              completed < result.operations.count else { return false }
+        let expected: OfflinePlan.Operation = goal == .inspect ? .classify : (goal == .mark ? .mark : .compare)
+        return result.operations.dropLast().enumerated().allSatisfy { index, op in
+            op == (index.isMultiple(of: 2) ? .sample : expected)
+        }
+    }
+    func awaitPlan() async {
+        while phase == .planning, let task = planning { await task.value }
+    }
     var canReviewAgain: Bool {
-        [.failed, .timedOut].contains(phase) && worker == nil && goal != nil && completed < steps.count
+        [.failed, .timedOut].contains(phase) && worker == nil && goal != nil && (steps.isEmpty || completed < steps.count)
     }
     func reviewAgain() {
         guard canReviewAgain else { return }
         planID = UUID()
         approved = nil
-        phase = connected ? .review : .disconnected
+        observation = nil
+        phase = .planning
+        launchPlan()
     }
     @discardableResult func submit(_ input: String) -> Bool {
         guard phase != .stopped, input.utf8.count <= 64 else { return false }
@@ -97,7 +144,7 @@ struct OfflineProvider: SessionProvider {
         }
     }
     func confirm(_ id: UUID) {
-        guard phase == .review, id == planID, connected, worker == nil else { return }
+        guard phase == .review, observation != nil, completed < steps.count, id == planID, connected, worker == nil else { return }
         if steps[completed] == .mark { board.prepare() }
         approved = id
         phase = .ready
@@ -110,12 +157,14 @@ struct OfflineProvider: SessionProvider {
     var draining: Bool { worker != nil && pending == nil }
     private let provider: SessionProvider
 
-    init(provider: SessionProvider, timeoutMS: Int = 5000) {
+    init(provider: SessionProvider, timeoutMS: Int = 5000, planner: MockProvider = MockProvider()) {
+        self.planner = planner
         self.provider = provider
         timeoutNS = UInt64(max(1, min(timeoutMS, 60_000))) * 1_000_000
     }
 
     deinit {
+        planning?.cancel()
         watchdog?.cancel()
         worker?.cancel()
     }
@@ -133,6 +182,7 @@ struct OfflineProvider: SessionProvider {
         invalidate()
         planID = UUID()
         approved = nil
+        observation = nil
         board.reset()
         self.goal = nil
         restored = 0
@@ -140,10 +190,9 @@ struct OfflineProvider: SessionProvider {
         steps.removeAll()
         guard (1...10).contains(rounds), goal != .mark || rounds == 1 else { phase = .failed; return }
         self.goal = goal
-        let middle: Step = goal == .mark ? .mark : (goal == .inspect ? .classify : .compare)
-        for _ in 0..<rounds { steps += [.sample, middle] }
-        steps.append(.summarize)
-        phase = connected ? .review : .disconnected
+        self.rounds = rounds
+        phase = .planning
+        launchPlan()
     }
 
     @discardableResult func next() -> Bool {
@@ -201,6 +250,7 @@ struct OfflineProvider: SessionProvider {
     }
 
     private func invalidate() {
+        planning?.cancel()
         watchdog?.cancel()
         watchdog = nil
         deadline = nil
@@ -214,11 +264,18 @@ struct OfflineProvider: SessionProvider {
     }
     func connectivity(_ online: Bool) {
         connected = online
+        if !online && phase == .planning {
+            invalidate()
+            phase = .disconnected
+        }
         if !online && [.review, .ready, .pending, .paused].contains(phase) {
             invalidate()
             phase = .disconnected
         }
-        if online && phase == .disconnected { phase = approved == planID ? .paused : .review }
+        if online && phase == .disconnected {
+            if observation == nil { phase = .failed }
+            else { phase = approved == planID ? .paused : .review }
+        }
     }
     func resume() {
         guard connected, approved == planID, phase == .paused, worker == nil else { return }
@@ -229,6 +286,7 @@ struct OfflineProvider: SessionProvider {
         invalidate()
         planID = UUID()
         approved = nil
+        observation = nil
         board.reset()
         goal = nil
         steps.removeAll()

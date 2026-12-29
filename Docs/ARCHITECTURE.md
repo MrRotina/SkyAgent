@@ -55,3 +55,9 @@ A dedicated child is matched by PID and window identity. Other selected windows 
 The standalone SkyAgentActionLab target has no SkyAgent model, capture or perception dependencies. Its UI can construct only typed local plans. No decoder accepts provider or user text. A main-actor coordinator validates plan identity and observation freshness before starting and again across suspension. It keeps one task and no queue. The executor protocol exposes only synthetic board state. The sole application implementation mutates an in-memory board.
 
 A risk grant binds to one immutable plan and is consumed on an execution attempt. Every completion releases simulated keys and compares the observed board against expected changes. Cancellation invalidates the generation. Emergency stop latches and requires a deliberate reset. Reset refuses a busy or stuck executor and a different target. Verification or executor faults halt further simulation. Audit data stays in a 32-event memory buffer.
+
+## Offline task planning
+
+The session passes a typed goal, round count and fresh ticket to MockProvider.propose. M3 ModelRouter validates a fixed synthetic observation response with cloud disabled, one mock unit, a 500 ms timeout and zero retries. The mock adapter maps the typed goal and verdict into a bounded operation list. Only the observation verdict crosses the mock wire. The task layer independently checks the ticket, intent, expected verdict, length, step order and remaining position. Only then can a user confirm and manually advance. Neither provider text nor external coordinates enter the executor.
+
+One planning worker coalesces replacements to the latest goal. Stop and clear invalidate outstanding planning. Planning failure requires explicit review. Existing execution receipts and the fixed memory-board guard remain separate checks. Restored progress goes through planning again. No model approval or observation is persisted.

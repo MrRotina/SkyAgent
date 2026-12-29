@@ -11,6 +11,10 @@ test) entry=Tests/Session/Checks.swift ;;
 esac
 xcrun swiftc -sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.0 \
   -swift-version 5 -parse-as-library -module-cache-path "$b/ModuleCache" \
+  -emit-library -static -emit-module -module-name SkyAgentModels -emit-module-path "$b/SkyAgentModels.swiftmodule" \
+  Sources/SkyAgentModels/*.swift -o "$b/libSkyAgentModels.a"
+xcrun swiftc -I "$b" -L "$b" -lSkyAgentModels -sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.0 \
+  -swift-version 5 -parse-as-library -module-cache-path "$b/ModuleCache" \
   Sources/ActionLab/Actions.swift Sources/ActionLab/SessionBoard.swift Sources/SkyAgentSession/*.swift "$entry" -o "$b/${1:-demo}"
 if [[ "${1:-demo}" == interactive ]]; then exec "$b/interactive" --interactive; fi
 exec "$b/${1:-demo}"

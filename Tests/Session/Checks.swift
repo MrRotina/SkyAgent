@@ -1,3 +1,4 @@
+import SkyAgentModels
 import Foundation
 
 @MainActor final class Delayed: SessionProvider {
@@ -34,9 +35,11 @@ import Foundation
         fatalError("test timed out")
     }
     static func main() async throws {
+        await routedPlan()
         let results = Session(provider: OfflineProvider(delayNS: 1))
         for goal in ["比较 4", "检查 5"] {
             precondition(results.submit(goal) && results.feedback == nil)
+            await results.awaitPlan()
             results.confirm(results.planID)
             while results.next() { await wait { results.phase != .pending } }
             precondition(results.phase == .complete && results.result(at: 0) == "合成值 A = 40，B = 45")
@@ -53,10 +56,12 @@ import Foundation
         try await recovery()
         let voice = Session(provider: Fixture(fault: 0))
         voice.plan(.inspect)
+        await voice.awaitPlan()
         let stale = voice.planID
         voice.simulatedSpeech("确认计划")
         precondition(!voice.next())
         voice.simulatedSpeech("改为比较")
+        await voice.awaitPlan()
         voice.confirm(stale)
         precondition(voice.phase == .review && !voice.next())
         voice.connectivity(false)
@@ -70,6 +75,7 @@ import Foundation
         voice.simulatedSpeech("停止")
         await wait { !voice.draining }
         voice.simulatedSpeech("改为比较")
+        await voice.awaitPlan()
         precondition(voice.phase == .stopped && voice.evidence.isEmpty)
         voice.clear()
         voice.confirm(stale)
@@ -78,7 +84,8 @@ import Foundation
         let delayed = Delayed()
         let limited = Session(provider: delayed, timeoutMS: 50)
         let ui = Console(limited)
-        precondition(ui.handle("inspect").hasPrefix("review"))
+        precondition(ui.handle("inspect").hasPrefix("planning"))
+        await limited.awaitPlan()
         precondition(!limited.next() && ui.handle("confirm").hasPrefix("ready"))
         precondition(ui.handle("next").hasPrefix("pending"))
         await wait { delayed.blocked != nil }
@@ -97,6 +104,7 @@ import Foundation
             let p = Delayed()
             let s = Session(provider: p)
             s.plan(.inspect)
+            await s.awaitPlan()
             s.confirm(s.planID)
             precondition(s.next() && !s.next())
             await wait { p.blocked != nil }
@@ -123,6 +131,7 @@ import Foundation
                 s.resume()
                 precondition(s.phase == .ready && p.calls == 1)
             }
+            await s.awaitPlan()
             if interruption == 2 { precondition(s.goal == .compare && s.phase == .review) }
             if interruption == 3 { s.plan(.compare); precondition(s.phase == .stopped) }
             s.clear()
@@ -132,6 +141,7 @@ import Foundation
         for fault in 1...5 {
             let s = Session(provider: Fixture(fault: fault))
             s.plan(.inspect)
+            await s.awaitPlan()
             s.confirm(s.planID)
             precondition(s.next())
             await wait { s.phase != .pending }
@@ -140,8 +150,10 @@ import Foundation
         }
         let s = Session(provider: Fixture(fault: 0))
         s.plan(.compare, rounds: 11)
+        await s.awaitPlan()
         precondition(s.phase == .failed && !s.next())
         s.plan(.compare, rounds: 10)
+        await s.awaitPlan()
         s.confirm(s.planID)
         for i in 0..<21 {
             precondition(s.next())
@@ -166,6 +178,7 @@ extension Checks {
         }
         let source = Session(provider: Fixture(fault: 0))
         source.plan(.inspect)
+        await source.awaitPlan()
         reject { try source.save(to: store) }
         source.confirm(source.planID)
         precondition(source.next())
@@ -176,6 +189,7 @@ extension Checks {
         try source.save(to: store)
         let fresh = Session(provider: Fixture(fault: 0))
         let found = try fresh.restore(from: store)
+        await fresh.awaitPlan()
         precondition(found && fresh.phase == .disconnected && fresh.completed == 1 && fresh.evidence.isEmpty)
         fresh.connectivity(true)
         fresh.confirm(source.planID)
@@ -193,6 +207,7 @@ extension Checks {
         let slow = Delayed()
         let active = Session(provider: slow)
         active.plan(.compare, rounds: 10)
+        await active.awaitPlan()
         active.confirm(active.planID)
         precondition(active.next())
         await wait { slow.blocked != nil }
@@ -200,6 +215,7 @@ extension Checks {
         slow.release()
         await wait { !active.draining }
         let restored = try fresh.restore(from: store)
+        await fresh.awaitPlan()
         precondition(restored && fresh.completed == 0 && fresh.steps.count == 21 && fresh.phase == .review)
         fresh.clear()
         reject { try store.save(.init(goal: .inspect, rounds: 1, completed: 3, disconnected: false)) }
@@ -224,12 +240,16 @@ extension Checks {
 extension Checks {
     static func textTasks() async {
         let s = Session(provider: Fixture(fault: 0))
-        precondition(s.submit("检查 2") && s.steps.count == 5)
+        precondition(s.submit("检查 2"))
+        await s.awaitPlan()
+        precondition(s.steps.count == 5)
         let original = s.planID
         for bad in ["", "比较 0", "检查 11", "检查 +2", "mark 2", "mark;stop", "confirm", "标记中心 1", "检查\n执行", String(repeating: " ", count: 65)] {
             precondition(!s.submit(bad) && s.planID == original)
         }
-        precondition(s.submit("标记中心") && s.steps == [.sample, .mark, .summarize])
+        precondition(s.submit("标记中心"))
+        await s.awaitPlan()
+        precondition(s.steps == [.sample, .mark, .summarize])
         s.confirm(original)
         precondition(!s.next())
         s.confirm(s.planID)
@@ -249,6 +269,7 @@ extension Checks {
         let delayed = Delayed()
         let cancel = Session(provider: delayed)
         cancel.plan(.mark)
+        await cancel.awaitPlan()
         cancel.confirm(cancel.planID)
         precondition(cancel.next())
         await wait { delayed.blocked != nil }
@@ -262,13 +283,58 @@ extension Checks {
         precondition(cancel.completed == 1 && cancel.phase == .stopped && !cancel.submit("mark"))
         let failed = Session(provider: Fixture(fault: 3))
         failed.plan(.mark)
+        await failed.awaitPlan()
         let id = failed.planID
         failed.confirm(id)
         precondition(failed.next())
         await wait { failed.phase == .failed }
         failed.reviewAgain()
+        await failed.awaitPlan()
         failed.confirm(id)
         precondition(failed.phase == .review && !failed.next() && failed.completed == 0)
         print("PASS strict text goals, reviewed mock mark, single use, stop and fresh review")
+    }
+}
+
+extension Checks {
+    static func routedPlan() async {
+        let transport = MockTransport(script: [.malformed, .success])
+        let s = Session(provider: Fixture(fault: 0), planner: MockProvider(transport: transport))
+        precondition(s.submit("mark"))
+        let stale = s.planID
+        s.confirm(stale)
+        precondition(s.phase == .planning && !s.next())
+        await s.awaitPlan()
+        let count = await transport.attempts
+        precondition(count == 1 && s.phase == .failed && s.steps.isEmpty && !s.next())
+        s.reviewAgain()
+        await s.awaitPlan()
+        s.confirm(stale)
+        let after = await transport.attempts
+        precondition(after == 2 && s.phase == .review && s.observation == .described && !s.next())
+        precondition(!s.accepts(.init(ticket: s.planID, intent: .mark, observation: .described,
+                                     operations: [.sample, .mark, .mark])))
+        precondition(!s.accepts(.init(ticket: stale, intent: .mark, observation: .described,
+                                     operations: [.sample, .mark, .summarize])))
+        s.plan(.inspect)
+        s.plan(.compare, rounds: 2)
+        await s.awaitPlan()
+        precondition(s.observation == .changed && s.steps == [.sample, .compare, .sample, .compare, .summarize])
+        precondition(!s.accepts(.init(ticket: s.planID, intent: .compare, observation: .changed,
+                                     operations: [.sample, .mark, .sample, .compare, .summarize])))
+        s.plan(.inspect)
+        s.connectivity(false)
+        s.connectivity(true)
+        precondition(s.phase == .failed && !s.next())
+        s.reviewAgain()
+        await s.awaitPlan()
+        precondition(s.phase == .review && s.observation == .described)
+        s.plan(.mark)
+        s.stop()
+        await Task.yield()
+        precondition(s.phase == .stopped && s.observation == nil && !s.next())
+        s.clear()
+        precondition(s.phase == .idle && s.steps.isEmpty)
+        print("PASS M3 mock planning, malformed reply, explicit retry, injected mark, stale approval, replacement, disconnect and stop")
     }
 }

@@ -2,6 +2,8 @@
 
 ## M5 offline tasks (partial)
 
+- Route a fixed observation through the offline model before reviewing a typed task plan. Reject stale, malformed or expanded plans.
+
 - Show checked synthetic values, thresholds and signed differences with current-session totals.
 
 - Added text goals, explicit review after failure and a single verified mark on a synthetic memory board.

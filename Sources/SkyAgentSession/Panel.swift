@@ -24,6 +24,7 @@ private extension Step {
 private extension Session.Phase {
     var name: String {
         switch self {
+        case .planning: return "正在核对计划"
         case .idle: return "未选择任务"
         case .review: return "等待确认"
         case .ready: return "可以执行下一步"
@@ -57,7 +58,7 @@ private extension Session.Phase {
                     .keyboardShortcut(.escape, modifiers: [])
                     .disabled(session.phase == .stopped)
             }
-            Text("仅用合成数据，不联网、不控制应用。切换计划清空当前进度。")
+            Text(session.modelStatus + " · 不联网、不控制应用。切换计划清空进度。")
                 .foregroundStyle(.secondary)
             HStack {
                 Button("检查样本") { session.plan(.inspect) }
