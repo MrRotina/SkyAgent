@@ -2,6 +2,8 @@
 
 ## M5 offline tasks (partial)
 
+- Show checked synthetic values, thresholds and signed differences with current-session totals.
+
 - Added text goals, explicit review after failure and a single verified mark on a synthetic memory board.
 
 - Added opt-in local progress snapshots, manual restore with fresh confirmation and separate deletion.
