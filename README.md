@@ -53,4 +53,4 @@ The demo submits three built-in fixtures and reports a budget stop on the fourth
 
 For the local capture integration use only 专用合成采集 with local OCR at 2 Hz and 上半屏 masking. Once changes appear, choose 离线任务 → 窗口标记. Only an aggregate change count goes into mock planning. Review and step manually. Close the panel and stop capture separately. See [acceptance and limitations](Docs/M5_OFFLINE.md).
 
-For an offline two-image Flash rehearsal use `Scripts/run-flash.sh pair-cli --offline`. See [pair checks and operator safeguards](Docs/FLASH_PAIR.md). Live two-image acceptance is pending.
+For an offline two-image Flash rehearsal use `Scripts/run-flash.sh pair-cli --offline`. See [pair checks and operator safeguards](Docs/FLASH_PAIR.md). Two independent live HTTP requests passed with generated images. Continuous GUI capture remains unverified.
