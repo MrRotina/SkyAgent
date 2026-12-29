@@ -58,3 +58,10 @@ For the local capture integration enable 开发者模式 and use only 专用合�
 ### Draft four-step memory review
 
 In 开发者模式 enable local OCR, start 专用合成采集 and wait for a fresh observation before opening 合成窗口四步模拟. Confirm and execute each step separately. The panel checks the synthetic source generation and observation time. It uses fixed memory-board coordinates and sample text. No pixels or recognized text are passed to the task. Stop the task or capture to revoke pending approval. Close and reopen for a fresh plan. Live GUI acceptance is pending.
+
+
+For an offline two-image Flash rehearsal use `Scripts/run-flash.sh pair-cli --offline`. See [pair checks and operator safeguards](Docs/FLASH_PAIR.md). Two independent live HTTP requests passed with generated images. Continuous GUI capture remains unverified.
+
+### Draft offline frame review
+
+Enable 开发者模式, choose 960 px, start 专用合成采集 and open 双帧离线审核 once a frame arrives. Use 冻结当前帧 and 确认本帧 within two seconds. After cooldown repeat for the second frame. The panel checks colors locally without credentials. 撤销 or 关闭 ends review only. 停止采集 also stops the source.

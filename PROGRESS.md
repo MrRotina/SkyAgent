@@ -140,3 +140,23 @@ The [interactive console](Docs/M4_LAB.md) completed four individually confirmed 
 - Integrated the reviewed memory task with the existing synthetic observation feed in developer mode. The mock checks source validity at start, during the chord and before commit. A changed epoch, missing feed, timestamp rollback or observation outside 0–2 seconds revokes the task. New readings cannot extend the independent ten-second step expiry.
 - Isolated release build and 17 offline session groups passed. Injected fresh observations produced four verified steps. Losing the feed during Shift+Right released the simulated keys with only three verified steps.
 - GUI, actual capture timing and layout remain unverified. Pending manual check with only the dedicated synthetic source. No real input, frame transmission or permission changes.
+
+## Flash synthetic PNG pair · offline
+
+`Scripts/run-flash.sh pair-test` passed with two opposite PNGs, 2153 ms between local mock requests, zero retries, third attempt blocked and zero late publication after stop. Normal Flash module type checking passed. See [pair gates and scope](Docs/FLASH_PAIR.md). Superseded by the independent CLI below.
+
+## Independent two-image CLI · live verified
+
+[Operator entry and boundaries](Docs/FLASH_PAIR.md). Shared pair coordinator, CLI rehearsal, argument and terminal refusal, two budget failures, timeout, late cancellation and interrupt checks passed. Separate operator trial at 7c6ada3 passed 2/2 generated PNGs over HTTP, 730 and 454 ms, 563 tokens, cumulative peak estimate USD 0.0001878. Live capture and remote cancellation remain unverified.
+
+## Synthetic capture handoff · offline only
+
+[Pair handoff](Docs/FLASH_PAIR.md) passed 2/2 injected 640 × 360 PNG receipts, stale grant and source-loss checks, mid-response epoch replacement and stop. Isolated release build, pair-test, offline CLI and argument/interrupt regressions passed. The production view model has an internal feed factory. The observable trial and receiver remain test-only. No live capture, GUI or cloud operation in this batch.
+
+## Standalone pair review state
+
+App-side view model and SwiftUI component compiled in an isolated release build. Three offline test groups passed for per-frame consent, synchronous revocation, freshness, limits and feedback. Only the test driver is wired. GUI presentation and real capture remain pending. See [scope](Docs/FLASH_PAIR.md).
+
+## Draft home · mounted offline pair panel
+
+Merged main through PR #38. Developer mode now opens the local color review sheet, independently of the existing four-step board. Default mode never requests a review feed. Four injected capture groups and 17 session groups passed. Isolated release build passed and the final app linked with warnings treated as errors. Actual GUI presentation and live source timing remain pending. See [review limits](Docs/FLASH_PAIR.md).

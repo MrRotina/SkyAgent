@@ -34,8 +34,15 @@ struct SelectedFrame: Sendable {
         guard preview != nil else { throw ModelError.invalidResponse }
     }
 
-    private static func checkColors(_ image: CGImage) throws -> Bool {
-        guard [640,960].contains(image.width), image.height * 16 == image.width * 9,
+    fileprivate static func checkColors(_ image: CGImage) throws -> Bool {
+        #if FLASH_PAIR_FIXTURE
+        guard image.width == 128, image.height == 64 else { throw ModelError.forbidden }
+        #else
+        guard [640,960].contains(image.width), image.height * 16 == image.width * 9 else {
+            throw ModelError.forbidden
+        }
+        #endif
+        guard
               let top = image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: image.height / 2)),
               let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 32,
@@ -61,5 +68,12 @@ struct SelectedFrame: Sendable {
     var preview: CGImage? {
         guard let source = CGImageSourceCreateWithData(png as CFData, nil) else { return nil }
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+}
+
+/// Local color sampling only. No OCR, PNG encoding or transport.
+public enum SyntheticPatternCheck {
+    public static func redOnLeft(_ image: CGImage) throws -> Bool {
+        try SelectedFrame.checkColors(image)
     }
 }

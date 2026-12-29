@@ -12,6 +12,7 @@ struct CaptureView: View {
     @State private var clock = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
 
     @State private var home = TaskHome()
+    @StateObject private var pair = PairPresentation()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -49,6 +50,15 @@ struct CaptureView: View {
                             Button("专用合成采集") { model.startSynthetic() }
                                 .disabled(!model.canConfigure)
                             if !model.canStop { modelButton }
+                            else {
+                                Button("双帧离线审核") {
+                                    pair.open(diagnostics: home.diagnostics, makeFeed: model.makeSyntheticPairFeed)
+                                }
+                            }
+                        }
+                        if pair.unavailable {
+                            Text("请启动专用合成采集，等待 640 或 960 宽的新帧后重试。")
+                                .font(.caption).foregroundStyle(.orange)
                         }
                         settings
                         metrics
@@ -76,6 +86,11 @@ struct CaptureView: View {
                 if model.canStop && model.selectedID.hasPrefix("window:") { modelButton }
             }
         }
+        .sheet(item: $pair.sheet) { review in
+            PairReviewPanel(model: review, stopCapture: model.stop)
+        }
+        .onChange(of: home.diagnostics) { if !$0 { pair.close() } }
+        .onDisappear { pair.close() }
         .padding(20)
         .frame(minWidth: 680, minHeight: 550)
         .background {
