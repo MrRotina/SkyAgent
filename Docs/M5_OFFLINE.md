@@ -42,3 +42,9 @@ Scripts/run-session.sh test passed including replacement, restart, late completi
 Use 生成计划 with 检查 or inspect, 比较 or compare and an optional round count from 1 to 10. 标记中心 or mark takes no arguments. The grammar accepts at most 64 UTF-8 bytes. No free-form command execution, native event, cloud request or audio input is involved. The session can only propose a fixed point at (160, 80) on a 320 by 160 MockExecutor board. A valid current receipt, approved plan, M4 validator and checked board mutation are required. Mark plans cannot be saved or restored.
 
 Release acceptance at 9baa60d rejected mark 2 at 0/0. 标记中心 showed three steps, required confirmation and disabled saving. After sampling, the 10-second observation expired. Advancing failed at 1/3 with further execution disabled. 重新审核 kept the prefix, required confirmation and refreshed the proposal. Manual advancement verified the center mark and completed 3/3. The main window stayed idle. The six offline test groups and direct release and SwiftPM builds passed. Audio work is deferred.
+
+## Synthetic result feedback
+
+The task panel and CLI history show deterministic integer samples and typed results. For zero-based round r the pair is A = 40 + 3r and B = 45 + r. Inspection checks A ≥ 50. Comparison computes B minus A. Each receipt must match the current turn and expected result. This checks a local fixture contract only. No real perception or model reasoning is involved. Restored steps have no stored receipts and are excluded from totals. No result fields were added to the snapshot.
+
+At 46fe3e4 the release panel completed 比较 2 in five steps. The pairs (40, 45) and (43, 46) produced 5 and 3. The summary showed two rounds, minimum 3 and maximum 5. Clearing returned to 0/0 and removed all results. Capture stayed idle. Seven test groups passed, including negative differences, threshold counts, wrong payload rejection and recovery boundaries.

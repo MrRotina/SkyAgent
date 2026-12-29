@@ -95,8 +95,8 @@ private extension Session.Phase {
                             Spacer()
                             if i < session.restored {
                                 Text("来自存档").foregroundStyle(.secondary)
-                            } else if i < session.completed {
-                                Label(step == .mark ? "中心标记已验证" : "模拟回执已验证", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                            } else if let result = session.result(at: i) {
+                                Label(result, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                             } else if i == session.pending?.index {
                                 Text("执行中").foregroundStyle(.blue)
                             } else { Text("未执行").foregroundStyle(.secondary) }
@@ -104,6 +104,7 @@ private extension Session.Phase {
                     }
                 }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
             }.frame(height: 150).background(.quaternary, in: RoundedRectangle(cornerRadius: 8)).id(planID)
+            if let message = session.feedback { Text(message).font(.callout.bold()) }
             Group {
                 HStack {
                     Button("确认计划") { session.confirm(planID) }

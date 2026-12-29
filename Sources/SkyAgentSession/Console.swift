@@ -20,8 +20,8 @@ import Foundation
         case "clear": session.clear()
         case "status": break
         case "history":
-            return session.evidence.map { "\($0.turn.index + 1) \($0.turn.step.rawValue) verified" }
-                .joined(separator: "\n") + "\n" + state
+            return session.evidence.map { "\($0.turn.index + 1) \($0.turn.step.rawValue) verified \($0.outcome.label)" }
+                .joined(separator: "\n") + "\n" + (session.feedback.map { $0 + "\n" } ?? "") + state
         default: if !session.submit(text) { return "unknown command" }
         }
         return state

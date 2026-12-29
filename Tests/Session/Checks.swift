@@ -10,7 +10,7 @@ import Foundation
         return await withCheckedContinuation { blocked = $0 }
     }
     func release() {
-        blocked!.resume(returning: Receipt(turn: latest!, verified: true))
+        blocked!.resume(returning: Receipt(turn: latest!, verified: true, outcome: .expected(latest!)))
         blocked = nil
     }
 }
@@ -21,7 +21,7 @@ import Foundation
         if fault == 1 { throw SessionFailure.offline }
         if fault == 2 { throw SessionFailure.invalid }
         let wrong = Turn(id: UUID(), goal: turn.goal, index: turn.index, step: turn.step)
-        return Receipt(turn: fault == 3 ? wrong : turn, verified: fault != 4)
+        return Receipt(turn: fault == 3 ? wrong : turn, verified: fault != 4, outcome: fault == 5 ? .delta(999) : .expected(turn))
     }
 }
 
@@ -34,6 +34,21 @@ import Foundation
         fatalError("test timed out")
     }
     static func main() async throws {
+        let results = Session(provider: OfflineProvider(delayNS: 1))
+        for goal in ["比较 4", "检查 5"] {
+            precondition(results.submit(goal) && results.feedback == nil)
+            results.confirm(results.planID)
+            while results.next() { await wait { results.phase != .pending } }
+            precondition(results.phase == .complete && results.result(at: 0) == "合成值 A = 40，B = 45")
+            if goal == "比较 4" {
+                precondition(results.result(at: 7) == "B − A = -1" && results.feedback == "本次比较 4 轮，差值最小 -1，最大 5")
+            } else {
+                precondition(results.result(at: 9) == "A ≥ 50" && results.feedback == "本次检查 5 轮，A ≥ 50 共 1 轮")
+            }
+            results.clear()
+            precondition(results.feedback == nil && results.result(at: 0) == nil)
+        }
+        print("PASS synthetic pairs, signed differences, threshold totals and result clearing")
         await textTasks()
         try await recovery()
         let voice = Session(provider: Fixture(fault: 0))
@@ -114,7 +129,7 @@ import Foundation
             precondition(s.goal == nil && s.evidence.isEmpty && s.phase == .idle)
         }
         print("PASS interruption, disconnect, replacement, stop, clear, late response. Max synchronous invalidation ns", maxNS)
-        for fault in 1...4 {
+        for fault in 1...5 {
             let s = Session(provider: Fixture(fault: fault))
             s.plan(.inspect)
             s.confirm(s.planID)
@@ -172,6 +187,7 @@ extension Checks {
             precondition(fresh.evidence.last?.turn.index == index)
         }
         precondition(fresh.phase == .complete && fresh.completed == 3)
+        precondition(fresh.result(at: 0) == nil && fresh.feedback?.hasPrefix("存档 1 步未计入") == true)
         reject { _ = try fresh.restore(from: store) }
         fresh.clear()
         let slow = Delayed()

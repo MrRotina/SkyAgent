@@ -16,6 +16,7 @@ struct Turn: Equatable {
 struct Receipt: Equatable {
     let turn: Turn
     let verified: Bool
+    let outcome: Outcome
 }
 enum SessionFailure: Error { case offline, invalid }
 @MainActor protocol SessionProvider {
@@ -25,7 +26,7 @@ struct OfflineProvider: SessionProvider {
     var delayNS: UInt64 = 50_000_000
     func evaluate(_ turn: Turn) async throws -> Receipt {
         try await Task.sleep(nanoseconds: delayNS)
-        return Receipt(turn: turn, verified: true)
+        return Receipt(turn: turn, verified: true, outcome: .expected(turn))
     }
 }
 
@@ -184,7 +185,8 @@ struct OfflineProvider: SessionProvider {
             phase = .disconnected
             return
         }
-        guard let receipt = receipt, receipt.turn == turn, receipt.verified else {
+        guard let receipt = receipt, receipt.turn == turn, receipt.verified,
+              receipt.outcome == .expected(turn) else {
             phase = .failed
             return
         }

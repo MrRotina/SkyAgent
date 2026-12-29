@@ -80,3 +80,7 @@ M5 offline task panel accepted independently at code checkpoint 62b0715. Release
 M5 manual desktop recovery checkpoint 257c25b passed synthetic tests and release restart from disconnected 1/3 through fresh review to 3/3. The synthetic snapshot was deleted and absence verified. See Docs/M5_OFFLINE.md. No audio or live action integration.
 
 M5 text plans at 9baa60d passed release rejection, expiry at 1/3, re-review and completion at 3/3. Memory board only. No audio or permission changes. See Docs/M5_OFFLINE.md. M4 hardware routing remains pending.
+
+M5 synthetic result feedback at 46fe3e4 passed seven offline groups and the five-step release comparison. See Docs/M5_OFFLINE.md. Audio remains deferred.
+
+UI backlog after the core flow stabilizes: default to a compact task input, status, required source and plan consent, pause and stop. Move diagnostics, test panels and logs into a separate developer mode. Preserve explicit risk disclosures and required confirmations in both modes.
