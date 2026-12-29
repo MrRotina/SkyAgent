@@ -59,3 +59,5 @@ Remaining checks after [single-display calibration](M4_LAB.md), with no event di
 - [ ] Point ownership passed under a second synthetic window. Verify the complete authorized probe execution path independently. Reject occlusion, changed identity, stale frame and revoked permission. Require a fresh observation and review after invalidation. Record counts and errors only.
 
 Separate gaps remain for release task-sheet polling, physical emergency shortcut routing and cross-device cancellation. No live mapping or general application control is certified here.
+
+Single-display follow-up in [M4 lab](M4_LAB.md) covers settled borderless placements with real window-only capture, center occlusion, retained-frame expiry and stop. Still open are continuous geometry changes during a live stream, cropped or padded content, mixed display scaling and an independently authorized input test.

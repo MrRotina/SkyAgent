@@ -68,3 +68,28 @@ The guarded probe now checks ProbeMapping against its existing fixed 320 × 160 
 `Scripts/run-actions.sh calibration` created two short-lived AppKit windows, rendered the board into its own bitmap and compared pixel-center mappings against the inverse AppKit backing conversion. On the single attached 2× display the maximum error was 0 pixels at the center and four corners of both 640 × 320 and 576 × 288 bitmaps. Moving and restoring the window, resizing and restoring, first responder and key-window transitions changed the revision. Covering the center with the second window denied ownership. Ownership returned after uncovering. The board ended with no marks or held keys. No screen capture or input dispatch occurred.
 
 `Scripts/run-actions.sh guard-test` independently passed injected stale revision, expiry after arming, cancellation and geometry changes during a simulated hold with one release. The native probe compiled separately without replacing its installed bundle. These checks do not establish a live authorized action, capture-to-window alignment, physical shortcut delivery, or mixed-scale and multi-display calibration. Temporary occlusion is checked at the point of use. Full occlusion history is not guaranteed.
+
+### Single-display ScreenCaptureKit alignment
+
+Run from the repository root with existing SkyAgent recording access. The instrumented build stays under build/Benchmark. It exits before launching the child if preflight fails.
+
+```sh
+SYNTHETIC_TEST=1 Scripts/build-app.sh debug
+build/Benchmark/SkyAgent.app/Contents/MacOS/SkyAgent --alignment
+```
+
+The benchmark binds the launched child PID and exact borderless window number through MacScreenCapture. The child reports AppKit content geometry and whether it owns the center. Five green squares and a phase-specific red square are measured in memory. The test maps the centers of matching pixels with ProbeMapping.pixelCenter, averages each marker and compares it with the expected host position. The maximum absolute axis difference is converted back to capture pixels. A pass requires at least 100 matching pixels per marker and at most one capture pixel error per axis. During development an absolute red-channel cutoff discarded much of the green fill. The final detector checks green dominance.
+
+One 2× display, 640 × 360 output at a 15 FPS target, six markers per phase. Each settled phase used a fresh window-only stream.
+
+| Stage | Content in points | Maximum axis error in capture pixels |
+| --- | --- | --- |
+| Initial | 640 × 360 | 0.048 |
+| Moved 30 points right and 20 up | 640 × 360 | 0.059 |
+| Resized | 800 × 450 | 0.971 |
+| Center covered by second synthetic window | 800 × 450 | 0.971 |
+| Uncovered | 800 × 450 | 0.971 |
+
+The window-only image retained the covered marker. The child independently confirmed the overlay owned the center and the test rejected that placement. Previous phase identities, a retained frame after 2.1 seconds and inactive placements were rejected. After every stop the mailbox was empty and counts stayed unchanged for 150 ms. The helper exited. No frames were saved or sent, and no input was dispatched.
+
+These are benchmark checks using real frames and a test-only placement gate. The largest observed error corresponds to about 1.21 host points. This does not certify sub-point targeting, continuous movement during a single stream, arbitrary window decorations, mixed displays, or actual input. ScreenCaptureKit image visibility alone cannot establish target ownership.
