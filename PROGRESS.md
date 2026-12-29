@@ -10,7 +10,7 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 | M3 model providers | Mock and Flash CLI verified | See Docs/M3_VERIFICATION.md and Docs/M3_FLASH.md. One live synthetic image passed in 778 ms. |
 | M4 controlled actions | Simulation and dedicated AppKit board verified | See Docs/M4_LAB.md. No system input delivery. |
 | M5 real-time interaction | Single Flash match to reviewed local plan and TCP recovery verified | Live provider, WebRTC/LiveKit integration and end-to-end interruption tests pending. Audio deferred. |
-| M6 Windows/game research | Read-only test scope defined | Windows synthetic window capture unverified. See ADR 0001. |
+| M6 host window control | macOS host route selected | Synthetic Mac targets only. Native guest integration deferred. See ADR 0001. |
 
 ## Team results
 - Desktop research/capture Agent: public source review, ScreenCaptureKit capture, production bounded latest-frame mailbox and session isolation.
@@ -108,3 +108,5 @@ M5 independent peer fixture passed. Reconnect required fresh approval. Exact pee
 M5 nine local process fault cases and IPv4 loopback regression passed. Delayed, omitted and previous-generation results could not advance after expiry or disconnect. A valid STOPPED received beyond the cleanup deadline remained unconfirmed. See Docs/M5_OFFLINE.md. Cross-device transport remains open.
 
 M5 bounded observation flow passed local process testing. One active and one replaceable waiting sample, three freshness checks, stop isolation and exact peer acknowledgement verified. Nine peer regressions passed. See Docs/M5_OFFLINE.md. No desktop or remote provider enablement.
+
+M5 macOS task integration. Synthetic task polling coalesces updates without changing the reviewed plan. Per-step freshness, rollback and source loss passed with generated inputs. Session and Vision checks passed and app type-check succeeded. Release sheet timing remains unverified. See Docs/M5_OFFLINE.md.

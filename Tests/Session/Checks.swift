@@ -35,6 +35,7 @@ import Foundation
         fatalError("test timed out")
     }
     static func main() async throws {
+        await dynamicChecks()
         await windowChecks()
         await channelChecks()
         await routedPlan()
@@ -449,5 +450,65 @@ extension Checks {
         while ok.next() { await wait { ok.phase != .pending } }
         precondition(ok.phase == .complete && ok.completed == 3 && ok.evidence[1].outcome == .mark)
         print("PASS fresh change to mock plan, six interrupted mark paths, fresh review, one memory mark")
+    }
+
+    static func dynamicChecks() async {
+        let epoch = UUID()
+        let start = Date(timeIntervalSinceNow: -0.5)
+        var reading: SyntheticReading? = .init(epoch: epoch, timestamp: start, changes: 3)
+        let slow = Delayed()
+        let task = Session(provider: slow)
+        task.windowMark { reading }
+        await task.awaitPlan()
+        let plan = task.planID
+        for n in 1...100 {
+            reading = .init(epoch: epoch, timestamp: start.addingTimeInterval(Double(n) / 1000), changes: n % 64)
+            task.pollWindow()
+        }
+        precondition(task.phase == .review && task.replacedReadings == 100 && !task.next())
+        task.confirm(plan)
+        precondition(task.next())
+        await wait { slow.blocked != nil }
+        precondition(slow.latest?.changes == 3)
+        slow.release()
+        await wait { task.phase == .ready }
+        precondition(task.next())
+        await wait { slow.blocked != nil }
+        reading = .init(epoch: epoch, timestamp: start.addingTimeInterval(0.3), changes: 4)
+        task.pollWindow()
+        reading = .init(epoch: epoch, timestamp: start.addingTimeInterval(0.2), changes: 4)
+        task.pollWindow()
+        precondition(task.phase == .failed && task.draining && !task.next())
+        slow.release()
+        await wait { !task.draining }
+        precondition(task.completed == 1 && task.evidence.first?.turn.step == .sample)
+        task.reviewAgain()
+        await task.awaitPlan()
+        task.confirm(plan)
+        precondition(task.phase == .review && !task.next())
+        reading = nil
+        task.pollWindow()
+        precondition(task.phase == .failed)
+        task.stop()
+        task.pollWindow()
+        precondition(task.phase == .stopped)
+        let reused = Session(provider: slow)
+        reading = .init(epoch: epoch, timestamp: Date(), changes: 3)
+        reused.windowMark { reading }
+        await reused.awaitPlan()
+        reused.confirm(reused.planID)
+        precondition(reused.next())
+        await wait { slow.blocked != nil }
+        slow.release()
+        await wait { reused.phase == .ready }
+        precondition(reused.next())
+        await wait { slow.blocked != nil }
+        try? await Task.sleep(nanoseconds: 2_050_000_000)
+        reading = .init(epoch: epoch, timestamp: Date(), changes: 5)
+        slow.release()
+        await wait { reused.phase == .failed }
+        precondition(reused.completed == 1 && !reused.next())
+        print("PASS newer observation cannot renew an expired in-flight mark")
+        print("PASS 100 coalesced updates, frozen approval, rollback during mark, source loss and stop")
     }
 }
