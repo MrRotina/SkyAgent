@@ -167,6 +167,7 @@ struct Audit {
     @Published private(set) var audit: [Audit] = []
     @Published private(set) var board: Board
     @Published private(set) var consent: UUID?
+    var observationValid: () -> Bool = { true }
     private let executor: ActionExecutor
     private let validator: ActionValidator
     private let clock: () -> TimeInterval
@@ -223,6 +224,7 @@ struct Audit {
                 try Task.checkCancellation()
                 try validator.check(pending, current: observe(), now: clock(), lastStart: nil, consent: approval)
                 try executor.authorize(pending)
+                guard observationValid() else { throw Block.stale }
                 try executor.start(action)
                 board = executor.board
                 switch action {
@@ -233,6 +235,7 @@ struct Audit {
                         if now >= deadline { break }
                         try await Task.sleep(nanoseconds: min(25_000_000, deadline - now))
                         try Task.checkCancellation()
+                        guard observationValid() else { throw Block.stale }
                         try executor.heartbeat()
                     }
                 default: break
@@ -240,6 +243,7 @@ struct Audit {
                 try Task.checkCancellation()
                 guard ticket == generation, !stopped else { throw Block.cancelled }
                 try validator.check(pending, current: observe(), now: clock(), lastStart: nil, consent: approval)
+                guard observationValid() else { throw Block.stale }
                 try executor.finish(action)
             } catch is CancellationError { failure = .cancelled }
             catch { failure = error as? Block ?? .execution }

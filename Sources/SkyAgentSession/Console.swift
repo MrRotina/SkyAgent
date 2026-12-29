@@ -7,12 +7,25 @@ import Foundation
 @MainActor final class Console {
     let session: Session
     let board: BoardTask
+    private var visualFrame: UUID?
     init(_ session: Session, board: BoardTask? = nil) {
         self.session = session
         self.board = board ?? BoardTask()
     }
     func handle(_ text: String) -> String {
         board.poll()
+        if text.hasPrefix("visual ") {
+            guard session.phase == .idle, session.connected, !session.draining,
+                  board.phase == .idle else { return "blocked " + state }
+            let frame = VisualFixture(source: board.boardID, time: ProcessInfo.processInfo.systemUptime)
+            visualFrame = frame.id
+            guard VisualAdapter.stage(text, frame: frame, board: board, provider: RasterPlanner(),
+                                      current: { [weak self] in self?.visualFrame }) else {
+                visualFrame = nil
+                return "invalid visual request"
+            }
+            return board.status
+        }
         if text == "board" || text == "board reverse" {
             guard session.phase == .idle, session.connected, !session.draining else { return "blocked " + state }
             let order = BoardTask.Step.allCases
@@ -28,7 +41,7 @@ import Foundation
             case "disconnect":
                 board.stop()
                 session.connectivity(false)
-            case "clear": board.clear()
+            case "clear": visualFrame = nil; board.clear()
             default:
                 guard session.connected, let token = board.token else { return "blocked " + board.status }
                 if text == "confirm " + token.uuidString && board.confirm(token) { break }
