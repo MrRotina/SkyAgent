@@ -13,8 +13,10 @@ import SwiftUI
     private var completed = false
     private var consumed = false
 
-    convenience init(desktopFrame: NSRect, native: Bool) {
+    private weak var owner: NSWindow?
+    convenience init(desktopFrame: NSRect, native: Bool, owner: NSWindow) {
         self.init(frame: desktopFrame)
+        self.owner = owner
         mode = native ? .native : .dry
     }
 
@@ -62,7 +64,12 @@ import SwiftUI
     override var acceptsFirstResponder: Bool { true }
 
     func snapshot() throws -> Surface {
-        guard mode == .dry || AXIsProcessTrusted() else { throw Block.permission }
+        if mode == .probe {
+            guard AXIsProcessTrusted() else { throw Block.permission }
+        } else {
+            guard let pinned = owner, window === pinned, superview === pinned.contentView,
+                  Bundle.main.bundleIdentifier == "com.skyagent.local" else { throw Block.target }
+        }
         guard let w = window, let bundle = Bundle.main.bundleIdentifier,
               w.isVisible, !w.isMiniaturized, w.attachedSheet == nil,
               !isHiddenOrHasHiddenAncestor, visibleRect == bounds,

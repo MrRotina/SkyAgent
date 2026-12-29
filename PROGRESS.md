@@ -67,4 +67,4 @@ The separately authorized AppKit probe passed foreground activation, single conf
 
 ### M4 desktop board
 
-Branch m4/desktop-board, based on the verified tree of main 26b974f. Main app simulation, local Esc, signature and eight test groups passed. Native in-window delivery remains unverified and disabled without main-app trust. No permission was requested. See Docs/M4_LAB.md before any live trial. M5 has not started.
+Branch m4/desktop-board, based on the verified tree of main 26b974f. Main app simulation, local Esc, signature and eight test groups passed. One local AppKit center click verified and allowance stayed at zero after reopening. No new permissions or system events. See Docs/M4_LAB.md. M5 has not started.

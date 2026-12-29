@@ -1,6 +1,6 @@
 # Changelog
 
-## M4 — desktop board (pending native acceptance)
+## M4 — desktop board (local AppKit verified)
 
 - Added a guarded one-plan synthetic window to SkyAgent with local Esc, deadlines and a disabled-by-default native path.
 
