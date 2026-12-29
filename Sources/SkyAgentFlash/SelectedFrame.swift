@@ -35,7 +35,7 @@ struct SelectedFrame: Sendable {
     }
 
     private static func checkColors(_ image: CGImage) throws -> Bool {
-        #if FLASH_PAIR_TEST
+        #if FLASH_PAIR_FIXTURE
         guard image.width == 128, image.height == 64 else { throw ModelError.forbidden }
         #else
         guard [640,960].contains(image.width), image.height * 16 == image.width * 9 else {
