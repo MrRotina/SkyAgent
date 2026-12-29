@@ -2,6 +2,7 @@ import Foundation
 
 /// Fixed numerical fixtures only. No capture or user input is used as data.
 enum Outcome: Equatable {
+    case changes(Int)
     case pair(Int, Int)
     case threshold(Bool)
     case delta(Int)
@@ -13,7 +14,7 @@ enum Outcome: Equatable {
         let left = 40 + round * 3
         let right = 45 + round
         switch turn.step {
-        case .sample: return .pair(left, right)
+        case .sample: return turn.changes.map(Outcome.changes) ?? .pair(left, right)
         case .classify: return .threshold(left >= 50)
         case .compare: return .delta(right - left)
         case .mark: return .mark
@@ -23,6 +24,7 @@ enum Outcome: Equatable {
 
     var label: String {
         switch self {
+        case let .changes(count): return "专用窗口变化块 " + String(count)
         case let .pair(a, b): return "合成值 A = \(a)，B = \(b)"
         case let .threshold(high): return high ? "A ≥ 50" : "A < 50"
         case let .delta(value): return "B − A = \(value)"

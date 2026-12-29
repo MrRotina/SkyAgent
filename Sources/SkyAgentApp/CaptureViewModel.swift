@@ -1,3 +1,4 @@
+import SkyAgentSessionKit
 import SkyAgentFlashKit
 import SkyAgentPerception
 import Foundation
@@ -41,6 +42,25 @@ final class CaptureViewModel: ObservableObject {
     let testing = DesktopSession()
     private let synthetic = SyntheticSource()
     private var epoch = UUID()
+    private var matchedFrame: Date?
+
+    func claimSyntheticMatch() -> SyntheticFeed? {
+        guard let stamp = matchedFrame, (0...120).contains(Date().timeIntervalSince(stamp)),
+              taskReading() != nil else { return nil }
+        matchedFrame = nil
+        let original = epoch
+        return { [weak self] in
+            guard let self = self, self.epoch == original,
+                  (0...120).contains(Date().timeIntervalSince(stamp)) else { return nil }
+            return self.taskReading()
+        }
+    }
+
+    func taskReading() -> SyntheticReading? {
+        guard canStop, synthetic.active, synthetic.id == selectedID, selectedID.hasPrefix("window:"),
+              let reading = pipeline?.snapshot().observation else { return nil }
+        return SyntheticReading(epoch: epoch, timestamp: reading.timestamp, changes: reading.changedRegions.count)
+    }
 
     func startSynthetic() {
         guard canConfigure else { return }
@@ -73,6 +93,7 @@ final class CaptureViewModel: ObservableObject {
     }
 
     private func revokeFrame() {
+        matchedFrame = nil
         epoch = UUID()
         testing.resetSource(capturing: true)
     }
@@ -87,7 +108,11 @@ final class CaptureViewModel: ObservableObject {
             return
         }
         let dedicated = synthetic.id == source.id
-        testing.freeze(frame.image, at: frame.capturedAt, source: source.name, synthetic: dedicated, verify: { [weak self] in
+        testing.freeze(frame.image, at: frame.capturedAt, source: source.name, synthetic: dedicated, onSyntheticMatch: { [weak self] stamp in
+            guard let self = self, self.epoch == generation, dedicated, self.synthetic.active,
+                  self.synthetic.id == source.id, self.selectedID == source.id, self.canStop else { return }
+            self.matchedFrame = stamp
+        }, verify: { [weak self] in
             guard let self = self, self.epoch == generation,
                   let current = try? await self.capture.sources() else { return false }
             return current.contains(where: { $0.id == source.id && $0.name == source.name })

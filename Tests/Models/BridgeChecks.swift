@@ -5,12 +5,16 @@ import SkyAgentModels
 private actor Receiver: FlashTransport {
     var payloads: [Data] = []
     var delay: Bool
-    init(delay: Bool = false) { self.delay = delay }
+    var answer: String
+    init(delay: Bool = false, answer: String = #"{"summary":"合成窗口"}"#) {
+        self.delay = delay
+        self.answer = answer
+    }
     func post(_ payload: Data) async throws -> Data {
         payloads.append(payload)
         if delay { try? await Task.sleep(nanoseconds: 500_000_000) }
         let json: [String:Any] = ["model":"deepseek-flash", "choices":[["index":0,"finish_reason":"stop",
-            "message":["role":"assistant","content":#"{"summary":"合成窗口"}"#]]],
+            "message":["role":"assistant","content":answer]]],
             "usage":["prompt_tokens":300,"completion_tokens":10,"total_tokens":310]]
         return try JSONSerialization.data(withJSONObject: json)
     }
@@ -44,6 +48,22 @@ private actor Receiver: FlashTransport {
         let a = context.data!.assumingMemoryBound(to: UInt8.self)
         let b = check.data!.assumingMemoryBound(to: UInt8.self)
         for i in 0..<(640*360*4) where i % 4 != 3 { precondition(a[i] == b[i]) }
+        for matched in [false, true] {
+            let answer = matched ? #"{"left":"blue","right":"red"}"# : #"{"left":"red","right":"blue"}"#
+            let mock = Receiver(answer: answer)
+            let session = DesktopSession { _ in mock }
+            var accepted: [Date] = []
+            session.freeze(image, at: time, source: "fixture", synthetic: true,
+                           onSyntheticMatch: { accepted.append($0) }, verify: { true }, valid: { true })
+            try await settle(session)
+            session.setEnabled(true)
+            session.credential = UUID().uuidString
+            session.confirm(session.selected!.id, value: true)
+            session.run(cloud: true)
+            try await settle(session)
+            precondition(accepted == (matched ? [time] : []))
+        }
+        print("PASS mock cloud match only for correct dedicated frame")
         let spy = Receiver()
         let flash = Flash(transport: spy, consent: .image, sample: test)
         let router = ModelRouter(provider: flash, cloudEnabled: true, cloudFixture: .image, windowGrant: UUID())

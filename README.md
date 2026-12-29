@@ -50,3 +50,5 @@ Run these commands from the repository root on the target Mac. They use the exis
 ```
 
 The demo submits three built-in fixtures and reports a budget stop on the fourth request. Units are simulated attempts. It accepts no custom payload, model endpoint or credentials. It does not consume capture or OCR output. See [M3 verification](Docs/M3_VERIFICATION.md).
+
+For the local capture integration use only 专用合成采集 with local OCR at 2 Hz and 上半屏 masking. Once changes appear, choose 离线任务 → 窗口标记. Only an aggregate change count goes into mock planning. Review and step manually. Close the panel and stop capture separately. See [acceptance and limitations](Docs/M5_OFFLINE.md).

@@ -2,6 +2,8 @@
 
 ## M5 offline tasks (partial)
 
+- Connect the dedicated synthetic change detector to reviewed mock plans. Add an optional one-use verified synthetic color match gate pending live cloud validation.
+
 - Route a fixed observation through the offline model before reviewing a typed task plan. Reject stale, malformed or expanded plans.
 
 - Show checked synthetic values, thresholds and signed differences with current-session totals.

@@ -2,10 +2,16 @@ import SwiftUI
 
 @MainActor public struct OfflineTaskButton: View {
     @State private var visible = false
-    public init() {}
+    let feed: SyntheticFeed
+    let claim: @MainActor () -> SyntheticFeed?
+    public init(feed: @escaping SyntheticFeed = { nil },
+                claim: @escaping @MainActor () -> SyntheticFeed? = { nil }) {
+        self.feed = feed
+        self.claim = claim
+    }
     public var body: some View {
         Button("离线任务") { visible = true }
-            .sheet(isPresented: $visible) { TaskPanel() }
+            .sheet(isPresented: $visible) { TaskPanel(feed: feed, claim: claim) }
     }
 }
 
@@ -40,6 +46,8 @@ private extension Session.Phase {
 }
 
 @MainActor private struct TaskPanel: View {
+    let feed: SyntheticFeed
+    let claim: @MainActor () -> SyntheticFeed?
     @Environment(\.dismiss) private var dismiss
     @State private var input = ""
     @State private var invalid = false
@@ -58,11 +66,12 @@ private extension Session.Phase {
                     .keyboardShortcut(.escape, modifiers: [])
                     .disabled(session.phase == .stopped)
             }
-            Text(session.modelStatus + " · 不联网、不控制应用。切换计划清空进度。")
+            Text(session.modelStatus + " · 仅本地模拟")
                 .foregroundStyle(.secondary)
             HStack {
                 Button("检查样本") { session.plan(.inspect) }
                 Button("比较样本") { session.plan(.compare) }
+                Button("窗口标记") { invalid = false; session.windowMark(feed) }.help("仅限专用合成采集，先启用本地 OCR 和上半屏遮罩")
                 Button("长任务 · 21 步") { session.plan(.compare, rounds: 10) }
                 Spacer()
                 Button(session.connected ? "模拟断线" : "模拟重连") {
@@ -75,7 +84,11 @@ private extension Session.Phase {
                 Button("生成计划") { submit() }
                 Button("重新审核") { session.reviewAgain() }.disabled(!session.canReviewAgain)
             }.disabled(session.phase == .stopped)
-            if invalid {
+            if let state = session.stateMS, let drain = session.drainMS {
+                Text(String(format: "停止至视图更新 %.2f ms · 步骤释放 %.2f ms", state, drain)).font(.caption)
+            } else if session.isWindowTask && session.phase == .failed {
+                Text("需专用合成窗口和有效变化。启用本地 OCR、遮住上半屏后重审。").font(.caption)
+            } else if invalid {
                 Text("仅支持检查或比较（可加 1–10 轮）及标记中心，原任务未变。").foregroundStyle(.orange).font(.caption)
             } else if session.goal == .mark {
                 Text("仅模拟，不可保存。采样后请在 10 秒内完成标记，过期需重新审核。").font(.caption)
@@ -117,7 +130,15 @@ private extension Session.Phase {
                 }
                 HStack {
                     Text("快捷指令").foregroundStyle(.secondary)
-                    Button("暂停任务") { session.simulatedSpeech("暂停") }.disabled(!canPause)
+                    Button("采用已验证云结果") {
+                        invalid = false
+                        guard let match = claim() else {
+                            notice = "没有可用的专用窗口验证结果。未发送请求。"
+                            return
+                        }
+                        notice = "已使用一次红蓝匹配结果，仅供本地模拟。"
+                        session.windowMark(match, matched: true)
+                    }.disabled(session.phase != .idle || session.draining).help("仅使用已有专用窗口红蓝匹配结果，不联网")
                     Button("改为比较") { session.simulatedSpeech("改为比较") }
                     Button("停止") { session.simulatedSpeech("停止") }
                 }.disabled(session.phase == .stopped)
@@ -149,6 +170,7 @@ private extension Session.Phase {
             }
         }
         .padding(22).frame(width: 570)
+        .onChange(of: session.phase) { _ in session.stoppedViewUpdated() }
         .onDisappear { session.clear() }
     }
 

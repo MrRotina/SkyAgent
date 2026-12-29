@@ -18,10 +18,13 @@ public struct OfflinePlan: Sendable {
 }
 
 extension MockProvider {
-    public func propose(ticket: UUID, intent: OfflinePlan.Intent, rounds: Int) async throws -> OfflinePlan {
+    public func propose(ticket: UUID, intent: OfflinePlan.Intent, rounds: Int, changes: Int? = nil) async throws -> OfflinePlan {
         guard (1...10).contains(rounds), intent != .mark || rounds == 1 else { throw ModelError.forbidden }
-        let router = ModelRouter(provider: self, cloudEnabled: false, budget: 1, timeoutMS: 500, retries: 0)
-        let request = ModelRequest(goal: intent == .compare ? .detectChange : .describe,
+        guard changes == nil || intent == .mark else { throw ModelError.forbidden }
+        var bound = self
+        bound.observedChanges = changes
+        let router = ModelRouter(provider: bound, cloudEnabled: false, budget: 1, timeoutMS: 500, retries: 0)
+        let request = ModelRequest(goal: intent == .compare || changes != nil ? .detectChange : .describe,
                                    context: .observation, scope: .syntheticOnly)
         let result = try await router.run(request)
         try Task.checkCancellation()
@@ -30,7 +33,8 @@ extension MockProvider {
         switch (intent, result.verdict) {
         case (.inspect, .described): operation = .classify
         case (.compare, .changed): operation = .compare
-        case (.mark, .described): operation = .mark
+        case (.mark, .described) where changes == nil: operation = .mark
+        case (.mark, .changed) where changes != nil: operation = .mark
         default: throw ModelError.invalidResponse
         }
         var operations: [OfflinePlan.Operation] = []

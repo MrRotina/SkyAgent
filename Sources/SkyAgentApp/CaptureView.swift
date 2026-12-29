@@ -17,7 +17,8 @@ struct CaptureView: View {
                 Label(status, systemImage: statusIcon)
                     .foregroundStyle(statusColor)
                 Spacer()
-                OfflineTaskButton()
+                OfflineTaskButton(feed: { [weak model] in model?.taskReading() },
+                                  claim: { [weak model] in model?.claimSyntheticMatch() })
                 DesktopActionButton()
                 Button("专用合成采集") { model.startSynthetic() }
                     .disabled(!model.canConfigure)
