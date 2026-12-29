@@ -35,6 +35,7 @@ import Foundation
         fatalError("test timed out")
     }
     static func main() async throws {
+        await boardChecks()
         await dynamicChecks()
         await windowChecks()
         await channelChecks()
@@ -510,5 +511,83 @@ extension Checks {
         precondition(reused.completed == 1 && !reused.next())
         print("PASS newer observation cannot renew an expired in-flight mark")
         print("PASS 100 coalesced updates, frozen approval, rollback during mark, source loss and stop")
+    }
+}
+
+extension Checks {
+    static func boardChecks() async {
+        var now = 10.0
+        let task = BoardTask(clock: { now })
+        let console = Console(Session(provider: OfflineProvider()), board: task)
+        func send(_ command: String) -> String { console.handle(command) }
+        func blocked(_ command: String) { precondition(send(command).hasPrefix("blocked ")) }
+        precondition(!task.replace([]) && !task.replace([.click, .click]))
+        precondition(send("board reverse").hasPrefix("board review"))
+        let old = task.token!
+        precondition(task.confirm(old))
+        precondition(send("board").hasPrefix("board review"))
+        precondition(!task.advance(old) && !task.confirm(old))
+        let other = BoardTask()
+        precondition(other.replace([.click]))
+        blocked("confirm " + other.token!.uuidString)
+        blocked("confirm")
+        blocked("inspect")
+        for (index, step) in BoardTask.Step.allCases.enumerated() {
+            let token = task.token!.uuidString
+            blocked("next " + token)
+            precondition(send("confirm " + token).hasPrefix("board ready"))
+            blocked("confirm " + token)
+            precondition(send("next " + token).hasPrefix("board pending"))
+            blocked("next " + token)
+            await wait { !task.draining }
+            let result = send("history")
+            precondition(task.verified == Array(BoardTask.Step.allCases.prefix(index + 1)))
+            precondition(result.contains(step.rawValue) && !result.contains("Sample A") && task.released)
+            blocked("next " + token)
+            blocked("board reverse")
+            now += 1
+        }
+        precondition(task.phase == .complete)
+        print("PASS console four reviewed receipts, cross-board token, replacement, duplicates and redaction")
+
+        _ = send("clear")
+        _ = send("board")
+        let stale = task.token!
+        precondition(task.confirm(stale))
+        now += 11
+        blocked("next " + stale.uuidString)
+        precondition(task.status.contains("error=stale") && task.token == nil)
+        blocked("board")
+        blocked("next " + stale.uuidString)
+        _ = send("clear")
+        _ = send("board")
+        let first = task.token!
+        precondition(task.confirm(first) && task.advance(first))
+        await wait { !task.draining }
+        task.poll()
+        let fast = task.token!
+        precondition(task.confirm(fast) && !task.advance(fast))
+        precondition(task.status.contains("error=rate") && task.verified == [.click])
+        now += 1
+        precondition(!task.advance(fast))
+        for interrupt in ["pause", "stop", "disconnect"] {
+            _ = send("clear")
+            _ = send("board reverse")
+            let id = task.token!
+            precondition(task.confirm(id) && task.advance(id))
+            await wait { !task.released }
+            precondition(send(interrupt).hasPrefix("board stopped") && task.released)
+            await wait { !task.draining }
+            blocked("next " + id.uuidString)
+            blocked("resume")
+            precondition(task.verified.isEmpty && task.token == nil)
+            now += 1
+        }
+        _ = send("clear")
+        blocked("board")
+        _ = send("connect")
+        precondition(send("board").hasPrefix("board review") && task.verified.isEmpty)
+        task.stop()
+        print("PASS stale and rate failure consumed, pause/stop/disconnect release, fresh reconnect review")
     }
 }

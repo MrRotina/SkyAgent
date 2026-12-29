@@ -123,3 +123,13 @@ The lab plan retains its existing point mark as the simulated click. Three addit
 - Simulate Shift with Left or Right for 20–500 ms. Verify the completed chord and released state. A stuck chord blocks reset.
 
 Run `Scripts/run-actions.sh test` and `Scripts/run-actions.sh guard-test`. Tests cover parameter rejection, wrong targets, stale observations, one-use confirmation, feedback, cancellation, failed release and no automatic replay. Native mapping and commit reject these new cases. No GUI commands, model output, clipboard or system events are connected to them. The session board still permits only a center mark.
+
+## Reviewed memory task in the offline console
+
+Run `Scripts/run-session.sh interactive` and enter `board`. This separate task uses a private 320 × 160 mock board. Its four typed steps mark the center, scroll two lines there, replace the synthetic field with the fixed sample “Sample A” and simulate Shift+Right for 250 ms. No user text, capture, model, native executor or system input enters this path.
+
+1. Read the current step and its UUID. Enter `confirm <UUID>`, then `next <UUID>` with that same value. Bare confirmation and previous or foreign step identifiers are refused.
+2. Use `status` or `history` to collect verified progress and the next review. Wait at least 500 ms between starts. Each proposal expires after ten seconds. A failed attempt consumes its approval. No automatic retries occur.
+3. Before the first dispatch, `board reverse` replaces the order and invalidates the old approval. After dispatch no replacement is allowed. For this task, `pause`, `disconnect` and `stop` abort the sequence. Use `clear` after the worker drains, then `connect` if disconnected. Starting another task requires fresh approval. Clear drops the plan and receipts, retaining the same in-memory mock surface and rate limit until process exit. Use `quit` to exit.
+
+The original center-only session remains separate. The new sequence validates synthetic target identity and board revisions only. Live frame provenance, graphical review and cross-process delivery are outside this check.
