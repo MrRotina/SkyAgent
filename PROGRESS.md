@@ -102,3 +102,5 @@ Release 6265442 now passes screen recording preflight. Dedicated synthetic captu
 PR #18 operator acceptance passed. One synthetic Flash match in 968 ms, fresh local frame to reviewed plan in 396 ms, 3/3 with one memory-only mark. Offline replay, timestamp and revocation checks passed. See Docs/M5_OFFLINE.md. Live session media remains open.
 
 M5 TCP loopback now checks bounded versioned receipts against both connection and turn. Five fault paths rejected before mark completion. Ten default groups passed. See Docs/M5_OFFLINE.md and Docs/ADR/0001-realtime-path.md for transport gaps and the M6 synthetic window scope.
+
+M5 independent peer fixture passed. Reconnect required fresh approval. Exact peer cancellation confirmed after synthetic worker exit, stale and missing receipts remained unconfirmed. No replay or late advancement. See Docs/M5_OFFLINE.md. Production transport unchanged.
