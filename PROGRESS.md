@@ -118,3 +118,5 @@ Host mapping checkpoint e3cbf45. Docs/TEST_PLAN.md now tracks live revision and 
 macOS live geometry. Guarded probe mapping integrated. AppKit self-render calibration passed at 2× on one display, plus movement, resizing, focus and center occlusion. Injected expiry and interrupted hold passed. See Docs/M4_LAB.md and Docs/TEST_PLAN.md for unverified scope.
 
 macOS calibration b5276fa passed on one 2× display. Five settled ScreenCaptureKit phases, 30 synthetic marker measurements, max axis error 0.971 capture pixels. Center occlusion denied despite a visible marker. Retained-frame expiry and stop passed. No live input. See Docs/M4_LAB.md.
+
+macOS synthetic visual click at 3642f95 passed once. Real ScreenCaptureKit red centroid to fixture-local AppKit down/up, target receipt and blue-frame verification. Four refusal cases returned zero events. See Docs/M4_LAB.md. System-wide pointer injection and global shortcut remain unverified.

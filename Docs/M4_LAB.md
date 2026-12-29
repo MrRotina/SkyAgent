@@ -93,3 +93,23 @@ One 2× display, 640 × 360 output at a 15 FPS target, six markers per phase. Ea
 The window-only image retained the covered marker. The child independently confirmed the overlay owned the center and the test rejected that placement. Previous phase identities, a retained frame after 2.1 seconds and inactive placements were rejected. After every stop the mailbox was empty and counts stayed unchanged for 150 ms. The helper exited. No frames were saved or sent, and no input was dispatched.
 
 These are benchmark checks using real frames and a test-only placement gate. The largest observed error corresponds to about 1.21 host points. This does not certify sub-point targeting, continuous movement during a single stream, arbitrary window decorations, mixed displays, or actual input. ScreenCaptureKit image visibility alone cannot establish target ownership.
+
+### One visual click inside a dedicated AppKit fixture
+
+The instrumented SkyAgent build starts its own ClickTarget child. An inherited pipe reports the random generation ID, window number and origin. The initial marker position is never disclosed over that pipe. SkyAgent binds the exact child PID and window number with ScreenCaptureKit. It scans the 640 × 360 frame for a bounded red cluster and maps pixel centers into AppKit coordinates with ProbeMapping. Only the dedicated test build includes this entry.
+
+With existing recording access, build using `SYNTHETIC_TEST=1 Scripts/build-app.sh debug`. The following four commands are negative checks. Each creates a separate random fixture.
+
+```sh
+app=build/Benchmark/SkyAgent.app/Contents/MacOS/SkyAgent
+"$app" --visual-click cover
+"$app" --visual-click blur
+"$app" --visual-click expired
+"$app" --visual-click stop
+```
+
+All four returned matching DENIED receipts with zero down and zero up. They exercised a second synthetic window covering the marker, first-responder loss, a frame held for 1.1 seconds against a one-second age limit, and explicit invalidation. Negative modes cannot dispatch. They verify the same validity predicate rejects each fault. The parent also checked a wrong generation and rejected permit reuse after consuming it. The child accepts a single command per launch.
+
+The separate operator command `"$app" --visual-click --confirm-once` ran once on a 2× display at code checkpoint 3642f95. The target checked generation, window identity, parent, foreground, first responder, unchanged geometry, visibility, top window and hit-tested view. Before each event it required a fresh frame and a location within one point per axis of its private marker center. The target dispatched one synchronous NSEvent down/up pair with NSWindow.sendEvent to its own view. It returned MARK with one down and one up. A later ScreenCaptureKit frame independently showed a blue cluster within one point per axis of the red centroid. Capture stopped with an empty mailbox and unchanged count after 150 ms. The helper exited and no ClickTarget remained.
+
+This establishes a real local AppKit event round trip using a cooperative test target. It does not test system pointer movement, OS-level cross-application delivery, global emergency routing or control of ordinary apps. No Input Monitoring, AX action, private window, saved image or cloud provider was used. The one-shot permission is per launch. Do not retry automatically after ambiguous delivery.
