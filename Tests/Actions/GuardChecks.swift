@@ -39,7 +39,44 @@ import SwiftUI
         for _ in 0..<100 where lab.running { try await Task.sleep(nanoseconds: 5_000_000) }
         precondition(!lab.running)
     }
+    static func geometry() {
+        let board = FakeBoard()
+        let initial = board.surface
+        let revision = UUID()
+        let pixels = CGSize(width: 640, height: 320)
+        func snapshot(_ s: Surface, _ size: CGSize) -> ProbeMapping {
+            ProbeMapping(surface: s, pixels: size, revision: revision)
+        }
+        let old = snapshot(initial, pixels)
+        precondition(old.map(x: 0, y: 0, current: old) == CGPoint(x: -399.75, y: 219.75))
+        precondition(old.map(x: 639, y: 319, current: old) == CGPoint(x: -80.25, y: 60.25))
+        for (x, y) in [(-1,0), (0,-1), (640,0), (0,320)] {
+            precondition(old.map(x: x, y: y, current: old) == nil)
+        }
+        for fault in 0...5 {
+            var s = initial
+            switch fault {
+            case 0: s.frame.origin.x += 1
+            case 1: s.frame.size.width *= 1.5
+            case 2: s.focused = false
+            case 3: s.identity.window += 1
+            case 4: s.trusted = false
+            default: s.identity.instance = UUID()
+            }
+            precondition(old.map(x: 0, y: 0, current: snapshot(s, pixels)) == nil)
+        }
+        let restored = ProbeMapping(surface: initial, pixels: pixels, revision: UUID())
+        precondition(old.map(x: 0, y: 0, current: restored) == nil)
+        precondition(old.map(x: 0, y: 0, current: snapshot(initial, initial.frame.size)) == nil)
+        var resized = initial
+        resized.frame.size = CGSize(width: 480, height: 240)
+        let fresh = ProbeMapping(surface: resized, pixels: pixels, revision: UUID())
+        precondition(fresh.map(x: 0, y: 0, current: fresh) == CGPoint(x: -399.625, y: 299.625))
+        precondition(board.starts == 0 && board.commits == 0)
+        print("PASS probe pixel centers, scaled content, move, resize, focus, revision and edges")
+    }
     static func main() async throws {
+        geometry()
         _ = NSApplication.shared
         for fault in 0...9 {
             var now = 0.0

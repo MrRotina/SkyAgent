@@ -210,3 +210,30 @@ struct Surface: Equatable {
     }
     func stop() { ended = true; session?.stop() }
 }
+
+/// One visual sample of the probe content, excluding borders and letterboxing.
+/// The source must rotate revision on every geometry or focus transition.
+struct ProbeMapping {
+    let surface: Surface
+    let pixels: CGSize
+    let revision: UUID
+
+    // Top-left integer pixel index to bottom-left AppKit screen points.
+    // This conversion grants no authority to dispatch an input event.
+    func map(x: Int, y: Int, current: ProbeMapping) -> CGPoint? {
+        let id = surface.identity
+        let rect = surface.frame
+        guard id.scope == .probe, id.bundle == "com.skyagent.actionprobe",
+              id.pid > 0, id.window > 0, surface.trusted, surface.focused,
+              current.revision == revision, current.surface == surface, current.pixels == pixels,
+              rect.size.width > 0, rect.size.height > 0,
+              [rect.minX, rect.maxX, rect.minY, rect.maxY].allSatisfy({ $0.isFinite }),
+              [pixels.width, pixels.height].allSatisfy({ (1...16384).contains($0) && $0.rounded() == $0 }),
+              x >= 0, y >= 0, CGFloat(x) < pixels.width, CGFloat(y) < pixels.height else { return nil }
+        let point = CGPoint(x: rect.minX + (CGFloat(x) + 0.5) * rect.width / pixels.width,
+                            y: rect.maxY - (CGFloat(y) + 0.5) * rect.height / pixels.height)
+        guard point.x > rect.minX, point.x < rect.maxX,
+              point.y > rect.minY, point.y < rect.maxY else { return nil }
+        return point
+    }
+}
