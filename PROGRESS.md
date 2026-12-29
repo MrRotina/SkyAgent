@@ -106,3 +106,5 @@ M5 TCP loopback now checks bounded versioned receipts against both connection an
 M5 independent peer fixture passed. Reconnect required fresh approval. Exact peer cancellation confirmed after synthetic worker exit, stale and missing receipts remained unconfirmed. No replay or late advancement. See Docs/M5_OFFLINE.md. Production transport unchanged.
 
 M6 draft. Portable synthetic BGRX reader passed sanitized checks on macOS. Optional self-owned Win32 drawing harness awaits Windows compilation and execution. No desktop capture or input. See Docs/M6_FIXTURE.md.
+
+M6 Mac trace verifier passed 30 portable records and 13 rejection cases. Windows guest toolchain and native validation remain unverified. See Docs/M6_FIXTURE.md.

@@ -5,6 +5,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <string>
 #include <vector>
 
 namespace {
@@ -109,6 +110,24 @@ void test() {
     }
     std::puts("PASS synthetic BGRX, stride, DPI, motion, replay and ten fail-closed paths");
 }
+// Export only generated marker geometry and relative times. No handles or pixels.
+void emit(const char* kind, const char* run, Source s, int i, Sample a, std::uint64_t origin) {
+    std::printf("M6 %s %s %d %llu %d %d %d %d %d %.6f %.6f\n", kind, run, i,
+        static_cast<unsigned long long>(a.tick - origin), s.width, s.height, s.dpi,
+        a.x, a.y, a.xDip, a.yDip);
+}
+
+void portableTrace(const char* run) {
+    Reader reader;
+    Source s{1, 7, 1, 321, 181, 144};
+    check(reader.bind(s));
+    for (int i = 0; i < 30; ++i) {
+        const auto pixels = pattern(s, 324, i * (s.width - 1) / 29, s.height / 2);
+        const auto a = reader.read(s, pixels, 324, 1 + 50 * i);
+        check(a.has_value());
+        emit("portable", run, s, i, *a, 1);
+    }
+}
 } // namespace
 
 #ifdef _WIN32
@@ -117,7 +136,7 @@ void test() {
 #include <windows.h>
 
 // Optional visible Win32 harness. Read only the private backing store used to paint.
-static int showFixture() {
+static int showFixture(const char* run) {
     if (!SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) return 1;
     const auto instance = GetModuleHandleW(nullptr);
     WNDCLASSW cls{};
@@ -145,6 +164,7 @@ static int showFixture() {
     h.biHeight = -s.height;
     h.biPlanes = 1;
     h.biBitCount = 32;
+    std::vector<Sample> samples;
     for (int i = 0; i < 30; ++i) {
         MSG msg{};
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -166,20 +186,26 @@ static int showFixture() {
         if (lines != s.height) return 1;
         const auto sample = reader.read(actual, pixels, s.width, GetTickCount64());
         if (!sample || sample->x != x || sample->y != s.height / 2) return 1;
+        samples.push_back(*sample);
         Sleep(50);
     }
     reader.revoke();
-    DestroyWindow(window);
+    if (!DestroyWindow(window)) return 1;
+    for (int i = 0; i < 30; ++i)
+        emit("win32", run, s, i, samples[i], samples.front().tick);
     return 0;
 }
 #endif
 
 int main(int argc, char** argv) {
-    test();
+    if (argc == 1) { test(); return 0; }
+    if (argc != 3) return 2;
+    const std::string_view run(argv[2]);
+    if (run.size() != 32 || run.find_first_not_of("0123456789abcdef") != std::string_view::npos)
+        return 2;
+    if (std::string_view(argv[1]) == "--trace") { portableTrace(argv[2]); return 0; }
 #ifdef _WIN32
-    if (argc == 2 && std::string_view(argv[1]) == "--show") return showFixture();
-#else
-    (void)argv;
+    if (std::string_view(argv[1]) == "--show") return showFixture(argv[2]);
 #endif
-    return argc == 1 ? 0 : 2;
+    return 2;
 }
