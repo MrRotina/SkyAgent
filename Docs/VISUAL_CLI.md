@@ -27,3 +27,9 @@ One generated PNG and a fixed instruction go to the existing official DeepSeek F
 Acceptance requires exit 0, one attempt, validated usage, PASS validated proposal only, Executed=0 and board review. The closed JSON grammar requires ticket then actions in order. The click must be on the blue square (x 232–247 and y 72–87 inclusive, top-left pixels). Scroll down 3 lines at the same point, type B and Shift+Right for 100 ms are the only remaining tuples. The local adapter rechecks canonical commands before staging. Never treat a plausible explanation, unsupported field or guessed fallback as acceptance.
 
 The optional final flag `--review` on the same invocation permits memory-only review. Enter each displayed step number separately to approve it. Anything else stops. The original frame expires ten seconds after generation, including network and review time. A second invocation in cloud mode is a separate billable request. Rehearse the review with `./build/direct/flash/VisualCLI --offline --review` instead. No live model proposal was tested during implementation.
+
+## Live operator evidence · PR #40
+
+The operator ran revision `cffe906` once on the target Mac. DeepSeek Flash returned the blue marker at (240, 80) on the program-generated 320 × 160 board. The validator accepted the click, scroll down three lines at that point, type B and Shift+Right for 100 ms. Exit 0, one attempt, 734 ms, 367 prompt and 57 completion tokens (424 total). The peak-rate estimate was USD 0.0001785, not an invoice.
+
+The process reported `PASS validated proposal only. Executed=0` and `released=true`. The credential was entered at a hidden TTY without echo or persistence. No real screen or input was involved. This demonstrates one constrained suggestion for a fixed task. It does not establish arbitrary task planning, real execution or a live model-to-GUI session.
