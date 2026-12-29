@@ -2,6 +2,8 @@
 
 ## M5 offline tasks (partial)
 
+- Put offline task entry on the home screen. Group lab shortcuts and diagnostics under 开发者模式 while retaining explicit plan review and stop controls.
+
 - Connect the dedicated synthetic change detector to reviewed mock plans. Add an optional one-use verified synthetic color match gate verified in the release GUI.
 
 - Route a fixed observation through the offline model before reviewing a typed task plan. Reject stale, malformed or expanded plans.

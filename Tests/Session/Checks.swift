@@ -35,6 +35,32 @@ import Foundation
         fatalError("test timed out")
     }
     static func main() async throws {
+        var home = TaskHome()
+        precondition(!home.diagnostics && !home.canSubmit)
+        home.input = "  "
+        home.submit()
+        precondition(home.request == nil)
+        home.input = "检查 2"
+        home.submit()
+        let first = home.request!
+        precondition(home.input.isEmpty && !home.canSubmit)
+        home.diagnostics = true
+        home.input = "标记中心"
+        home.submit()
+        home.openArchive()
+        precondition(home.request?.id == first.id && first.text == "检查 2")
+        let review = Session(provider: Fixture(fault: 0))
+        precondition(review.submit(first.text))
+        await review.awaitPlan()
+        precondition(review.phase == .review && !review.next() && review.completed == 0)
+        home.request = nil
+        home.openArchive()
+        precondition(home.request?.text == "" && home.input == "标记中心")
+        home.request = nil
+        home.input = "检查\n执行"
+        home.submit()
+        precondition(!review.submit(home.request!.text) && review.phase == .review)
+        print("PASS home defaults, single submission, manual review, archive and invalid input")
         await dynamicChecks()
         await windowChecks()
         await channelChecks()

@@ -120,3 +120,9 @@ macOS live geometry. Guarded probe mapping integrated. AppKit self-render calibr
 macOS calibration b5276fa passed on one 2× display. Five settled ScreenCaptureKit phases, 30 synthetic marker measurements, max axis error 0.971 capture pixels. Center occlusion denied despite a visible marker. Retained-frame expiry and stop passed. No live input. See Docs/M4_LAB.md.
 
 macOS synthetic visual click at 3642f95 passed once. Real ScreenCaptureKit red centroid to fixture-local AppKit down/up, target receipt and blue-frame verification. Four refusal cases returned zero events. See Docs/M4_LAB.md. System-wide pointer injection and global shortcut remain unverified.
+
+## macOS home screen · pending GUI acceptance
+
+- Default to offline task entry and manual review. Keep source, stop, errors and OCR warnings outside developer controls. No new event delivery or cloud authorization.
+- `Scripts/run-session.sh test` passed 13 groups including default mode, duplicate submission, no execution before approval, archive navigation state and strict input rejection.
+- Isolated release build passed. Pending in the release GUI: check empty submission disabled, submit 检查 2, confirm five steps with zero executed, confirm manually, pause/resume and stop. Close, toggle 开发者模式, verify diagnostics and sample shortcuts return, then hide them. Check small-window layout and capture stop visibility with a dedicated synthetic window only. No live capture or system input tested in this batch.

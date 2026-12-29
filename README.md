@@ -4,7 +4,9 @@ A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 include
 
 ## Offline task preview
 
-Open **离线任务**, select 检查样本 or 比较样本, wait for the offline model observation, review the steps, then click 确认计划 and 执行下一步. Each step uses a synthetic receipt. Try 比较 2 for two numeric differences and a final range. Only results from the current session count. Type 检查 2, 比较 3 or 标记中心 and click 生成计划. The center mark uses only a memory board. Quick controls pause, replace or stop tasks. Reconnect requires fresh plan confirmation before manual advancement. Closing clears memory. 暂停并保存 explicitly replaces one local snapshot. 恢复存档 loads it into an empty session for review. 删除存档 removes it. The panel has no audio, network, capture or system input connection. See [offline session checks](Docs/M5_OFFLINE.md).
+Type 检查 2, 比较 3 or 标记中心 on the home screen and choose **生成计划**. Review the proposed steps, click 确认计划, then 执行下一步. The task uses synthetic samples and a memory board. Pause, resume and stop controls stay in the task sheet. Closing clears the in-memory task. Open **任务与存档** for manual save, restore or deletion. A restored task requires fresh approval.
+
+**开发者模式** starts off. Enable it for sample shortcuts, simulated disconnects, action and model tests, synthetic capture, capture settings and diagnostics. Hiding these controls does not disable active OCR. Source selection, capture state, stop and the OCR warning remain on the home screen. Selected-window frame review remains separate from task submission and still requires explicit authorization before cloud sending. See [offline session checks](Docs/M5_OFFLINE.md).
 
 ## Build and test
 
@@ -15,14 +17,14 @@ Apple Silicon, macOS 13 or later. On the current Mac the Xcode 14.2 toolchain (S
 ./Scripts/build-app.sh
 ```
 
-Open `build/SkyAgent.app`. With existing Screen Recording permission, click 刷新来源, choose a display or window, set 5/10/15/30 FPS and a maximum width, then click 开始采集. Stop before changing settings. Selecting another source clears the preview and stops capture. Start again explicitly. If access is unavailable, the app only reports it. Review Screen Recording in System Settings and relaunch if appropriate. No Accessibility access is needed.
+Open `build/SkyAgent.app`. With existing Screen Recording permission, click 刷新来源, choose a display or window, enable 开发者模式 to set 5/10/15/30 FPS and a maximum width, then click 开始采集. Stop before changing settings. Selecting another source clears the preview and stops capture. Start again explicitly. If access is unavailable, the app only reports it. Review Screen Recording in System Settings and relaunch if appropriate. No Accessibility access is needed.
 
 See Docs/TEST_PLAN.md and PROGRESS.md for verified and pending items. The original product spec remains authoritative. No API keys, model calls, network transmission, or recording in M2.
 
 Width is capped at source size (display pixels or window points), preserving aspect ratio at start. 30 FPS is a target. A minimized or off-space window may be treated as unavailable. Refresh and reselect after loss. See Docs/M1_VERIFICATION.md for measured results and limitations.
 
 ## Local perception
-Before starting, choose 本地 OCR (off by default or 1/2/5/10 Hz) and 感知遮罩 (lower half by default or upper half). Only the unmasked half is analyzed. Preview still shows the original image. The UI shows rates, last analysis latency, text-region and changed-tile counts, replacements and failures. The continuous M2 panel displays counts only. The separate manual window panel shows local OCR in memory. Heuristics can miss sensitive data. Use synthetic content for testing. See Docs/M2_VERIFICATION.md for permission limitations.
+Before starting, enable 开发者模式 and choose 本地 OCR (off by default or 1/2/5/10 Hz) and 感知遮罩 (lower half by default or upper half). Only the unmasked half is analyzed. Preview still shows the original image. The UI shows rates, last analysis latency, text-region and changed-tile counts, replacements and failures. The continuous M2 panel displays counts only. The separate manual window panel shows local OCR in memory. Heuristics can miss sensitive data. Use synthetic content for testing. See Docs/M2_VERIFICATION.md for permission limitations.
 
 ## Action lab (M4 simulation)
 
@@ -34,7 +36,7 @@ Select a window and start capture, then choose 选帧预览. The frozen image an
 
 ## Desktop model panel
 
-Build with `./Scripts/build-app.sh release`. Open the new app and choose 模型测试 → 离线模拟 to check the local path. No screen permission or credential is required. Cloud defaults off. For the paid synthetic path and verified operator results see [Desktop verification](Docs/M3_DESKTOP.md).
+Build with `./Scripts/build-app.sh release`. Open the new app and choose 开发者模式 → 模型测试 → 离线模拟 to check the local path. No screen permission or credential is required. Cloud defaults off. For the paid synthetic path and verified operator results see [Desktop verification](Docs/M3_DESKTOP.md).
 
 ## DeepSeek Flash CLI
 
@@ -51,4 +53,4 @@ Run these commands from the repository root on the target Mac. They use the exis
 
 The demo submits three built-in fixtures and reports a budget stop on the fourth request. Units are simulated attempts. It accepts no custom payload, model endpoint or credentials. It does not consume capture or OCR output. See [M3 verification](Docs/M3_VERIFICATION.md).
 
-For the local capture integration use only 专用合成采集 with local OCR at 2 Hz and 上半屏 masking. Once changes appear, choose 离线任务 → 窗口标记. Only an aggregate change count goes into mock planning. Review and step manually. Close the panel and stop capture separately. See [acceptance and limitations](Docs/M5_OFFLINE.md).
+For the local capture integration enable 开发者模式 and use only 专用合成采集 with local OCR at 2 Hz and 上半屏 masking. Once changes appear, choose 任务与存档 → 窗口标记. Only an aggregate change count goes into mock planning. Review and step manually. Close the panel and stop capture separately. See [acceptance and limitations](Docs/M5_OFFLINE.md).

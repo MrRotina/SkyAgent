@@ -1,18 +1,73 @@
 import SwiftUI
 
-@MainActor public struct OfflineTaskButton: View {
-    @State private var visible = false
+public struct TaskHome {
+    struct Request: Identifiable {
+        let id = UUID()
+        let text: String
+    }
+
+    public var diagnostics = false
+    var input = ""
+    var request: Request?
+
+    public init() {}
+
+    var canSubmit: Bool {
+        request == nil && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    mutating func submit() {
+        guard canSubmit else { return }
+        // Forward the exact input to the existing strict parser.
+        request = Request(text: input)
+        input = ""
+    }
+
+    mutating func openArchive() {
+        guard request == nil else { return }
+        request = Request(text: "")
+    }
+}
+
+@MainActor public struct TaskComposer: View {
+    @Binding private var home: TaskHome
     let feed: SyntheticFeed
     let claim: @MainActor () -> SyntheticFeed?
-    public init(feed: @escaping SyntheticFeed = { nil },
-                claim: @escaping @MainActor () -> SyntheticFeed? = { nil }) {
+    let stopCapture: (@MainActor () -> Void)?
+
+    public init(home: Binding<TaskHome>, feed: @escaping SyntheticFeed,
+                claim: @escaping @MainActor () -> SyntheticFeed?,
+                stopCapture: (@MainActor () -> Void)?) {
+        self._home = home
         self.feed = feed
         self.claim = claim
+        self.stopCapture = stopCapture
     }
+
     public var body: some View {
-        Button("离线任务") { visible = true }
-            .sheet(isPresented: $visible) { TaskPanel(feed: feed, claim: claim) }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("离线任务", systemImage: "checklist").font(.title3.bold())
+                Spacer()
+                Button("任务与存档") { home.openArchive() }
+            }
+            HStack {
+                TextField("检查 2、比较 3 或标记中心", text: $home.input)
+                    .accessibilityLabel("离线任务指令")
+                    .onSubmit { home.submit() }
+                Button("生成计划") { home.submit() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!home.canSubmit)
+            }.controlSize(.large)
+            Text("仅使用合成样本和模拟画板。生成计划后需确认，再逐步执行。")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        .sheet(item: $home.request) { item in
+            TaskPanel(feed: feed, claim: claim, initial: item.text,
+                      diagnostics: home.diagnostics, stopCapture: stopCapture)
+        }
     }
+
 }
 
 private extension Step {
@@ -48,6 +103,10 @@ private extension Session.Phase {
 @MainActor private struct TaskPanel: View {
     let feed: SyntheticFeed
     let claim: @MainActor () -> SyntheticFeed?
+    let initial: String
+    let diagnostics: Bool
+    let stopCapture: (@MainActor () -> Void)?
+    @State private var opened = false
     @Environment(\.dismiss) private var dismiss
     @State private var input = ""
     @State private var invalid = false
@@ -61,6 +120,9 @@ private extension Session.Phase {
             HStack {
                 Text("离线任务").font(.title.bold())
                 Spacer()
+                if let stop = stopCapture {
+                    Button("停止采集") { stop() }
+                }
                 Button("停止任务") { session.stop() }
                     .buttonStyle(.borderedProminent).tint(.red)
                     .keyboardShortcut(.escape, modifiers: [])
@@ -68,23 +130,28 @@ private extension Session.Phase {
             }
             Text(session.modelStatus + " · 仅本地模拟")
                 .foregroundStyle(.secondary)
-            HStack {
-                Button("检查样本") { session.plan(.inspect) }
-                Button("比较样本") { session.plan(.compare) }
-                Button("窗口标记") { invalid = false; session.windowMark(feed) }.help("仅限专用合成采集，先启用本地 OCR 和上半屏遮罩")
-                Button("长任务 · 21 步") { session.plan(.compare, rounds: 10) }
-                Spacer()
-                Button(session.connected ? "模拟断线" : "模拟重连") {
-                    session.connectivity(!session.connected)
-                }
-            }.disabled(session.phase == .stopped)
+            if diagnostics {
+                HStack {
+                    Button("检查样本") { session.plan(.inspect) }
+                    Button("比较样本") { session.plan(.compare) }
+                    Button("窗口标记") { invalid = false; session.windowMark(feed) }.help("仅限专用合成采集，先启用本地 OCR 和上半屏遮罩")
+                    Button("长任务 · 21 步") { session.plan(.compare, rounds: 10) }
+                    Spacer()
+                    Button(session.connected ? "模拟断线" : "模拟重连") {
+                        session.connectivity(!session.connected)
+                    }
+                }.disabled(session.phase == .stopped)
+            }
             HStack {
                 TextField("检查 2 / 比较 3 / 标记中心", text: $input)
                     .onSubmit { submit() }
                 Button("生成计划") { submit() }
+                if !diagnostics && !session.connected {
+                    Button("模拟重连") { session.connectivity(true) }
+                }
                 Button("重新审核") { session.reviewAgain() }.disabled(!session.canReviewAgain)
             }.disabled(session.phase == .stopped)
-            if let state = session.stateMS, let drain = session.drainMS {
+            if diagnostics, let state = session.stateMS, let drain = session.drainMS {
                 Text(String(format: "停止至视图更新 %.2f ms · 步骤释放 %.2f ms", state, drain)).font(.caption)
             } else if session.isWindowTask && session.phase == .failed {
                 Text("需专用合成窗口和有效变化。启用本地 OCR、遮住上半屏后重审。").font(.caption)
@@ -128,20 +195,22 @@ private extension Session.Phase {
                     Button("暂停") { session.pause() }.disabled(!canPause)
                     Button("恢复") { session.resume() }.disabled(session.phase != .paused || session.draining)
                 }
-                HStack {
-                    Text("快捷指令").foregroundStyle(.secondary)
-                    Button("采用已验证云结果") {
-                        invalid = false
-                        guard let match = claim() else {
-                            notice = "没有可用的专用窗口验证结果。未发送请求。"
-                            return
-                        }
-                        notice = "已使用一次红蓝匹配结果，仅供本地模拟。"
-                        session.windowMark(match, matched: true)
-                    }.disabled(session.phase != .idle || session.draining).help("仅使用已有专用窗口红蓝匹配结果，不联网")
-                    Button("改为比较") { session.simulatedSpeech("改为比较") }
-                    Button("停止") { session.simulatedSpeech("停止") }
-                }.disabled(session.phase == .stopped)
+                if diagnostics {
+                    HStack {
+                        Text("快捷指令").foregroundStyle(.secondary)
+                        Button("采用已验证云结果") {
+                            invalid = false
+                            guard let match = claim() else {
+                                notice = "没有可用的专用窗口验证结果。未发送请求。"
+                                return
+                            }
+                            notice = "已使用一次红蓝匹配结果，仅供本地模拟。"
+                            session.windowMark(match, matched: true)
+                        }.disabled(session.phase != .idle || session.draining).help("仅使用已有专用窗口红蓝匹配结果，不联网")
+                        Button("改为比较") { session.simulatedSpeech("改为比较") }
+                        Button("停止") { session.simulatedSpeech("停止") }
+                    }.disabled(session.phase == .stopped)
+                }
                 Divider()
                 HStack {
                     Button("暂停并保存") {
@@ -170,6 +239,11 @@ private extension Session.Phase {
             }
         }
         .padding(22).frame(width: 570)
+        .onAppear {
+            guard !opened else { return }
+            opened = true
+            if !initial.isEmpty { invalid = !session.submit(initial) }
+        }
         .task(id: session.planID) {
             guard session.isWindowTask else { return }
             while !Task.isCancelled {
