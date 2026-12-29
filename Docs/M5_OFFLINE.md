@@ -100,3 +100,19 @@ In each run the first peer exited mid-step. Reconnection required fresh review w
 | Silent after late result | No | 251.813 ms |
 
 These intervals include local polling and scheduling. The child process exited successfully in every case. This exercises cooperative cancellation in a separate local process only. Network loss across hosts, a real provider's cancellation semantics, media transport and cloud latency remain unverified.
+
+### Persistent session fault regression
+
+Run `Scripts/run-session.sh peer` for nine cases. Each uses a real local child process over an inherited Unix stream socket. The harness injects delays, application message loss and stale envelopes without changing network settings. The first connection ends mid-request. After reconnection, old approval fails and two newly reviewed steps succeed. Each case issues exactly four requests including the interrupted one. The table reports single observations including polling and scheduling.
+
+| Third step injection | Observed state | Dispatch to local drain |
+| --- | --- | --- |
+| 150 ms synthetic delay | Ready at 3/4 | 156.085 ms |
+| Result held until the 350 ms deadline triggers STOP | Timed out at 2/4, late result discarded | 356.197 ms |
+| Complete result omitted | Timed out at 2/4, STOP acknowledged | 356.017 ms |
+| Child exits during step | Disconnected at 2/4 | 3.181 ms |
+| Actual prior generation with current turn ID | Failed at 2/4 | 4.705 ms |
+
+The other four cases latched stopped immediately at 2/4. Stop to observed drain took 4.664 ms for an exact confirmation, 4.647 ms for a rejected generation, 252.761 ms for silence and 252.041 ms for an exact receipt deliberately held for 400 ms. Only the first counted as confirmed. After the child exited the harness read the delayed receipt separately and checked it against the full expected envelope. No late result or confirmation reopened the session.
+
+Separately, `Scripts/run-session.sh loopback` exercised IPv4 localhost TCP. Peer FIN to disconnected and drained took 2.443 ms and stop to drain took 1.312 ms. Reconnect and split receipt succeeded after new review. All five invalid mark receipts were refused. No IP packet loss was imposed. These tests give no cross-device latency, media or cloud cancellation guarantee.

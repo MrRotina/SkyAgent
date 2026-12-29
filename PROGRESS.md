@@ -104,3 +104,5 @@ PR #18 operator acceptance passed. One synthetic Flash match in 968 ms, fresh lo
 M5 TCP loopback now checks bounded versioned receipts against both connection and turn. Five fault paths rejected before mark completion. Ten default groups passed. See Docs/M5_OFFLINE.md and Docs/ADR/0001-realtime-path.md for transport gaps and the M6 synthetic window scope.
 
 M5 independent peer fixture passed. Reconnect required fresh approval. Exact peer cancellation confirmed after synthetic worker exit, stale and missing receipts remained unconfirmed. No replay or late advancement. See Docs/M5_OFFLINE.md. Production transport unchanged.
+
+M5 nine local process fault cases and IPv4 loopback regression passed. Delayed, omitted and previous-generation results could not advance after expiry or disconnect. A valid STOPPED received beyond the cleanup deadline remained unconfirmed. See Docs/M5_OFFLINE.md. Cross-device transport remains open.

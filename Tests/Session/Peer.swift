@@ -39,9 +39,12 @@ private struct Wire {
 
 private func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
 
-private enum Mode: String, CaseIterable { case disconnect, acknowledge, stale, silent }
+private enum Mode: String, CaseIterable {
+    case disconnect, acknowledge, stale, silent
+    case slow, delayed, dropped, cut, previous, lateStop
+}
 
-private func serve(_ mode: Mode) async throws {
+private func serve(_ mode: Mode, previous: UUID?) async throws {
     let wire = Wire(fd: STDIN_FILENO)
     let deadline = now() + 3_000_000_000
     var generation: Substring?
@@ -57,6 +60,29 @@ private func serve(_ mode: Mode) async throws {
         generation = parts[1]
         if mode == .disconnect { return }
         if index < 2 { try wire.sendFrame("OK|" + request); continue }
+
+        if mode == .cut { return }
+        if mode == .previous {
+            guard let old = previous, old.uuidString != parts[1] else { throw SessionFailure.invalid }
+            var stale = parts.map(String.init)
+            stale[1] = old.uuidString
+            try wire.sendFrame("OK|" + stale.joined(separator: "|"))
+            return
+        }
+        if mode == .slow {
+            try await Task.sleep(nanoseconds: 150_000_000)
+            try wire.sendFrame("OK|" + request)
+            return
+        }
+        if mode == .delayed || mode == .dropped {
+            // Withhold a complete application reply. Only the delayed case delivers it later.
+            guard try await wire.receive(until: deadline) == "STOP|" + request else {
+                throw SessionFailure.invalid
+            }
+            if mode == .delayed { try wire.sendFrame("OK|" + request) }
+            try wire.sendFrame("STOPPED|" + request)
+            return
+        }
 
         let work = Task { () -> Bool in
             do { try await Task.sleep(nanoseconds: 2_000_000_000); return false }
@@ -77,7 +103,10 @@ private func serve(_ mode: Mode) async throws {
             changed[1] = UUID().uuidString
             try wire.sendFrame("STOPPED|" + changed.joined(separator: "|"))
         case .silent: try await Task.sleep(nanoseconds: 400_000_000)
-        case .disconnect: throw SessionFailure.invalid
+        case .lateStop:
+            try await Task.sleep(nanoseconds: 400_000_000)
+            try wire.sendFrame("STOPPED|" + request)
+        default: throw SessionFailure.invalid
         }
     }
 }
@@ -88,6 +117,7 @@ private func serve(_ mode: Mode) async throws {
     var calls = 0
     var late = false
     var confirmed = false
+    var stopReceipt: String?
     var generations = Set<UUID>()
     init(_ wire: Wire) { self.wire = wire }
 
@@ -117,13 +147,14 @@ private func serve(_ mode: Mode) async throws {
             await Task { @MainActor in
                 let deadline = now() + 250_000_000
                 do {
+                    stopReceipt = "STOPPED|" + request
                     try socket.sendFrame("STOP|" + request)
                     var reply = try await socket.receive(until: deadline)
                     if reply == "OK|" + request {
                         late = true
                         reply = try await socket.receive(until: deadline)
                     }
-                    confirmed = reply == "STOPPED|" + request
+                    confirmed = reply == stopReceipt
                 } catch { confirmed = false }
             }.value
             throw CancellationError()
@@ -131,12 +162,12 @@ private func serve(_ mode: Mode) async throws {
     }
 }
 
-private func launch(_ mode: Mode) throws -> (Wire, Process) {
+private func launch(_ mode: Mode, previous: UUID? = nil) throws -> (Wire, Process) {
     var fds: [Int32] = [-1, -1]
     precondition(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
     let child = Process()
     child.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
-    child.arguments = ["--peer", mode.rawValue]
+    child.arguments = ["--peer", mode.rawValue, previous?.uuidString ?? "-"]
     child.environment = [:]
     let input = FileHandle(fileDescriptor: fds[1], closeOnDealloc: true)
     child.standardInput = input
@@ -150,15 +181,16 @@ private func launch(_ mode: Mode) throws -> (Wire, Process) {
         signal(SIGPIPE, SIG_IGN)
         alarm(10)
         defer { alarm(0) }
-        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--peer",
+        if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--peer",
            let mode = Mode(rawValue: CommandLine.arguments[2]) {
-            try await serve(mode)
+            try await serve(mode, previous: UUID(uuidString: CommandLine.arguments[3]))
             return
         }
-        for mode in [Mode.acknowledge, .stale, .silent] {
+        for mode in Mode.allCases where mode != .disconnect {
             let (first, old) = try launch(.disconnect)
             let peer = Peer(first)
-            let session = Session(transport: peer, timeoutMS: 2000)
+            let timeout = mode == .delayed || mode == .dropped ? 350 : 2000
+            let session = Session(transport: peer, timeoutMS: timeout)
             session.plan(.inspect, rounds: 2)
             await session.awaitPlan()
             let original = session.planID
@@ -169,7 +201,7 @@ private func launch(_ mode: Mode) throws -> (Wire, Process) {
             old.waitUntilExit()
             precondition(old.terminationStatus == 0 && session.phase == .disconnected && session.completed == 0)
 
-            let (next, child) = try launch(mode)
+            let (next, child) = try launch(mode, previous: peer.generations.first)
             defer { close(next.fd) }
             peer.wire = next
             session.connectivity(true)
@@ -181,7 +213,30 @@ private func launch(_ mode: Mode) throws -> (Wire, Process) {
                 while session.phase == .pending { try await Task.sleep(nanoseconds: 500_000) }
                 precondition(session.completed == count && session.phase == .ready)
             }
+            let sent = now()
             precondition(session.next())
+            if [.slow, .delayed, .dropped, .previous, .cut].contains(mode) {
+                while session.phase == .pending || session.draining {
+                    try await Task.sleep(nanoseconds: 500_000)
+                }
+                let elapsed = now() - sent
+                child.waitUntilExit()
+                precondition(child.terminationStatus == 0 && peer.calls == 4 && peer.generations.count == 2)
+                precondition(session.completed == (mode == .slow ? 3 : 2))
+                switch mode {
+                case .slow:
+                    precondition(session.phase == .ready && elapsed >= 150_000_000)
+                case .delayed, .dropped:
+                    precondition(session.phase == .timedOut && peer.confirmed && peer.late == (mode == .delayed))
+                case .cut: precondition(session.phase == .disconnected)
+                case .previous: precondition(session.phase == .failed)
+                default: preconditionFailure()
+                }
+                if mode != .slow { precondition(!session.next()) }
+                print("PASS", mode.rawValue, session.phase.rawValue, "third step to drain ns", elapsed)
+                session.stop()
+                continue
+            }
             while !peer.busy && session.phase == .pending { try await Task.sleep(nanoseconds: 500_000) }
             precondition(peer.busy && peer.generations.count == 2)
             let start = now()
@@ -190,6 +245,11 @@ private func launch(_ mode: Mode) throws -> (Wire, Process) {
             while session.draining { try await Task.sleep(nanoseconds: 500_000) }
             let elapsed = now() - start
             child.waitUntilExit()
+            if mode == .lateStop {
+                // The exact receipt arrived after cleanup ended. It must not alter local state.
+                let ignored = try await next.receive(until: now() + 100_000_000)
+                precondition(ignored == peer.stopReceipt && session.phase == .stopped)
+            }
             precondition(child.terminationStatus == 0 && peer.late && peer.confirmed == (mode == .acknowledge))
             precondition(session.completed == 2 && !session.next() && peer.calls == 4)
             print("PASS", mode.rawValue, "confirmed", peer.confirmed, "stop-to-drain ns", elapsed)
