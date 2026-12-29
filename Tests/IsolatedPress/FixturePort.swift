@@ -1,8 +1,20 @@
 import AppKit
 import ApplicationServices
 
-/// Compile-only adapter. No live constructor is called by the test driver.
-/// A future launcher must supply its own bundled child and fresh window identity.
+/// Require a direct child and a kernel start timestamp even for Process launches
+/// where Launch Services does not publish a launch date.
+func childStart(_ pid: pid_t) -> Date? {
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    var query: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+    guard sysctl(&query, 4, &info, &size, nil, 0) == 0, size == MemoryLayout<kinfo_proc>.stride,
+          info.kp_eproc.e_ppid == getpid(), info.kp_proc.p_pid == pid else { return nil }
+    let start = info.kp_proc.p_un.__p_starttime
+    guard start.tv_sec > 0 else { return nil }
+    return Date(timeIntervalSince1970: Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000)
+
+}
+
 @MainActor final class FixturePort: PressPort {
     private let app: NSRunningApplication
     private let expected: Destination
@@ -12,7 +24,7 @@ import ApplicationServices
     var trusted: Bool { AXIsProcessTrusted() }
 
     init(child: NSRunningApplication, window: UUID, number: Int, center: CGPoint) throws {
-        guard let launched = child.launchDate, child.bundleIdentifier == "com.skyagent.pressfixture",
+        guard let launched = childStart(child.processIdentifier), child.bundleIdentifier == "com.skyagent.pressfixture",
               child.processIdentifier > 0, child.processIdentifier != ProcessInfo.processInfo.processIdentifier,
               let plugins = Bundle.main.builtInPlugInsURL,
               child.bundleURL?.resolvingSymlinksInPath() == plugins.appendingPathComponent("PressFixture.app", isDirectory: true).resolvingSymlinksInPath(),
@@ -42,7 +54,7 @@ import ApplicationServices
     }
 
     private func valid() -> Bool {
-        trusted && !app.isTerminated && app.isActive && app.launchDate == expected.launch &&
+        trusted && !app.isTerminated && app.isActive && childStart(expected.pid) == expected.launch &&
         app.processIdentifier == expected.pid && app.bundleIdentifier == expected.bundle &&
         NSWorkspace.shared.frontmostApplication == app &&
         NSWindow.windowNumber(at: center, belowWindowWithWindowNumber: 0) == number

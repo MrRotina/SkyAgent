@@ -24,6 +24,15 @@ import Foundation
 
 @main @MainActor enum Checks {
     static func main() throws {
+        let uuid = UUID().uuidString
+        let valid = uuid + " 20 -200.5 100"
+        precondition(Handshake(valid)?.center.x == -200.5)
+        for invalid in ["", "x 20 10 10", uuid + " 0 2 3", uuid + " 1 nan 3",
+                        uuid + " 1 3 inf", valid + " extra", valid + "\n" + valid] {
+            precondition(Handshake(invalid) == nil)
+        }
+        precondition(childStart(getpid()) == nil)
+        print("PASS bounded handshake parsing and self-target refusal")
         for fault in 0...15 {
             let f = Fake()
             var now = 0.0
