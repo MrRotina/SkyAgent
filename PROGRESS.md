@@ -68,3 +68,7 @@ The separately authorized AppKit probe passed foreground activation, single conf
 ### M4 desktop board
 
 Branch m4/desktop-board, based on the verified tree of main 26b974f. Main app simulation, local Esc, signature and eight test groups passed. One local AppKit center click verified and allowance stayed at zero after reopening. No new permissions or system events. See Docs/M4_LAB.md. M5 has not started.
+
+### M4 isolated press research
+
+After PR #10 at d6a9488, branch m4/isolated-press adds a compile-only synthetic receiver, AXPress port and global stop adapter. The fake-only driver passed 16 cases. No live permission, shortcut or external action was used. See Docs/M4_ISOLATED.md for controller and live acceptance prerequisites.
