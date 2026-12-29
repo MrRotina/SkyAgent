@@ -22,7 +22,7 @@ if [[ "${1:-}" == pair-test || "${1:-}" == pair-cli ]]; then
 fi
 if [[ "${1:-}" == capture-pair-test ]]; then
     entry=Tests/Models/CapturePairChecks.swift
-    flags+=(Sources/FlashPair/{Pair,CaptureTrial}.swift Sources/SkyAgentApp/SyntheticPairFeed.swift
+    flags+=(Sources/FlashPair/{Pair,CaptureTrial}.swift Sources/SkyAgentApp/{SyntheticPairFeed,PairReview}.swift
             Sources/SkyAgentSession/{FrameBridge,ObservationFlow,SyntheticReading}.swift)
 fi
 if [[ "$entry" == Tests/* || "$entry" == Sources/FlashPair/* ]]; then

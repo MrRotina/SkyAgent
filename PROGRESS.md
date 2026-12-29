@@ -140,3 +140,7 @@ The [interactive console](Docs/M4_LAB.md) completed four individually confirmed 
 ## Synthetic capture handoff · offline only
 
 [Pair handoff](Docs/FLASH_PAIR.md) passed 2/2 injected 640 × 360 PNG receipts, stale grant and source-loss checks, mid-response epoch replacement and stop. Isolated release build, pair-test, offline CLI and argument/interrupt regressions passed. The production view model has an internal feed factory. The observable trial and receiver remain test-only. No live capture, GUI or cloud operation in this batch.
+
+## Standalone pair review state
+
+App-side view model and SwiftUI component compiled in an isolated release build. Three offline test groups passed for per-frame consent, synchronous revocation, freshness, limits and feedback. Only the test driver is wired. GUI presentation and real capture remain pending. See [scope](Docs/FLASH_PAIR.md).

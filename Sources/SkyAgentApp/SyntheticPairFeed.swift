@@ -41,13 +41,46 @@ import CoreGraphics
         self.read = read
     }
 
+    private var onRevoke: (() -> Void)?
+
+    func bindOnce(_ cancel: @escaping () -> Void) -> Bool {
+        guard !revoked, onRevoke == nil else { return false }
+        onRevoke = cancel
+        return true
+    }
+
+    func revoke() {
+        guard !revoked else { return }
+        revoked = true
+        let cancel = onRevoke
+        onRevoke = nil
+        cancel?()
+    }
+
     func current() -> Snapshot? {
         guard !revoked, let value = read(), value.epoch == epoch, value.window == window,
               value.fresh, value.timestamp >= last.0, value.arrival >= last.1 else {
-            revoked = true
+            revoke()
             return nil
         }
         last = (value.timestamp, value.arrival)
         return value
+    }
+}
+
+/// A replacement invalidates the previous review even when the new feed fails to open.
+@MainActor final class PairReviewSlot {
+    private weak var active: SyntheticPairFeed?
+
+    func replace(_ read: @escaping @MainActor () -> SyntheticPairFeed.Snapshot?) -> SyntheticPairFeed? {
+        revoke()
+        let next = SyntheticPairFeed(read: read)
+        active = next
+        return next
+    }
+
+    func revoke() {
+        active?.revoke()
+        active = nil
     }
 }
