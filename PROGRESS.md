@@ -8,7 +8,7 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 | M1 stable frame pipelines and sources | Verified | See Docs/M1_VERIFICATION.md |
 | M2 local perception | Verified on synthetic windows | See Docs/M2_VERIFICATION.md |
 | M3 model providers | Mock and Flash CLI verified | See Docs/M3_VERIFICATION.md and Docs/M3_FLASH.md. One live synthetic image passed in 778 ms. |
-| M4 controlled actions | First simulation slice verified | See Docs/M4_LAB.md. No system executor or permissions. |
+| M4 controlled actions | Simulation and dedicated AppKit board verified | See Docs/M4_LAB.md. No system input delivery. |
 | M5 real-time interaction | Not started | Audio/voice, tasks, memory, interruptions |
 | M6 Windows/game research | Not started | Cross-platform capture and permissible game perception/control |
 
@@ -61,8 +61,6 @@ Defer cloud image masking and advanced pixel privacy filtering to the end of the
 PR #7 merged at 1b6ec82. New m4/action-lab branch. Typed in-process commands only. Synthetic target whitelist, revision/time checks, plan consent, rate limits, release and audit implemented. Four test groups and a direct release UI exercise passed. Next boundary is review of any future executor and explicit authorization before system input. No system input or new permissions.
 
 ### M4 guarded executor checkpoint
-Based on merged PR #8 at 948b596. One-plan grant, pinned surface identity and geometry, coordinate and ownership checks plus hold heartbeat wired to Lab. Port and fault tests pending. No system events enabled.
+Based on PR #8 at 948b596. Optimized lab build, four action groups, three injected guard groups and the signed probe build passed. The demo still uses MockExecutor.
 
-Guard checkpoint b4163c0 continued with NativeBoard and injected port checks. Optimized lab build, guard-test (2 groups) and test (4 groups) passed. The shipped demo remains MockExecutor only. NativeBoard is compiled but not instantiated. No real OS input backend or live permissions tested. Next review the native fixture and obtain separate authorization before a focused synthetic-only trial.
-
-M4 native probe checkpoint on m4/guarded-executor. Separate probe-build and three injected guard groups passed. Native launch, trust and focus behavior remain unverified. No new permissions. Keep PR #9 in draft. Resume at Docs/M4_LAB.md after authorization.
+The separately authorized AppKit probe passed foreground activation, single confirmed center mark and Esc cancellation during a local hold. Reconnection showed a stopped, released board. The probe exited after testing. See Docs/M4_LAB.md for scope. Remaining work includes controlled integration beyond this isolated board and separate approval before any system input trial.

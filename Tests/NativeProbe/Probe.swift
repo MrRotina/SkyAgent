@@ -8,10 +8,15 @@ import ApplicationServices
     private let status = NSTextField(labelWithString: "idle")
     private var session: ProbeSession?
     private var confirmButton: NSButton!
+    private var activation = 0
+    private var reason = ""
     private var monitor: Timer?
 
     static func main() {
         let app = NSApplication.shared
+        // Launch Services may already have assigned the regular policy.
+        // A declined transition must not silently exit before presenting status.
+        if app.activationPolicy() != .regular { _ = app.setActivationPolicy(.regular) }
         let delegate = Probe()
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
@@ -35,29 +40,54 @@ import ApplicationServices
         }
         window.center()
         window.makeKeyAndOrderFront(nil)
+        let activate = NSButton(title: "激活试验窗口", target: self, action: #selector(requestFocus))
+        activate.frame = NSRect(x: 180, y: 309, width: 160, height: 32)
+        window.contentView?.addSubview(activate)
+        // Let Launch Services finish its launch disposition first.
+        DispatchQueue.main.async { [weak self] in self?.requestFocus() }
         monitor = Timer.scheduledTimer(timeInterval: 0.1, target: self, selector: #selector(tick(_:)),
                                        userInfo: nil, repeats: true)
+        refresh()
+    }
+
+    @objc private func requestFocus() {
+        guard window.isVisible, session?.ticket == nil, session?.lab.running != true else { return }
+        activation += 1
+        let request = activation
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self = self, self.activation == request, self.window.isVisible,
+                  self.session?.ticket == nil, self.session?.lab.running != true else { return }
+            self.bringForward()
+        }
+    }
+
+    private func bringForward() {
+        let accepted = NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
+        reason = accepted ? "已请求前台" : "系统未接受前台请求"
+        window.makeKeyAndOrderFront(nil)
+        if NSApp.isActive && window.isKeyWindow { _ = window.makeFirstResponder(board) }
         refresh()
     }
 
     @objc private func tick(_ timer: Timer) { refresh() }
 
     @objc private func operate(_ button: NSButton) {
-        guard button.tag != 3 else { halt(); return }
-        guard AXIsProcessTrusted(), window.isKeyWindow else { halt(); return }
+        reason = ""
+        guard button.tag != 3 else { halt("手动急停"); return }
+        guard AXIsProcessTrusted(), NSApp.isActive, window.isKeyWindow else { halt("未授权或非前台"); return }
         if button.tag == 2 {
             guard let current = session, let id = current.ticket, window.firstResponder === board
-            else { halt(); return }
+            else { halt("计划或画板焦点无效"); return }
             current.confirm(id)
         } else {
             guard session?.lab.running != true, session?.ticket == nil,
                   window.makeFirstResponder(board), let surface = try? board.snapshot()
-            else { halt(); return }
+            else { halt("计划或画板焦点无效"); return }
             if session == nil {
                 session = ProbeSession(identity: surface.identity, port: board)
             }
             do { try session?.arm(hold: button.tag == 1) }
-            catch { halt() }
+            catch { halt((error as? Block)?.rawValue ?? "准备失败") }
         }
         refresh()
     }
@@ -65,24 +95,28 @@ import ApplicationServices
     private func refresh() {
         let trusted = AXIsProcessTrusted()
         if let current = session, current.ticket != nil || current.lab.running {
-            if !trusted || !window.isKeyWindow || window.firstResponder !== board ||
+            if !trusted || !NSApp.isActive || !window.isKeyWindow || window.firstResponder !== board ||
                 (current.lab.plan.map { ProcessInfo.processInfo.systemUptime - $0.observation.time > 10 } ?? false) {
+                reason = current.lab.plan.map { ProcessInfo.processInfo.systemUptime - $0.observation.time > 10 } == true ? "计划过期" : "失焦或权限失效"
                 current.stop()
             }
         }
-        confirmButton.isEnabled = trusted && session?.ticket != nil
-        guard trusted else { status.stringValue = "锁定 · 未获得辅助功能权限，不会自动申请"; return }
-        guard let current = session else { status.stringValue = "idle · 仅此画板，先准备再确认"; return }
+        let foreground = NSApp.isActive && window.isKeyWindow
+        confirmButton.isEnabled = trusted && foreground && window.firstResponder === board && session?.ticket != nil
+        let focus = foreground ? (window.firstResponder === board ? "画板聚焦" : "窗口前台") : (NSApp.isActive ? "窗口非主键" : "应用后台")
+        let prefix = (trusted ? "已授权" : "未授权") + " · " + focus + " · " + reason + "\n"
+        guard trusted else { status.stringValue = prefix + "锁定 · 未获得辅助功能权限，不会自动申请"; return }
+        guard let current = session else { status.stringValue = prefix + "idle · 仅此画板，先准备再确认"; return }
         let outcome = current.lab.audit.last.map { $0.failure?.rawValue ?? "验证通过" } ?? "待命"
         let phase = current.lab.stopped ? "已急停，重新启动试验后才能继续" : current.gate.state.rawValue
-        status.stringValue = phase + " · " + (current.lab.plan?.action.label ?? outcome) +
+        status.stringValue = prefix + phase + " · " + (current.lab.plan?.action.label ?? outcome) +
             (board.state.held == nil ? " · 按键已释放" : " · 按住中")
         board.needsDisplay = true
     }
 
-    private func halt() { session?.stop(); refresh() }
-    func windowDidResignKey(_ notification: Notification) { halt() }
-    func windowWillClose(_ notification: Notification) { monitor?.invalidate(); session?.stop() }
+    private func halt(_ cause: String) { reason = cause; session?.stop(); refresh() }
+    func windowDidResignKey(_ notification: Notification) { halt("窗口失焦") }
+    func windowWillClose(_ notification: Notification) { activation += 1; monitor?.invalidate(); session?.stop() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) { session?.stop() }
 }
