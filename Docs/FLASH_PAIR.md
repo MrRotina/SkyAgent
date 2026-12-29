@@ -1,6 +1,6 @@
 # Two-frame Flash integration gate
 
-Design and offline contract only. No continuous cloud session exists. Session.sourceValid feeds ObservationFlow with metadata. DesktopSession.run and Flash.send are single-use. A matched color flag cannot establish frame identity.
+The following gates describe the original design. See the independent CLI results below. No continuous cloud session exists. Session.sourceValid feeds ObservationFlow with metadata. DesktopSession.run and Flash.send are single-use. A matched color flag cannot establish frame identity.
 
 1. Keep cloud off by default. In a test-only coordinator pin the app-owned Synthetic window and epoch. Use a separate ObservationFlow instance so local planning cannot consume cloud work. Bind a retained image and its observation at capture by the same frame ID and capture timestamp. Never pair the latest preview with a different OCR snapshot. Use one active and one replaceable waiting slot. Drop both metadata and image together.
 2. Use two distinct 960 × 540 red/blue frames in opposite orders. Preview and explicitly approve each unmasked SelectedFrame.id separately. Refresh the observation if review takes too long and require fresh approval. Enforce source, generation, sequence, frame ID and grant before dispatch and completion. Accept only ages 0–2 s from capture including encoding and response. Never transmit OCR. Expose a narrow internal FlashKit runner to the harness rather than lifting the production desktop one-shot lock.
@@ -18,7 +18,7 @@ On the target Mac two correct responses were accepted, 2153 ms between receiver 
 
 At the offline checkpoint there was no live pair command.
 
-## Independent CLI · live result pending
+## Independent CLI · verified with two live requests
 
 Build and rehearse first from the repository root on the target Mac.
 
@@ -38,4 +38,15 @@ The dedicated build uses exactly two generated 128 × 64 PNGs, red/blue followed
 
 One invocation reserves at most two USD 0.0004 estimated allocations, zero application retries, 48 output tokens per request and a minimum two-second wait after first success. Each reply has a two-second router deadline and must still pass the two-second observation age check. Failure ends the run. Ctrl-C terminates the CLI locally. A provider may already have processed or billed a cancelled request. The estimate uses the existing peak rate snapshot, does not enforce the provider's bill and only reports verified responses. Do not automatically rerun an interrupted trial.
 
-Offline results on the target Mac: two opposite PNGs reached the injected receiver 2056 ms apart. Insufficient reservation, excessive reported cost, timeout with delayed success, transient failure and late response after stop all passed. CLI rehearsal verified two simulated responses with different token totals (269, 270). Missing/partial approval, extra arguments and non-TTY input stopped before dispatch. SIGINT after the first offline receipt produced no second receipt. No real requests or live credentials were used. A paid run still requires two verified receipts with actual usage and latency before declaring live acceptance.
+Offline results on the target Mac: two opposite PNGs reached the injected receiver 2056 ms apart. Insufficient reservation, excessive reported cost, timeout with delayed success, transient failure and late response after stop all passed. CLI rehearsal verified two simulated responses with different token totals (269, 270). Missing/partial approval, extra arguments and non-TTY input stopped before dispatch. SIGINT after the first offline receipt produced no second receipt. No real requests or live credentials were used.
+
+### Operator evidence · PR #35
+
+The operator ran the CLI from local revision `7c6ada3` on the target Mac against the official DeepSeek endpoint. The terminal reported `PASS pair 2/2` and exit 0. Only the two generated 128 × 64 PNGs were sent. The credential was entered through the hidden interactive terminal and was neither printed nor persisted.
+
+| Frame (left/right) | Elapsed | Prompt | Completion | Total | Cumulative peak estimate (USD) |
+|---|---:|---:|---:|---:|---:|
+| Red/blue | 730 ms | 271 | 12 | 283 | 0.0000957 |
+| Blue/red | 454 ms | 271 | 9 | 280 | 0.0001878 |
+
+Total usage was 563 tokens. The cost is an estimate using the rate snapshot, not an invoice. Elapsed times are per frame and exclude the inter-request wait. These were two independent HTTP requests. No desktop capture, continuous GUI session, video streaming or provider-side cancellation was exercised.

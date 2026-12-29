@@ -131,8 +131,8 @@ The [interactive console](Docs/M4_LAB.md) completed four individually confirmed 
 
 ## Flash synthetic PNG pair · offline
 
-`Scripts/run-flash.sh pair-test` passed with two opposite PNGs, 2153 ms between local mock requests, zero retries, third attempt blocked and zero late publication after stop. Normal Flash module type checking passed. See [pair gates and scope](Docs/FLASH_PAIR.md). No live two-frame entry or remote acceptance yet.
+`Scripts/run-flash.sh pair-test` passed with two opposite PNGs, 2153 ms between local mock requests, zero retries, third attempt blocked and zero late publication after stop. Normal Flash module type checking passed. See [pair gates and scope](Docs/FLASH_PAIR.md). Superseded by the independent CLI below.
 
-## Independent two-image CLI · offline verified
+## Independent two-image CLI · live verified
 
-[Operator entry and boundaries](Docs/FLASH_PAIR.md). Shared pair coordinator, CLI rehearsal, argument and terminal refusal, two budget failures, timeout, late cancellation and interrupt checks passed. No paid calls. Live API acceptance remains pending.
+[Operator entry and boundaries](Docs/FLASH_PAIR.md). Shared pair coordinator, CLI rehearsal, argument and terminal refusal, two budget failures, timeout, late cancellation and interrupt checks passed. Separate operator trial at 7c6ada3 passed 2/2 generated PNGs over HTTP, 730 and 454 ms, 563 tokens, cumulative peak estimate USD 0.0001878. Live capture and remote cancellation remain unverified.
