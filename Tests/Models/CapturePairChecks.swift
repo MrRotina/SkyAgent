@@ -6,7 +6,11 @@ private actor MockPeer: OfflinePairReceiver {
     var calls = 0
     var pending: CheckedContinuation<Void, Never>?
     let hold: Bool
-    init(hold: Bool = false) { self.hold = hold }
+    let prompt: Int
+    init(hold: Bool = false, prompt: Int = 300) {
+        self.hold = hold
+        self.prompt = prompt
+    }
     func release() { pending?.resume(); pending = nil }
 
     func post(_ payload: Data) async throws -> Data {
@@ -27,7 +31,7 @@ private actor MockPeer: OfflinePairReceiver {
         return try JSONSerialization.data(withJSONObject: [
             "model":"deepseek-flash", "choices":[["index":0,"finish_reason":"stop",
             "message":["role":"assistant","content":result]]],
-            "usage":["prompt_tokens":300,"completion_tokens":10,"total_tokens":310]])
+            "usage":["prompt_tokens":prompt,"completion_tokens":10,"total_tokens":prompt + 10]])
     }
 }
 
@@ -56,8 +60,41 @@ private actor MockPeer: OfflinePairReceiver {
         live = snapshot(age: 3)
         precondition(feed() == nil)
         live = snapshot()
+        let slot = PairReviewSlot()
+        let denied = MockPeer()
+        let previous = PairReview(feed: slot.replace { live }!, peer: denied)
+        previous.freeze()
+        guard case let .review(old) = previous.state else { fatalError() }
+        let next = PairReview(feed: slot.replace { live }!, peer: denied)
+        precondition(previous.state == .stopped && previous.preview == nil)
+        next.freeze()
+        await previous.confirm(old)
+        await next.confirm(old)
+        guard case let .review(current) = next.state else { fatalError() }
+        slot.revoke()
+        precondition(next.preview == nil && next.state == .stopped)
+        await next.confirm(current)
+        let zero = await denied.calls
+        precondition(zero == 0 && !next.cloudEnabled && next.attempts == 0)
+        live = snapshot(age: 1.8)
+        let expiry = PairReview(feed: feed()!, peer: denied)
+        expiry.freeze()
+        try await Task.sleep(nanoseconds: 250_000_000)
+        live = snapshot()
+        expiry.refresh()
+        precondition(expiry.state == .stopped && expiry.preview == nil && expiry.attempts == 0)
+        let excessive = MockPeer(prompt: 2000)
+        let costly = PairReview(feed: feed()!, peer: excessive)
+        costly.freeze()
+        guard case let .review(expensive) = costly.state else { fatalError() }
+        await costly.confirm(expensive)
+        await costly.confirm(expensive)
+        let single = await excessive.calls
+        precondition(single == 1 && costly.attempts == 1 && costly.verified == 0 && costly.state == .stopped)
+        print("PASS replacement, synchronous stop, frozen-frame expiry, excess usage, offline default")
+        live = snapshot()
         let normal = MockPeer()
-        let trial = CaptureTrial(feed: feed()!, peer: normal)
+        let trial = PairReview(feed: feed()!, peer: normal)
         trial.freeze()
         guard case let .review(a) = trial.state else { fatalError() }
         await trial.confirm(UUID())
@@ -78,10 +115,12 @@ private actor MockPeer: OfflinePairReceiver {
         let calls = await normal.calls
         precondition(calls == 2 && trial.state == .complete && trial.verified == 2 && trial.preview == nil)
         print("PASS 640x360 frozen preview identity, stale grant, cooldown, 2/2 receipts and terminal cap")
+        precondition(trial.attempts == 2 && abs(trial.estimate - 0.000204) < 0.000000001)
+        precondition(trial.message == "两帧均已验证" && !trial.canFreeze)
         for fault in 0...2 {
             live = snapshot()
             let peer = MockPeer(hold: true)
-            let run = CaptureTrial(feed: feed()!, peer: peer)
+            let run = PairReview(feed: slot.replace { live }!, peer: peer)
             run.freeze()
             guard case let .review(id) = run.state else { fatalError() }
             if fault == 0 { live = nil }
@@ -93,7 +132,10 @@ private actor MockPeer: OfflinePairReceiver {
                 }
                 let blocked = await peer.pending != nil
                 precondition(blocked)
-                if fault == 1 { live = snapshot(source: UUID()) } else { run.stop() }
+                if fault == 1 { live = snapshot(source: UUID()) } else {
+                    slot.revoke()
+                    precondition(run.state == .stopped && run.preview == nil)
+                }
                 await peer.release()
             }
             await job.value
