@@ -33,7 +33,8 @@ APP="$PWD/build/SkyAgent.app"
 if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then
   APP="$PWD/build/Benchmark/SkyAgent.app"
   "$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/Markers.swift -o "$BUILD/Markers"
-  FLAGS+=(-D SYNTHETIC_TEST Tests/Benchmark/Run.swift Tests/Benchmark/Alignment.swift)
+  "$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/ClickTarget.swift -o "$BUILD/ClickTarget"
+  FLAGS+=(-D SYNTHETIC_TEST Tests/Benchmark/Run.swift Tests/Benchmark/Alignment.swift Tests/Benchmark/VisualClick.swift)
 fi
 "$SWIFT" "${FLAGS[@]}" -parse-as-library -module-name SkyAgentApp -I "$BUILD" -L "$BUILD" \
   Sources/SkyAgentApp/*.swift -lSkyAgentSessionKit -lSkyAgentActions -lSkyAgentFlashKit -lSkyAgentModels -lSkyAgentCapture -lSkyAgentPerception -lSkyAgentCore -o "$BUILD/SkyAgent"
@@ -41,7 +42,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BUILD/SkyAgent" "$APP/Contents/MacOS/SkyAgent"
 cp "$PWD/Scripts/Info.plist" "$APP/Contents/Info.plist"
 # Local ad hoc signature, not a distribution certificate.
-if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then cp "$BUILD/Markers" "$APP/Contents/MacOS/"; fi
+if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then cp "$BUILD/Markers" "$BUILD/ClickTarget" "$APP/Contents/MacOS/"; fi
 cp "$BUILD/SyntheticPattern" "$APP/Contents/MacOS/"
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
