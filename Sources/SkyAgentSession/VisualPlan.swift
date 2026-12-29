@@ -100,7 +100,16 @@ struct RasterPlanner: VisualPlanProvider {
         let valid = { current() == frame.id && (0...10).contains(clock() - frame.time) }
         guard board.phase == .idle, provider.location == .mock, board.boardID == frame.source,
               task.utf8.count <= 32, let request = VisualRequest(task, frame: frame), valid(),
-              let data = try? provider.propose(request), data.count <= 1024,
+              let data = try? provider.propose(request) else { return false }
+        return review(data, request: request, board: board, current: current, clock: clock)
+    }
+
+    static func review(_ data: Data, request: VisualRequest, board: BoardTask,
+                       current: @escaping () -> UUID?,
+                       clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) -> Bool {
+        let frame = request.frame
+        let valid = { current() == frame.id && (0...10).contains(clock() - frame.time) }
+        guard board.phase == .idle, board.boardID == frame.source, valid(), data.count <= 1024,
               let result = try? JSONDecoder().decode(VisualProposal.self, from: data),
               (try? result.canonical()) == data, result.scope == "memory-v1",
               result.ticket == request.ticket, result.source == frame.source, result.frame == frame.id,

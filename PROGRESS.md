@@ -148,3 +148,7 @@ App-side view model and SwiftUI component compiled in an isolated release build.
 ## Offline structured visual proposals
 
 Added a provider-neutral mock proposal boundary with a restricted text goal and synthetic indexed image. Three visual groups and 26 existing session/action/guard groups passed. Separate module checks passed. Interactive CLI harness verified 4/4 memory receipts, blocking every pre-confirmation advance. The mirrored marker moved the proposed x coordinate from 239 to 79. Real model generation and real targets remain untested. See [constraints](Docs/M4_LAB.md).
+
+## Single synthetic visual proposal · offline acceptance
+
+The [independent CLI](Docs/VISUAL_CLI.md) passed injected PNG, strict schema, budget, expiry, one-shot, refusal, timeout and memory-only review checks. Existing visual and Flash tests passed. No live request or real credential used. Real model coordinate and plan accuracy remain unverified.
