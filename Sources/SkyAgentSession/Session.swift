@@ -34,6 +34,24 @@ struct OfflineProvider: SessionProvider {
     @Published private(set) var pending: Turn?
     @Published private(set) var steps: [Step] = []
     @Published private(set) var planID = UUID()
+    @Published private(set) var restored = 0
+    var completed: Int { restored + evidence.count }
+    var canSave: Bool {
+        approved == planID && [.ready, .pending, .paused, .disconnected].contains(phase)
+    }
+    func save(to store: CheckpointStore) throws {
+        guard canSave, let goal = goal else { throw CheckpointStore.Failure.unavailable }
+        pause()
+        try store.save(.init(goal: goal, rounds: steps.count / 2, completed: completed, disconnected: !connected))
+    }
+    func restore(from store: CheckpointStore) throws -> Bool {
+        guard phase == .idle, worker == nil else { throw CheckpointStore.Failure.unavailable }
+        guard let snapshot = try store.load() else { return false }
+        connected = !snapshot.disconnected
+        plan(snapshot.goal, rounds: snapshot.rounds)
+        restored = snapshot.completed
+        return true
+    }
     private var approved: UUID?
     enum Transcript: String { case pause = "暂停", compare = "改为比较", stop = "停止" }
     func simulatedSpeech(_ text: String) {
@@ -81,6 +99,7 @@ struct OfflineProvider: SessionProvider {
         planID = UUID()
         approved = nil
         self.goal = nil
+        restored = 0
         evidence.removeAll()
         steps.removeAll()
         guard (1...10).contains(rounds) else { phase = .failed; return }
@@ -93,8 +112,8 @@ struct OfflineProvider: SessionProvider {
 
     @discardableResult func next() -> Bool {
         guard phase == .ready, approved == planID, connected, let goal = goal, worker == nil,
-              evidence.count < steps.count else { return false }
-        let turn = Turn(id: UUID(), goal: goal, index: evidence.count, step: steps[evidence.count])
+              completed < steps.count else { return false }
+        let turn = Turn(id: UUID(), goal: goal, index: completed, step: steps[completed])
         pending = turn
         phase = .pending
         deadline = DispatchTime.now().uptimeNanoseconds + timeoutNS
@@ -135,7 +154,7 @@ struct OfflineProvider: SessionProvider {
             return
         }
         evidence.append(receipt)
-        phase = evidence.count == steps.count ? .complete : .ready
+        phase = completed == steps.count ? .complete : .ready
     }
 
     private func invalidate() {
@@ -169,6 +188,7 @@ struct OfflineProvider: SessionProvider {
         approved = nil
         goal = nil
         steps.removeAll()
+        restored = 0
         evidence.removeAll()
         phase = .idle
     }
