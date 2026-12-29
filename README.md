@@ -4,7 +4,7 @@ A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 include
 
 ## Offline task preview
 
-Open **离线任务**, select 检查样本 or 比较样本, review the steps, then click 确认计划 and 执行下一步. Each step uses a synthetic receipt. Simulated voice buttons let you pause, change the goal or stop. Reconnection needs manual recovery. Closing clears memory. 暂停并保存 explicitly replaces one local snapshot. 恢复存档 loads it into an empty session for review. 删除存档 removes it. The panel has no audio, network, capture or action connection. See [offline session checks](Docs/M5_OFFLINE.md).
+Open **离线任务**, select 检查样本 or 比较样本, review the steps, then click 确认计划 and 执行下一步. Each step uses a synthetic receipt. Type 检查 2, 比较 3 or 标记中心 and click 生成计划. The center mark uses only a memory board. Quick controls pause, replace or stop tasks. Reconnection needs manual recovery. Closing clears memory. 暂停并保存 explicitly replaces one local snapshot. 恢复存档 loads it into an empty session for review. 删除存档 removes it. The panel has no audio, network, capture or system input connection. See [offline session checks](Docs/M5_OFFLINE.md).
 
 ## Build and test
 

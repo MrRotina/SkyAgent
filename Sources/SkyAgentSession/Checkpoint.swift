@@ -27,7 +27,7 @@ struct CheckpointStore {
         if let type = try kind(directory), type != .typeDirectory { throw Failure.invalid }
     }
     private func validate(_ value: Snapshot) throws {
-        guard (1...10).contains(value.rounds), (0..<(value.rounds * 2 + 1)).contains(value.completed) else {
+        guard value.goal != .mark, (1...10).contains(value.rounds), (0..<(value.rounds * 2 + 1)).contains(value.completed) else {
             throw Failure.invalid
         }
     }

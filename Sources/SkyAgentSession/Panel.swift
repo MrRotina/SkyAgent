@@ -12,6 +12,7 @@ import SwiftUI
 private extension Step {
     var name: String {
         switch self {
+        case .mark: return "在内存画板中心 (160, 80) 标记一次"
         case .sample: return "读取合成样本"
         case .classify: return "模拟分类"
         case .compare: return "模拟比较"
@@ -29,8 +30,8 @@ private extension Session.Phase {
         case .pending: return "模拟执行中"
         case .paused: return "已暂停"
         case .disconnected: return "模拟断线"
-        case .timedOut: return "已超时，请重新选定计划"
-        case .failed: return "验证失败，请重新选定计划"
+        case .timedOut: return "已超时，请重新审核"
+        case .failed: return "验证失败或步骤过期，请重新审核"
         case .complete: return "任务完成"
         case .stopped: return "已停止，清空后可重新开始"
         }
@@ -39,6 +40,8 @@ private extension Session.Phase {
 
 @MainActor private struct TaskPanel: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var input = ""
+    @State private var invalid = false
     @State private var notice = "仅手动保存，覆盖上次存档。恢复需重新确认。"
     private let store = CheckpointStore.local
     @StateObject private var session = Session(provider: OfflineProvider(delayNS: 1_500_000_000))
@@ -54,7 +57,7 @@ private extension Session.Phase {
                     .keyboardShortcut(.escape, modifiers: [])
                     .disabled(session.phase == .stopped)
             }
-            Text("仅使用合成数据和模拟语音指令，不录音、不联网、不控制应用。")
+            Text("仅用合成数据，不联网、不控制应用。切换计划清空当前进度。")
                 .foregroundStyle(.secondary)
             HStack {
                 Button("检查样本") { session.plan(.inspect) }
@@ -65,7 +68,17 @@ private extension Session.Phase {
                     session.connectivity(!session.connected)
                 }
             }.disabled(session.phase == .stopped)
-            Text("切换计划会取消当前步骤、清空旧记录，并要求重新确认。").font(.caption)
+            HStack {
+                TextField("检查 2 / 比较 3 / 标记中心", text: $input)
+                    .onSubmit { submit() }
+                Button("生成计划") { submit() }
+                Button("重新审核") { session.reviewAgain() }.disabled(!session.canReviewAgain)
+            }.disabled(session.phase == .stopped)
+            if invalid {
+                Text("仅支持检查或比较（可加 1–10 轮）及标记中心，原任务未变。").foregroundStyle(.orange).font(.caption)
+            } else if session.goal == .mark {
+                Text("仅模拟，不可保存。采样后请在 10 秒内完成标记，过期需重新审核。").font(.caption)
+            }
             Divider()
             HStack {
                 Text(session.phase.name).font(.headline)
@@ -83,7 +96,7 @@ private extension Session.Phase {
                             if i < session.restored {
                                 Text("来自存档").foregroundStyle(.secondary)
                             } else if i < session.completed {
-                                Label("模拟回执已验证", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                                Label(step == .mark ? "中心标记已验证" : "模拟回执已验证", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                             } else if i == session.pending?.index {
                                 Text("执行中").foregroundStyle(.blue)
                             } else { Text("未执行").foregroundStyle(.secondary) }
@@ -101,10 +114,10 @@ private extension Session.Phase {
                     Button("恢复") { session.resume() }.disabled(session.phase != .paused || session.draining)
                 }
                 HStack {
-                    Text("模拟语音").foregroundStyle(.secondary)
-                    Button("说“暂停”") { session.simulatedSpeech("暂停") }.disabled(!canPause)
-                    Button("说“改为比较”") { session.simulatedSpeech("改为比较") }
-                    Button("说“停止”") { session.simulatedSpeech("停止") }
+                    Text("快捷指令").foregroundStyle(.secondary)
+                    Button("暂停任务") { session.simulatedSpeech("暂停") }.disabled(!canPause)
+                    Button("改为比较") { session.simulatedSpeech("改为比较") }
+                    Button("停止") { session.simulatedSpeech("停止") }
                 }.disabled(session.phase == .stopped)
                 Divider()
                 HStack {
@@ -126,7 +139,7 @@ private extension Session.Phase {
                 }
                 Text(notice).font(.caption)
                 HStack {
-                    Button("清空当前任务") { session.clear() }
+                    Button("清空当前任务") { input = ""; invalid = false; session.clear() }
                     Text("清空或关闭保留手动存档").font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button("关闭") { session.clear(); dismiss() }
@@ -135,6 +148,11 @@ private extension Session.Phase {
         }
         .padding(22).frame(width: 570)
         .onDisappear { session.clear() }
+    }
+
+    private func submit() {
+        invalid = !session.submit(input)
+        input = ""
     }
 
     private var canPause: Bool { session.phase == .pending || session.phase == .ready }

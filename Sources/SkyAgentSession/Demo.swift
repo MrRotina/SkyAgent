@@ -5,7 +5,7 @@ import Foundation
         let session = Session(provider: OfflineProvider())
         if CommandLine.arguments.dropFirst().first == "--interactive" {
             let console = Console(session)
-            print("Offline only: inspect compare long confirm next status history pause resume disconnect connect stop clear quit")
+            print("Offline only: inspect compare mark long review confirm next status history pause resume disconnect connect stop clear quit")
             while true {
                 print("> ", terminator: "")
                 fflush(stdout)
