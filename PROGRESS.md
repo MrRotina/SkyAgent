@@ -9,7 +9,7 @@ Updated 2026-12-28, M0 verified on target Mac. The original specification requir
 | M2 local perception | Verified on synthetic windows | See Docs/M2_VERIFICATION.md |
 | M3 model providers | Mock and Flash CLI verified | See Docs/M3_VERIFICATION.md and Docs/M3_FLASH.md. One live synthetic image passed in 778 ms. |
 | M4 controlled actions | Simulation and dedicated AppKit board verified | See Docs/M4_LAB.md. No system input delivery. |
-| M5 real-time interaction | Not started | Audio/voice, tasks, memory, interruptions |
+| M5 real-time interaction | Offline task loop verified | Live provider, WebRTC/LiveKit integration and end-to-end interruption tests pending. Audio deferred. |
 | M6 Windows/game research | Not started | Cross-platform capture and permissible game perception/control |
 
 ## Team results
@@ -84,3 +84,5 @@ M5 text plans at 9baa60d passed release rejection, expiry at 1/3, re-review and 
 M5 synthetic result feedback at 46fe3e4 passed seven offline groups and the five-step release comparison. See Docs/M5_OFFLINE.md. Audio remains deferred.
 
 UI backlog after the core flow stabilizes: default to a compact task input, status, required source and plan consent, pause and stop. Move diagnostics, test panels and logs into a separate developer mode. Preserve explicit risk disclosures and required confirmations in both modes.
+
+M5 offline loop at 8e9f6af now routes fixed observations through M3 and validates typed mock plans before user confirmation. Eight task groups, five model groups, CLI and release GUI passed. See Docs/M5_OFFLINE.md for the remaining real-time scope. M4 keyboard hardware verification remains separate.

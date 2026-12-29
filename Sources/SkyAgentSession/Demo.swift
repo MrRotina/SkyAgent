@@ -11,13 +11,18 @@ import Foundation
                 fflush(stdout)
                 let line = await Task.detached { readLine() }.value
                 guard let command = line, command != "quit" else { break }
-                print(console.handle(command))
+                let output = console.handle(command)
+                if session.phase == .planning {
+                    await session.awaitPlan()
+                    print(console.state, session.modelStatus)
+                } else { print(output) }
             }
             session.clear()
             print(console.state)
             return
         }
         session.plan(.inspect)
+        await session.awaitPlan()
         session.confirm(session.planID)
         while session.next() {
             while session.phase == .pending { try? await Task.sleep(nanoseconds: 1_000_000) }

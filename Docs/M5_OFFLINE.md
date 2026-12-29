@@ -48,3 +48,11 @@ Release acceptance at 9baa60d rejected mark 2 at 0/0. 标记中心 showed three 
 The task panel and CLI history show deterministic integer samples and typed results. For zero-based round r the pair is A = 40 + 3r and B = 45 + r. Inspection checks A ≥ 50. Comparison computes B minus A. Each receipt must match the current turn and expected result. This checks a local fixture contract only. No real perception or model reasoning is involved. Restored steps have no stored receipts and are excluded from totals. No result fields were added to the snapshot.
 
 At 46fe3e4 the release panel completed 比较 2 in five steps. The pairs (40, 45) and (43, 46) produced 5 and 3. The summary showed two rounds, minimum 3 and maximum 5. Clearing returned to 0/0 and removed all results. Capture stayed idle. Seven test groups passed, including negative differences, threshold counts, wrong payload rejection and recovery boundaries.
+
+## Routed plan acceptance
+
+At 8e9f6af the release panel showed a synthetic change for the 21-step comparison. Replacing it with 标记中心 showed a described observation and a fresh three-step review with advancement disabled. After explicit confirmation and manual stepping, the panel showed (40, 45), one verified center mark, 3/3 complete and disabled advancement. Closing returned to idle capture. The CLI also reported review for compare 2 before confirmation.
+
+Eight session groups and five M3 mock groups passed. A malformed planning reply consumed exactly one attempt and produced no steps. Explicit review succeeded on the second attempt. Tests also rejected stale tickets, duplicate or injected marks, and early approval, and covered replacement, disconnect and stop. One run measured 51,292 ns maximum synchronous turn invalidation across five interruptions. This excludes user input, scheduling, worker exit and remote latency.
+
+The original M5 scope includes a real-time provider and WebRTC/LiveKit evaluation and integration. These remain open. Reconnect and interruption evidence is local simulation only. No real network-loss test, end-to-end interruption bound, live board perception or real model planning has been established. Future synthetic integration should keep the action target in memory and separately validate an allowlisted plan before confirmation. Audio remains deferred.
