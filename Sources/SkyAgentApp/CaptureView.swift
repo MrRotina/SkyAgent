@@ -15,6 +15,38 @@ struct CaptureView: View {
     @StateObject private var pair = PairPresentation()
 
     var body: some View {
+        #if SYNTHETIC_TEST
+        if model.controllerHome {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("ClickTarget · 专用签名宿主").font(.title2.bold())
+                Text(model.controllerNotice).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    if model.preparingController {
+                        Button("取消连接") { model.cancelPreparation() }
+                    } else if model.canStop {
+                        Button("停止并撤销", role: .destructive) { model.stop() }
+                    } else {
+                        Button("连接并准备模拟") { model.prepareController() }.disabled(!model.canConfigure)
+                        if ClickTargetPolicy.nativeEnabled {
+                            Button("准备单次系统点击") { model.prepareController(native: true) }
+                                .disabled(!model.canConfigure)
+                        }
+                    }
+                    Spacer()
+                    Text(status)
+                }
+                if case .failed(let reason) = model.state { Text(reason).foregroundStyle(.red) }
+                preview
+            }
+            .padding(20).frame(minWidth: 680, minHeight: 550)
+            .onReceive(clock) { _ in model.poll() }
+        } else { homeContent }
+        #else
+        homeContent
+        #endif
+    }
+
+    private var homeContent: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let fixture = model.fixtureReview {
                 FixtureStatus(review: fixture)
@@ -263,7 +295,7 @@ struct CaptureView: View {
     }
 }
 
-@MainActor private struct FixtureStatus: View {
+@MainActor struct FixtureStatus: View {
     @ObservedObject var review: ClickTargetReview
 
     private var status: String {
@@ -273,6 +305,8 @@ struct CaptureView: View {
         case .review: return "等待审核，失焦或位置变化即撤销"
         case .pending: return "等待专用控制器回执"
         case .simulated: return "模拟已核对 · 系统投递 0 次"
+        case .verified: return "回执与新画面均已核实"
+        case .uncertain: return "结果未知，不会重放"
         case .blocked: return "身份、焦点、时效或回执失效，已停止"
         case .stopped: return "已停止"
         }
@@ -281,12 +315,12 @@ struct CaptureView: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading) {
-                Text("ClickTarget · 仅模拟").font(.headline)
+                Text(review.native ? "ClickTarget · 真实单击" : "ClickTarget · 仅模拟").font(.headline)
                 Text(status)
             }
             Spacer()
             if let id = review.approval, let p = review.localPoint {
-                Button("审核模拟点击 (\(Int(p.x)), \(Int(p.y)))") { review.confirm(id) }
+                Button((review.native ? "确认真实点击" : "审核模拟点击") + " (\(Int(p.x)), \(Int(p.y)))") { review.confirm(id) }
             }
             Button("撤销", role: .destructive) { review.stop() }
         }

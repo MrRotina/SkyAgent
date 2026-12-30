@@ -72,3 +72,10 @@ Pending single GUI pass on a permitted build, cloud off, dedicated synthetic hel
 2. Generate `点击 搜索 输入 A`, read observations and approve each step. Check stable preview refresh, 2/2 receipts, released state and no external effects.
 3. Wait for a label rotation before first approval. Require new coordinates and fresh approval. After a partial commit, movement must stop without replay. Pause before a step, resume with fresh review, then cancel.
 4. Stop capture during review. Check invalidated approval, cleared preview and source, zero FPS, helper exit and no late actions. Do not fall back to another window if permission or the helper is missing.
+
+### Deferred integrated Home acceptance
+
+- Record a single candidate commit and artifact identity. Earlier 5 FPS observation saw 163 frames, two preview overwrites, zero conversion failures and an initial scroll approval. The reason for revocation before two receipts was not recorded. No causal attribution is established.
+- First obtain both memory receipts on the dedicated synthetic source. Record approval age, preview overwrites, conversion failures, OCR sequence, replacements, failures and first interruption reason separately. A preview overwrite alone does not prove an OCR gap.
+- Then move the target, change source and stop during planning and after dispatch. Check stale results, release, expiry, reapproval, and no replay of completed or uncertain actions. Check layout consent against the exact latest observation and default cloud off without sending a request.
+- Use the separate paired candidate described in M4_LAB for zero-event acceptance only. Verify focus, occlusion, stale ticket refusal, cancellation and cleanup. No system mouse success can be inferred. Native delivery remains locked and requires separate review and acceptance.

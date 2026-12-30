@@ -8,6 +8,7 @@ import Security
     typealias Request = ClickTargetSession.Request
     typealias Feedback = ClickTargetSession.Feedback
 
+    let native: Bool
     private let child: Process
     private let controller: URL
     private let fixturePin: SecRequirement
@@ -30,7 +31,7 @@ import Security
         return result
     }
 
-    init?(child: Process, target: Snapshot, fixtureHash: String, controllerHash: String,
+    init?(child: Process, native: Bool, target: Snapshot, fixtureHash: String, controllerHash: String,
           current: @escaping @MainActor () -> Bool) {
         let bundle = Bundle.main.bundleURL
         let fixture = bundle.appendingPathComponent("Contents/MacOS/ClickTarget")
@@ -38,12 +39,13 @@ import Security
         guard Bundle.main.bundleIdentifier == "com.skyagent.local", bundle.lastPathComponent == "SkyAgent.app",
               bundle.deletingLastPathComponent().lastPathComponent == "Benchmark",
               child.isRunning, child.processIdentifier == target.pid,
-              child.arguments == ["--pid-simulate"], child.executableURL?.standardizedFileURL == fixture,
+              (!native || ClickTargetPolicy.nativeEnabled), child.arguments == [native ? "--pid-once" : "--pid-simulate"], child.executableURL?.standardizedFileURL == fixture,
               fixture.resolvingSymlinksInPath() == fixture, controller.resolvingSymlinksInPath() == controller,
               let fixturePin = Self.requirement("ClickTarget", fixtureHash),
               let controllerPin = Self.requirement("com.skyagent.presscontroller", controllerHash),
               let toChild = child.standardInput as? Pipe, let fromChild = child.standardOutput as? Pipe,
               target.eligible(at: Date()) else { return nil }
+        self.native = native
         self.child = child
         self.controller = controller
         self.fixturePin = fixturePin
@@ -94,7 +96,7 @@ import Security
 
     func live() -> Bool {
         guard !closed, !Task.isCancelled, child.isRunning, child.processIdentifier == identity.pid,
-              identity.eligible(at: Date()), current(), NSScreen.screens.count == 1,
+              (native && committed || identity.eligible(at: Date())), current(), NSScreen.screens.count == 1,
               let screen = NSScreen.screens.first, screen.frame.origin == .zero, screen.backingScaleFactor == 2,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == identity.pid,
               Self.owns(identity.pid, identity.window, identity.rect, identity.marker)
@@ -102,46 +104,83 @@ import Security
         return !closed
     }
 
+    private(set) var committed = false
+    private var proof: ClickTargetProofGate?
+    var awaitingVision: Bool { proof?.state == .visual }
+    var verifiedNative: Bool { native && committed && proof?.state == .verified }
+
+    func observe(source: String, image: CGImage, capturedAt: Date) {
+        guard live(), awaitingVision else { return }
+        proof?.observe(image, source: source, generation: identity.generation,
+                       sequence: capturedAt.timeIntervalSinceReferenceDate.bitPattern,
+                       captured: capturedAt, now: Date(), rect: identity.rect)
+    }
+
+    private func line(until deadline: TimeInterval) async throws -> Data {
+        var bytes = Data()
+        while !closed, !Task.isCancelled, bytes.count < 110, ProcessInfo.processInfo.systemUptime < deadline {
+            var byte: UInt8 = 0
+            let n = read(input.fileDescriptor, &byte, 1)
+            if n < 0 && (errno == EAGAIN || errno == EINTR) {
+                try await Task.sleep(nanoseconds: 4_000_000)
+                continue
+            }
+            guard n == 1 else { throw ClickTargetHost.Failure.target }
+            bytes.append(byte)
+            if byte == 10 { return bytes }
+        }
+        throw ClickTargetHost.Failure.timeout
+    }
+
     func submit(_ request: Request, board: BoardTask) async -> Feedback? {
         guard !consumed else { return nil }
         consumed = true
-        guard request.target == identity, request.board == board.boardID,
+        guard !native || ClickTargetPolicy.nativeEnabled,
+              request.target == identity, request.board == board.boardID,
               request.action == identity.step, board.matches(request.action, approval: request.approval, revision: 0),
               live(), pinned(), live() else { cancel(); return nil }
         let tag = identity.generation.uuidString
+        let token = request.approval.uuidString
         let p = identity.marker
-        // The only encodable wire command asks for zero-event simulation.
-        let line = "\(tag) \(identity.window) \(identity.capturedAt.timeIntervalSince1970) \(p.x) \(p.y) simulate\n"
-        var gate = ClickTargetProofGate(mode: .simulate, generation: identity.generation,
-            approval: request.approval, sourceID: "window:\(identity.pid):\(identity.window)",
-            rect: identity.rect, point: p, submitted: Date(), sequence: 1)
+        let mode = native ? "pid" : "simulate"
+        let start = "\(tag) \(identity.window) \(identity.capturedAt.timeIntervalSince1970) \(p.x) \(p.y) \(mode) \(token)\n"
+        let deadline = ProcessInfo.processInfo.systemUptime + 1
         do {
-            try output.write(contentsOf: Data(line.utf8))
-            var bytes = Data()
-            let deadline = ProcessInfo.processInfo.systemUptime + 1
-            while !closed, !Task.isCancelled, bytes.count < 100, ProcessInfo.processInfo.systemUptime < deadline {
-                var byte: UInt8 = 0
-                let n = read(input.fileDescriptor, &byte, 1)
-                if n < 0 && (errno == EAGAIN || errno == EINTR) {
-                    try await Task.sleep(nanoseconds: 5_000_000)
-                    continue
-                }
-                guard n == 1 else { break }
-                bytes.append(byte)
-                if byte == 10 {
-                    gate.receive(bytes, for: request.approval, at: Date())
-                    guard gate.state == .simulated, live() else { break }
-                    return await memory.submit(request, board: board)
-                }
+            try output.write(contentsOf: Data(start.utf8))
+            guard try await line(until: deadline) == Data("\(tag) \(token) ARMED\n".utf8),
+                  live(), pinned(), live(),
+                  board.matches(request.action, approval: request.approval, revision: 0),
+                  !native || (ClickTargetPolicy.nativeEnabled && board.confirm(request.approval))
+            else { cancel(); return nil }
+            // Only this second message permits the child to finish its independent
+            // handshake. From this point, a lost ACK must never permit a retry.
+            guard live(), !closed, !Task.isCancelled else { cancel(); return nil }
+            proof = ClickTargetProofGate(mode: native ? .native : .simulate,
+                generation: identity.generation, approval: request.approval,
+                sourceID: "window:\(identity.pid):\(identity.window)", rect: identity.rect,
+                point: p, submitted: Date(), sequence: identity.capturedAt.timeIntervalSinceReferenceDate.bitPattern)
+            committed = true
+            try output.write(contentsOf: Data("\(tag) \(token) CONFIRM\n".utf8))
+            let reply = try await line(until: deadline)
+            guard live() else { cancel(); return nil }
+            proof?.receive(reply, for: request.approval, at: Date())
+            if !native {
+                guard proof?.state == .simulated else { cancel(); return nil }
+                return await memory.submit(request, board: board)
             }
-        } catch { gate.stop() }
-        cancel()
-        return nil
+            let until = ProcessInfo.processInfo.systemUptime + 1.25
+            while awaitingVision && live() && ProcessInfo.processInfo.systemUptime < until {
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            guard verifiedNative, live(), pinned() else { cancel(); return nil }
+            return Feedback(request: request, receipt: nil)
+        } catch { cancel(); return nil }
     }
 
     func cancel() {
         guard !closed else { return }
         closed = true
+        proof?.stop()
         memory.cancel()
         try? output.close()
         try? input.close()

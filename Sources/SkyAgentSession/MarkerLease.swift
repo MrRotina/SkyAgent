@@ -9,7 +9,20 @@ import Foundation
     private let epoch: UUID
     private let attached: @MainActor () -> Bool
     private var arrival: TimeInterval
-    private var revoked = false
+    public enum Cause: String {
+        case stopped = "采集停止或计划已撤销"
+        case detached = "来源或预览帧已失效"
+        case replaced = "预览邮箱发生覆盖"
+        case conversion = "捕获帧转换失败"
+        case stale = "超过两秒未收到有效帧"
+        case order = "帧时间异常或重复"
+        case unreadable = "当前帧无法定位标记"
+        case moved = "标记位置已变化，原确认失效"
+        case expired = "审核已超时"
+    }
+    public private(set) var cause: Cause?
+    public var lossCause: (() -> Cause?)?
+    private var revoked: Bool { cause != nil }
 
     public init(epoch: UUID, redLeft: Bool, arrival: TimeInterval, attached: @escaping @MainActor () -> Bool) {
         self.epoch = epoch
@@ -22,30 +35,35 @@ import Foundation
     private var used = false
     private weak var pending: ProposalReview?
 
-    public func revoke() {
+    public func revoke(_ reason: Cause = .stopped) {
         guard !revoked else { return }
-        revoked = true
+        cause = reason
+        lossCause = nil
         replaceOnce = nil
         pending?.stop()
     }
 
     public func valid(_ now: TimeInterval) -> Bool {
-        if !revoked && (!attached() || !(0...2).contains(now - arrival)) { revoke() }
+        guard !revoked else { return false }
+        if !attached() { revoke(lossCause?() ?? .detached) }
+        else if now < arrival { revoke(.order) }
+        else if !(0...2).contains(now - arrival) { revoke(.stale) }
         return !revoked
     }
 
     public func observe(epoch: UUID, redLeft: Bool?, arrival: TimeInterval, now: TimeInterval) {
-        guard valid(now), self.epoch == epoch, let side = redLeft,
-              arrival > self.arrival, arrival <= now else { revoke(); return }
+        guard valid(now), self.epoch == epoch else { revoke(.detached); return }
+        guard let side = redLeft else { revoke(.unreadable); return }
+        guard arrival > self.arrival, arrival <= now else { revoke(.order); return }
         self.arrival = arrival
         guard side != self.redLeft else { return }
         guard let replace = replaceOnce, let old = pending, old.phase == .review,
-              old.receipts.isEmpty, !old.draining, old.released,
-              (0..<10).contains(now - old.captured) else { revoke(); return }
+              old.receipts.isEmpty, !old.draining, old.released else { revoke(.moved); return }
+        guard (0..<10).contains(now - old.captured) else { revoke(.expired); return }
         replaceOnce = nil
         old.stop()
         self.redLeft = side
-        if !replace() { revoke() }
+        if !replace() { revoke(.moved) }
     }
 }
 

@@ -36,9 +36,21 @@ public struct WorkspaceReading {
     let source: UUID
     let sequence: Int
     let timestamp: Date
+    // Local diagnostics only. AdviceInput selects labels, never these counters.
+    public struct Counters {
+        let overwritten, conversions, replaced, failed: UInt64
+        public init(overwritten: UInt64, conversions: UInt64, replaced: UInt64, failed: UInt64) {
+            self.overwritten = overwritten
+            self.conversions = conversions
+            self.replaced = replaced
+            self.failed = failed
+        }
+    }
+    let counters: Counters?
     let losses: UInt64
     let regions: [Region]
-    public init(source: UUID, sequence: Int, timestamp: Date, losses: UInt64, window: Window? = nil, regions: [Region]) {
+    public init(source: UUID, sequence: Int, timestamp: Date, losses: UInt64, window: Window? = nil, counters: Counters? = nil, regions: [Region]) {
+        self.counters = counters
         self.window = window
         self.source = source
         self.sequence = sequence

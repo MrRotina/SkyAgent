@@ -20,10 +20,11 @@ import Combine
 
     public struct Attachment {
         public let source: String
+        public let native: Bool
         fileprivate let child: Process
         fileprivate let generation: UUID
         fileprivate let window: Int
-        fileprivate let bounds: CGRect
+        public let bounds: CGRect
         fileprivate let fixtureHash: String
         fileprivate let controllerHash: String
         fileprivate let permission: @MainActor () -> Bool
@@ -35,7 +36,7 @@ import Combine
                 root.deletingLastPathComponent().lastPathComponent == "Benchmark" &&
                 Bundle.main.bundleIdentifier == "com.skyagent.local" &&
                 child.executableURL?.standardizedFileURL == expected && expected.resolvingSymlinksInPath() == expected &&
-                child.arguments == ["--pid-simulate"] && child.isRunning && permission() &&
+                (!native || ClickTargetPolicy.nativeEnabled) && child.arguments == [native ? "--pid-once" : "--pid-simulate"] && child.isRunning && permission() &&
                 ClickTargetChannel.validatePair(pid: child.processIdentifier, fixtureHash: fixtureHash, controllerHash: controllerHash)
         }
 
@@ -47,17 +48,18 @@ import Combine
 
         /// The caller owns the private pipes, build pins, READY record and
         /// independent controller preflight. Never substitute host AX trust.
-        @MainActor public init?(child: Process, ready: [String], fixtureHash: String, controllerHash: String,
+        @MainActor public init?(child: Process, ready: [String], fixtureHash: String, controllerHash: String, native: Bool = false,
                      preflight: @escaping @MainActor () -> PermissionReceipt?) {
             let allowed: @MainActor () -> Bool = {
                 guard let receipt = preflight(), receipt.hash == controllerHash else { return false }
                 return (0...15).contains(ProcessInfo.processInfo.systemUptime - receipt.checked)
             }
-            guard child.isRunning, child.arguments == ["--pid-simulate"],
+            guard child.isRunning, (!native || ClickTargetPolicy.nativeEnabled) && child.arguments == [native ? "--pid-once" : "--pid-simulate"],
                   child.processIdentifier > 1, ready.count == 4, let generation = UUID(uuidString: ready[0]),
                   generation.uuidString == ready[0], let window = Int(ready[1]), window > 0,
                   UInt32(exactly: window) != nil, let x = Int(ready[2]), let y = Int(ready[3]),
                   (0...100000).contains(x), (0...100000).contains(y), allowed() else { return nil }
+            self.native = native
             self.source = "window:\(child.processIdentifier):\(window)"
             self.child = child
             self.generation = generation
@@ -69,7 +71,7 @@ import Combine
         }
     }
 
-    public enum Phase: Equatable { case idle, watching, review, pending, simulated, blocked, stopped }
+    public enum Phase: Equatable { case idle, watching, review, pending, simulated, verified, uncertain, blocked, stopped }
     @Published public private(set) var phase = Phase.idle
     @Published public private(set) var approval: UUID?
     @Published public private(set) var localPoint: CGPoint?
@@ -82,6 +84,7 @@ import Combine
     private var current: (@MainActor () -> Bool)?
     private var limit = 0.0
 
+    public var native: Bool { attachment?.native == true }
     public init() {}
 
     public func attach(_ input: Attachment, current: @escaping @MainActor () -> Bool) {
@@ -104,7 +107,13 @@ import Combine
     public func observe(source: String, image: CGImage, capturedAt: Date) {
         tick()
         guard phase == .watching || phase == .review || phase == .pending else { return }
-        guard let info = attachment, info.source == source, capturedAt > lastStamp,
+        guard let info = attachment, info.source == source, capturedAt > lastStamp else { finish(.blocked); return }
+        if phase == .pending, let channel = channel, channel.committed && channel.native {
+            lastStamp = capturedAt
+            channel.observe(source: source, image: image, capturedAt: capturedAt)
+            return
+        }
+        guard
               (0...1).contains(Date().timeIntervalSince(capturedAt)),
               let hit = try? ClickTargetProof.centroid(image, rect: info.bounds, blue: false)
         else { finish(.blocked); return }
@@ -124,11 +133,11 @@ import Combine
             singleRetinaDisplay: NSScreen.screens.count == 1 && NSScreen.screens.first?.backingScaleFactor == 2)
         // Snapshot eligibility alone is insufficient. The channel verifies signatures,
         // exact binary, foreground, window ownership and display before staging.
-        guard let channel = ClickTargetChannel(child: info.child, target: target,
+        guard let channel = ClickTargetChannel(child: info.child, native: info.native, target: target,
                 fixtureHash: info.fixtureHash, controllerHash: info.controllerHash,
                 current: { current() && info.permission() }), channel.live() else { finish(.blocked); return }
         self.channel = channel
-        let review = ClickTargetSession(backend: channel) { [weak channel] in
+        let review = ClickTargetSession(route: info.native ? .system : .memory, backend: channel) { [weak channel] in
             channel?.live() == true ? target : nil
         }
         session = review
@@ -148,14 +157,23 @@ import Combine
         job = Task { @MainActor [weak self] in
             await session.confirm(pending)
             guard let self = self, self.session === session, self.phase == .pending else { return }
-            self.finish(session.state == .simulated && session.feedback?.request == pending ? .simulated : .blocked)
+            guard session.feedback?.request == pending else { self.finish(.blocked); return }
+            switch session.state {
+            case .verifiedNative: self.finish(.verified)
+            case .simulated: self.finish(.simulated)
+            default: self.finish(.blocked)
+            }
         }
     }
 
-    public func stop() { finish(.stopped) }
+    public func stop() {
+        guard phase == .watching || phase == .review || phase == .pending else { return }
+        finish(.stopped)
+    }
 
     private func finish(_ terminal: Phase) {
-        phase = terminal
+        let unresolved = channel?.native == true && channel?.committed == true && terminal != .verified
+        phase = unresolved ? .uncertain : terminal
         job?.cancel()
         job = nil
         session?.stop()

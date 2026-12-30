@@ -82,6 +82,11 @@ import SwiftUI
             } else if !review.recoveryNote.isEmpty {
                 Text(review.recoveryNote).font(.caption).foregroundStyle(.secondary)
             }
+            if !review.continuityNote.isEmpty {
+                DisclosureGroup("观察诊断") {
+                    Text(review.continuityNote).font(.caption).monospacedDigit()
+                }
+            }
             Text(review.message).foregroundColor(review.phase == .failed ? .red : .primary)
             HStack {
                 if review.canBegin {

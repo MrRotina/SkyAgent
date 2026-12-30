@@ -11,6 +11,7 @@ import SkyAgentModels
     enum Phase { case idle, locating, planning, review, pending, checking, paused, failed, stopped, complete }
     typealias Planner = (WorkspaceGoal, WorkspaceReading) -> WorkspacePlan?
     @Published private(set) var phase = Phase.idle
+    @Published private(set) var continuityNote = ""
     @Published private(set) var message = ""
     @Published private(set) var steps = [String]()
     @Published private(set) var verified = 0
@@ -145,6 +146,8 @@ import SkyAgentModels
         }
         canRecover = false
         if pinned == nil { pinned = first.source; pinnedWindow = first.window; deadline = clock() + 45 }
+        continuityNote = ""
+        record(first)
         last = first
         anchors = labels(first)
         board?.clear()
@@ -163,15 +166,35 @@ import SkyAgentModels
         (0...2).contains(date().timeIntervalSince(frame.timestamp))
     }
 
-    private func continuous(_ frame: WorkspaceReading) -> Bool {
-        guard let previous = last, previous.source == frame.source, previous.losses == frame.losses,
-              frame.window == pinnedWindow, frame.window == previous.window,
-              (0...2).contains(clock() - lastArrival), (0..<10).contains(clock() - started),
-              clock() < (deadline ?? 0), fresh(frame) else { return false }
-        if previous.sequence == frame.sequence { return previous.timestamp == frame.timestamp }
-        return previous.sequence < Int.max && previous.sequence + 1 == frame.sequence &&
-            frame.timestamp > previous.timestamp
+    private func record(_ frame: WorkspaceReading) {
+        guard let c = frame.counters else { return }
+        let note = "预览覆盖 \(c.overwritten) · 转换失败 \(c.conversions) · OCR #\(frame.sequence) · 替换 \(c.replaced) · 失败 \(c.failed)"
+        if note != continuityNote { continuityNote = note }
     }
+
+    private func discontinuity(_ frame: WorkspaceReading) -> String? {
+        guard let previous = last, previous.source == frame.source,
+              frame.window == pinnedWindow, frame.window == previous.window else { return "来源或窗口已变化" }
+        let now = clock()
+        guard now < (deadline ?? 0) else { return "任务总时限已到" }
+        guard (0..<10).contains(now - started) else { return "当前目标审核超时" }
+        guard (0...2).contains(now - lastArrival), fresh(frame) else { return "本地观察已过期" }
+        if previous.losses != frame.losses {
+            if let a = previous.counters, let b = frame.counters {
+                if a.conversions != b.conversions { return "帧转换失败" }
+                if a.failed != b.failed { return "OCR 处理失败" }
+                if a.replaced != b.replaced { return "OCR 待处理帧被替换" }
+            }
+            return "观察计数不连续"
+        }
+        if previous.sequence == frame.sequence {
+            return previous.timestamp == frame.timestamp ? nil : "同一观察的时间戳改变"
+        }
+        guard previous.sequence < Int.max, previous.sequence + 1 == frame.sequence else { return "OCR 序号跳变" }
+        return frame.timestamp > previous.timestamp ? nil : "观察时间未递增"
+    }
+
+    private func continuous(_ frame: WorkspaceReading) -> Bool { discontinuity(frame) == nil }
 
     private func valid(_ suggestion: WorkspacePlan) -> Bool {
         guard active, plan == suggestion, let frame = feed(), continuous(frame) else { return false }
@@ -245,9 +268,15 @@ import SkyAgentModels
               let plan = plan, let board = board, board.released, !board.draining,
               valid(plan), let newest = feed(), newest.sequence == frame.sequence,
               newest.timestamp == frame.timestamp, (1...512).contains(credential.utf8.count),
-              credential.utf8.allSatisfy({ (33...126).contains($0) }) else { return }
+              credential.utf8.allSatisfy({ (33...126).contains($0) }) else {
+            if phase == .review { message = "本次未发送。请核对最新观察、授权与凭证。" }
+            return
+        }
         let request = LayoutRequest(reading: frame, program: program, index: receipts.count, prior: receipts)
-        guard let input = AdviceInput(request), AdviceAllowance.shared.reserve(input.ticket) else { return }
+        guard let input = AdviceInput(request), AdviceAllowance.shared.reserve(input.ticket) else {
+            message = "布局或预算校验未通过，本次未发送。仍可本地审核。"
+            return
+        }
         board.stop()
         token = nil
         attempts += 1
@@ -416,9 +445,11 @@ import SkyAgentModels
         if let live = live, live.window != pinnedWindow || live.source != pinned {
             end(.failed, "来源或窗口位置已变化，请重新提交任务。"); return
         }
-        guard let frame = live, continuous(frame), let previous = last else {
-            if let latest = live, relocate(latest, reason: "多目标观察出现间断", gap: true) { return }
-            interrupt("来源中断、观察缺失或计划过期，已停止。"); return
+        guard let frame = live, let previous = last else { interrupt("来源中断或缺少有效观察。"); return }
+        record(frame)
+        if let cause = discontinuity(frame) {
+            if relocate(frame, reason: cause, gap: true) { return }
+            interrupt(cause + "，已停止。"); return
         }
         let advanced = previous.sequence != frame.sequence
         if advanced { last = frame; lastArrival = clock(); anchors = labels(frame) }

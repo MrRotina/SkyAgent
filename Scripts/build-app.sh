@@ -33,7 +33,7 @@ APP="$PWD/build/SkyAgent.app"
 if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then
   APP="$PWD/build/Benchmark/SkyAgent.app"
   "$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/Markers.swift -o "$BUILD/Markers"
-  "$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/ClickTarget.swift -o "$BUILD/ClickTarget"
+  "$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/ClickTarget.swift Sources/ActionLab/ClickTargetPolicy.swift -o "$BUILD/ClickTarget"
   FLAGS+=(-D SYNTHETIC_TEST Tests/Benchmark/Run.swift Tests/Benchmark/Alignment.swift Tests/Benchmark/VisualClick.swift)
 fi
 "$SWIFT" "${FLAGS[@]}" -parse-as-library -module-name SkyAgentApp -I "$BUILD" -L "$BUILD" \
@@ -44,6 +44,13 @@ cp "$PWD/Scripts/Info.plist" "$APP/Contents/Info.plist"
 # Local ad hoc signature, not a distribution certificate.
 if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then cp "$BUILD/Markers" "$BUILD/ClickTarget" "$APP/Contents/MacOS/"; fi
 cp "$BUILD/SyntheticPattern" "$APP/Contents/MacOS/"
+if [[ "${PAIRED_HOME:-0}" == 1 ]]; then
+  [[ "${SYNTHETIC_TEST:-0}" == 1 ]] || { echo "Paired Home requires the benchmark host"; exit 2; }
+  codesign --force --sign - --identifier ClickTarget "$APP/Contents/MacOS/ClickTarget"
+  bash Scripts/build-pid-mouse.sh --prepare-host
+elif [[ "${SYNTHETIC_TEST:-0}" == 1 && -e "$APP/Contents/Resources/ControllerPair.txt" ]]; then
+  echo "Stale paired host. Use an isolated build directory."; exit 2
+fi
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
 echo "Built: $APP"

@@ -69,11 +69,21 @@ final class CaptureViewModel: ObservableObject {
     }
 
     func bindMarker() -> MarkerLease? {
-        markerStream.bind(read: { [weak self] in self?.dedicatedPreview() },
+        let baseline = capture.metrics()
+        let generation = epoch
+        let lease = markerStream.bind(read: { [weak self] in self?.dedicatedPreview() },
                           losses: { [weak self] in
             guard let self = self, let preview = self.frame else { return nil }
             return self.capture.reviewLosses(for: preview)
         })
+        lease?.lossCause = { [weak self] in
+            guard let self = self, self.epoch == generation else { return .detached }
+            let current = self.capture.metrics()
+            if current.conversionFailures != baseline.conversionFailures { return .conversion }
+            if current.overwrites != baseline.overwrites { return .replaced }
+            return nil
+        }
+        return lease
     }
 
     func makeSyntheticPairFeed() -> SyntheticPairFeed? {
@@ -95,6 +105,8 @@ final class CaptureViewModel: ObservableObject {
               let failures = capture.openConversionFailures, reading.elements.count <= 64 else { return nil }
         return WorkspaceReading(source: epoch, sequence: snapshot.completed, timestamp: reading.timestamp,
             losses: failures + UInt64(snapshot.failures + snapshot.replaced), window: window,
+            counters: .init(overwritten: UInt64(capture.metrics().overwrites), conversions: failures,
+                            replaced: UInt64(snapshot.replaced), failed: UInt64(snapshot.failures)),
             regions: reading.elements.compactMap {
                 WorkspaceReading.Region(text: $0.text, bounds: $0.bounds, confidence: $0.confidence)
             })
@@ -130,6 +142,72 @@ final class CaptureViewModel: ObservableObject {
         }
     }
 
+    @Published private(set) var controllerNotice = ""
+    #if SYNTHETIC_TEST
+    @Published private(set) var controllerHome = false
+    @Published private(set) var preparingController = false
+    private var pairedHost: ClickTargetHost?
+    private var preparingJob: Task<Void,Never>?
+    private var operatorPanel: FixtureOperator?
+
+    func showControllerHome() {
+        controllerHome = true
+        controllerNotice = "专用 ClickTarget · 默认零投递模拟 · 启动前检查配对与独立权限"
+    }
+
+    func prepareController(native: Bool = false) {
+        guard controllerHome, canConfigure, pairedHost == nil, !synthetic.active, !preparingController,
+              !native || ClickTargetPolicy.nativeEnabled else { return }
+        guard CGPreflightScreenCaptureAccess(), let host = ClickTargetHost() else {
+            controllerNotice = "未检测到既有录屏权限或签名配对，未启动。"
+            return
+        }
+        pairedHost = host
+        preparingController = true
+        refreshing = true
+        controllerNotice = "正在核对签名和控制器独立权限…"
+        sources = []
+        selectedID = ""
+        preparingJob = Task { @MainActor in
+            do {
+                let attachment = try await host.prepare(native: native)
+                guard let source = try await capture.clickTargetSource(attachment.source),
+                      source.id == attachment.source, !exiting, pairedHost === host,
+                      !Task.isCancelled, attachment.available() else { throw ClickTargetHost.Failure.target }
+                sources = [source]
+                selectedID = source.id
+                preparingController = false
+                preparingJob = nil
+                refreshing = false
+                controllerNotice = "已锁定专用目标，等待视觉确认。"
+                start(attached: attachment)
+            } catch {
+                guard pairedHost === host else { return }
+                host.cancel()
+                preparingController = false
+                preparingJob = nil
+                refreshing = false
+                pairedHost = nil
+                if case ClickTargetHost.Failure.permission = error {
+                    controllerNotice = "控制器未通过独立辅助功能及事件权限检查，未尝试更改权限。"
+                } else {
+                    controllerNotice = "无法核实签名、专用窗口或连接，未投递。"
+                }
+            }
+        }
+    }
+
+    func cancelPreparation() {
+        preparingJob?.cancel()
+        preparingJob = nil
+        pairedHost?.cancel()
+        pairedHost = nil
+        preparingController = false
+        refreshing = false
+        controllerNotice = "已取消专用连接。"
+    }
+    #endif
+
     @Published private(set) var fixtureReview: ClickTargetReview?
 
     /// Called only by a host that owns the signed test pair. A manually selected
@@ -146,6 +224,13 @@ final class CaptureViewModel: ObservableObject {
                 !self.synthetic.active && self.capture.openConversionFailures == failures
         }
         if review.phase == .watching {
+            #if SYNTHETIC_TEST
+            guard let panel = FixtureOperator(review: review, target: attachment.bounds) else {
+                review.stop()
+                return
+            }
+            operatorPanel = panel
+            #endif
             fixtureReview = review
             // A fixture cannot also be the selected cloud or marker source.
             markerStream.stop()
@@ -158,7 +243,12 @@ final class CaptureViewModel: ObservableObject {
 
     private func revokeFrame() {
         fixtureReview?.stop()
+        if fixtureReview?.phase == .uncertain { controllerNotice = "结果未知，请人工核对。禁止自动重放。" }
         fixtureReview = nil
+        #if SYNTHETIC_TEST
+        operatorPanel?.orderOut(nil)
+        operatorPanel = nil
+        #endif
         markerStream.stop()
         pairReview.revoke()
         matchedFrame = nil
@@ -205,7 +295,10 @@ final class CaptureViewModel: ObservableObject {
     }
 
     var needsShutdown: Bool {
-        transition != nil || state == .running
+        #if SYNTHETIC_TEST
+        if preparingController || pairedHost != nil { return true }
+        #endif
+        return transition != nil || state == .running
     }
 
     var canConfigure: Bool {
@@ -261,6 +354,11 @@ final class CaptureViewModel: ObservableObject {
         if let input = attached {
             guard input.source == selectedID, !synthetic.active, input.available() else {
                 input.disconnect()
+                #if SYNTHETIC_TEST
+                cancelPreparation()
+                #endif
+                sources = []
+                selectedID = ""
                 state = .failed("专用目标与控制器未配对，已拒绝采集。")
                 return
             }
@@ -318,7 +416,15 @@ final class CaptureViewModel: ObservableObject {
         fixtureReview?.tick()
         if fixtureBound, let review = fixtureReview {
             switch review.phase {
-            case .simulated: beginStop(errorMessage: nil); return
+            case .simulated:
+                controllerNotice = "控制器模拟确认 · 零系统事件"
+                beginStop(errorMessage: nil); return
+            case .verified:
+                controllerNotice = "专用目标回执与随后视觉变化均已核实"
+                beginStop(errorMessage: nil); return
+            case .uncertain:
+                controllerNotice = "提交后结果未知，禁止重放。"
+                beginStop(errorMessage: controllerNotice); return
             case .blocked: beginStop(errorMessage: "专用控制器已撤销，未核实的动作不会重放。"); return
             case .stopped: beginStop(errorMessage: nil); return
             default: break
@@ -341,6 +447,9 @@ final class CaptureViewModel: ObservableObject {
 
     func shutdown() async {
         exiting = true
+        #if SYNTHETIC_TEST
+        if preparingController { cancelPreparation() }
+        #endif
         revokeFrame()
         clearPerception()
         frame = nil
@@ -364,6 +473,12 @@ final class CaptureViewModel: ObservableObject {
     private func finish(_ message: String?) async {
         revokeFrame()
         if fixtureBound || synthetic.id != nil { sources = []; selectedID = "" }
+        #if SYNTHETIC_TEST
+        if fixtureBound {
+            pairedHost?.cancel()
+            pairedHost = nil
+        }
+        #endif
         fixtureBound = false
         frame = nil
         var failures = [message].compactMap { $0 }

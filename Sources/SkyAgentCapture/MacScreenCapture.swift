@@ -52,6 +52,19 @@ public final class MacScreenCapture {
         return content.displays.map { CaptureSource($0) } + content.windows.compactMap { CaptureSource($0) }
     }
 
+    /// Limit the host handoff to a single known source. Never materialize
+    /// display choices or unrelated window descriptions in the home model.
+    public func clickTargetSource(_ expectedID: String) async throws -> CaptureSource? {
+        guard expectedID.hasPrefix("window:") else { return nil }
+        let content = try await shareableContent()
+        guard let match = content.windows.first(where: { item in
+            guard let owner = item.owningApplication else { return false }
+            return "window:\(owner.processID):\(item.windowID)" == expectedID
+        }), match.title == "SkyAgent Synthetic Click", match.frame.size == CGSize(width: 640, height: 360)
+        else { return nil }
+        return CaptureSource(match)
+    }
+
     public func start(configuration: CaptureConfiguration, source: CaptureSource) async throws {
         guard session == nil else { throw CaptureError.sessionBusy }
 

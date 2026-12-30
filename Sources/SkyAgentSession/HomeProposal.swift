@@ -96,6 +96,7 @@ import SwiftUI
         review = staged
     }
 
+    var interruption: String? { lease?.cause?.rawValue }
     func remaining(_ item: ProposalReview) -> Double { max(0, 10 - (clock() - item.captured)) }
     var cooling: Bool { clock() < next }
 
@@ -187,7 +188,7 @@ import SwiftUI
             case .complete: Text("已核验 \(item.receipts.count)/\(model.steps.count) 步，模拟按键已释放。").foregroundStyle(.green)
             case .failed: Text("步骤验证失败，已中止。请关闭并重新规划。").foregroundStyle(.red)
             default:
-                Text("计划过期或已撤销。").foregroundStyle(.orange)
+                Text(model.interruption ?? (model.remaining(item) <= 0 ? "审核已超时" : "计划已撤销")).foregroundStyle(.orange)
                 if model.live {
                     Button("放弃旧计划，重新取帧") { model.revoke(paused: true) }
                 }

@@ -154,3 +154,17 @@ Remaining acceptance in one batch
 - Verify all four reviewed memory actions, missing or duplicate ACKs, stale observations, target movement, interruption and release. Require a new token after an eligible pre-submit replan. Never replay a submitted action with an uncertain outcome.
 - With a separately prepared signed benchmark pair, exercise the private handoff and zero-event reply. Check pin mismatch, stale trust, wrong source, overlay, focus loss, timeout, cancellation and helper exit. A foreground-changing confirmation must fail closed. Confirm whether a non-activating operator control is needed before enabling the handoff for operators.
 - Actual controller launch integration, system posting, native post-ACK frame timing and cross-process release are still unverified. No system route is enabled in Home.
+
+### Paired Home candidate (development only)
+
+The benchmark host now owns the fixture launch and the independent controller preflight. For the deferred acceptance pass use one clean checkout and the same artifact throughout.
+
+```sh
+SYNTHETIC_TEST=1 PAIRED_HOME=1 bash Scripts/build-app.sh release
+bash Scripts/build-pid-mouse.sh --verify-only
+open -n build/Benchmark/SkyAgent.app --args --controller-home
+```
+
+The build pins the fixture and controller before sealing the host. Rebuild the complete set together. Local ad hoc signatures do not guarantee retained macOS permission. A successful static check does not prove runtime trust. Normal Home has no such launch path. The paired path uses preflight only and keeps native posting locked in ClickTargetPolicy. No launch flag unlocks it.
+
+A nonactivating operator panel leaves the dedicated target in focus. Only one approved point is eligible. The fixture must echo the generation and approval with ARMED before the host rechecks and commits. Stop closes the channel. An uncertain commit forbids retry. SIMULATED requires zero events. Future native acceptance requires independent AX and post access, one matching down/up receipt and a newer captured blue marker at the same point within one host point. A neutral corner refresh keeps static frames changing independently of the marker. No scroll, typing or chord is delegated to this target. SyntheticPattern consent is never reused.

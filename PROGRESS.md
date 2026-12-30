@@ -250,3 +250,7 @@ Only Swift type checking passed. The signed controller must still provide authen
 Home and the isolated click adapter share a consumable reviewed dispatch. Pre-submit multi-target observation gaps can invalidate and rebuild the local suggestion once on the same source, preserving completed goals, budget and deadline. Pending and post-dispatch failures stop with a reconciliation warning. Signed ClickTarget attachment and zero-event pipe handling are isolated from SyntheticPattern. The controller preflight must be recent and independently provided by the benchmark host. There is no ordinary app launcher or enabled system delivery. The local visual fixture now shares the centroid and receipt verifier.
 
 Incremental action/session module compilation and app plus visual fixture type checking passed. No runtime regression, GUI, capture, cloud, signing, permission change or system event was run. See Docs/M4_LAB.md for batch acceptance and host handoff limitations.
+
+### Home integration draft after db47c2a
+
+Paired benchmark host and dedicated controller handshake connected in 32d55d2. Added neutral frame refresh, Home revocation reasons, separate preview and OCR counters and explicit feedback on rejected layout requests. Swift type checks for normal and benchmark paths and shell syntax only. Integrated tests, packaging, signing, permissions, real GUI, controller transport, delivery and post-receipt vision remain unverified for this candidate. Native posting locked. See Docs/TEST_PLAN.md and Docs/M4_LAB.md for the deferred pass.

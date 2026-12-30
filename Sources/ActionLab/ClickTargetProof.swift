@@ -64,10 +64,11 @@ public struct ClickTargetProofGate {
 
     public mutating func receive(_ line: Data, for ticket: UUID, at now: Date) {
         guard state == .waiting else { return }
-        guard approval == ticket, line.count <= 100,
+        guard approval == ticket, line.count <= 110,
               (0...2).contains(now.timeIntervalSince(submitted)) else { state = .uncertain; return }
         func exact(_ suffix: String) -> Bool {
-            line == Data((generation.uuidString + " " + suffix + "\n").utf8)
+            let token = mode == .localWindow ? "" : approval.uuidString + " "
+            return line == Data((generation.uuidString + " " + token + suffix + "\n").utf8)
         }
         if exact("DENIED 0 0") { state = .denied; return }
         switch mode {

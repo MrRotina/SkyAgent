@@ -34,7 +34,12 @@ import SkyAgentFlashKit
     }
 
     func poll() {
-        guard let lease = active, let sample = feed?.current() else { stop(); return }
+        guard let lease = active else { stop(); return }
+        guard let sample = feed?.current() else {
+            lease.revoke(lease.lossCause?() ?? .detached)
+            stop()
+            return
+        }
         lease.observe(epoch: sample.epoch, redLeft: try? SyntheticPatternCheck.redOnLeft(sample.image),
                       arrival: sample.arrival, now: ProcessInfo.processInfo.systemUptime)
     }

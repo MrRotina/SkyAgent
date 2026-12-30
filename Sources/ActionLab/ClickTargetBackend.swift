@@ -4,7 +4,7 @@ import Foundation
 /// come from a trusted host and its controller, never from OCR or a model reply.
 @MainActor final class ClickTargetSession {
     enum Route { case memory, system }
-    enum State { case idle, review, pending, simulated, blocked, stopped }
+    enum State { case idle, review, pending, simulated, verifiedNative, blocked, stopped }
 
     struct Snapshot: Equatable {
         let pid: Int32
@@ -43,7 +43,7 @@ import Foundation
 
     struct Feedback {
         let request: Request
-        let receipt: BoardTask.Receipt
+        let receipt: BoardTask.Receipt?
     }
 
     private let board = BoardTask()
@@ -62,8 +62,15 @@ import Foundation
         self.sample = sample
     }
 
+    private var supported: Bool {
+        if route == .system {
+            return ClickTargetPolicy.nativeEnabled && (backend as? ClickTargetChannel)?.native == true
+        }
+        return (backend as? ClickTargetChannel)?.native != true
+    }
+
     private func live(_ target: Snapshot) -> Bool {
-        guard route == .memory, state == .review || state == .pending,
+        guard supported, state == .review || state == .pending,
               !Task.isCancelled, let current = sample(), current == target,
               current.eligible(at: Date()) else { return false }
         return state == .review || state == .pending
@@ -72,7 +79,7 @@ import Foundation
     /// Pin before review. Never retrofit a workspace approval or a multi-action plan.
     func stage(_ steps: [BoardTask.ReviewedStep], observed: Snapshot) {
         guard state == .idle else { return }
-        guard route == .memory, observed.eligible(at: Date()), steps == [observed.step],
+        guard supported, observed.eligible(at: Date()), steps == [observed.step],
               case let .click(x,y) = observed.step else { block(); return }
         state = .review
         guard live(observed), board.proposeMarker(board: board.boardID, x: x, y: y, scroll: nil,
@@ -89,11 +96,19 @@ import Foundation
         pending = nil
         state = .pending
         guard live(request.target), let reply = await backend.submit(request, board: board),
-              state == .pending, live(request.target), reply.request == request,
-              reply.receipt == board.lastReceipt, reply.receipt.approval == request.approval,
-              reply.receipt.board == request.board, reply.receipt.step == .click,
-              reply.receipt.revision == 1, board.phase == .complete, board.released
+              state == .pending, reply.request == request, board.released
         else { block(); return }
+        if route == .system {
+            guard supported, let channel = backend as? ClickTargetChannel, channel.verifiedNative,
+                  channel.live(), reply.receipt == nil, board.lastReceipt == nil else { block(); return }
+            feedback = reply
+            state = .verifiedNative
+            return
+        }
+        guard live(request.target), let receipt = reply.receipt,
+              receipt == board.lastReceipt, receipt.approval == request.approval,
+              receipt.board == request.board, receipt.step == .click,
+              receipt.revision == 1, board.phase == .complete else { block(); return }
         feedback = reply
         state = .simulated
     }
@@ -111,8 +126,7 @@ import Foundation
     }
 }
 
-/// No event sender or controller launcher. Only the memory board can produce
-/// the receipt accepted above. Native feedback requires a separate future gate.
+/// Simulated and signed receipts are deliberately non-interchangeable.
 @MainActor protocol ClickTargetBackend: AnyObject {
     func submit(_ request: ClickTargetSession.Request, board: BoardTask) async -> ClickTargetSession.Feedback?
     func cancel()
