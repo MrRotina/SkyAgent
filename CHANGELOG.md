@@ -2,6 +2,8 @@
 
 ## M5 offline tasks (partial)
 
+- Added a local synthetic workbench with live Vision, per-step memory receipts, target-change cancellation and explicit recovery. The separate system controller remains locked.
+
 - Put offline task entry on the home screen. Group lab shortcuts and diagnostics under 开发者模式 while retaining explicit plan review and stop controls.
 
 - Connect the dedicated synthetic change detector to reviewed mock plans. Add an optional one-use verified synthetic color match gate verified in the release GUI.

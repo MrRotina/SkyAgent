@@ -70,9 +70,9 @@ For an offline, reviewed visual plan try `visual blue 3 B` in `Scripts/run-sessi
 
 The [visual proposal CLI](Docs/VISUAL_CLI.md) supports an offline rehearsal and a separately enabled, one-request synthetic vision test. It defaults to suggestion-only review, with no system input.
 
-### Home visual review · draft GUI checklist
+### Home visual review · extended GUI checklist
 
-Use an unlocked Mac and the release build from this branch. This checklist remains pending. No recording, permissions, credentials or live provider are needed.
+Use an unlocked Mac and the release build from this branch. The four-step example passed. See Docs/TEST_PLAN.md for the verified subset. No recording, permissions, credentials or live provider are needed.
 
 1. Launch with capture idle. Confirm developer controls are hidden. Click 视觉示例 and check that it fills an empty input without submitting. Click 生成计划.
 2. Check the offline 320 × 160 board notice, ten-second lifetime, current step and four proposed actions for `visual blue 3 B`. Expect (239, 79), three lines at that point, B and Shift+Right for 100 ms. This local integer centroid differs from the separate live CLI trial. No step should run on open.
@@ -93,4 +93,4 @@ For live reviews choose 读取新帧并审核 after the sheet opens. This avoids
 
 Choose **启动合成工作台** on Home to start the dedicated synthetic window. With screen recording already authorized, enter `点击 搜索 输入 A`, `点击 搜索 输入 B 选中`, `点击 详情 滚动 3` or `点击 筛选`. Choose **生成计划**, then **读取新观察**. Review the target and confirm each simulated step separately. **停止** cancels the plan. **停止采集** also ends capture.
 
-Only SEARCH, FILTER and DETAILS in the dedicated fixture are eligible. The local planner uses Vision observations and a bounded command grammar. It permits scroll counts 1–8 and sample text A or B in SEARCH. The optional selection step simulates Shift+Right. All effects stay on a disposable memory board. No cloud call or system input is involved in this path.
+Only SEARCH, FILTER and DETAILS in the dedicated fixture are eligible. The local planner uses Vision observations and a bounded command grammar. It permits scroll counts 1–8 and sample text A or B in SEARCH. The optional selection step simulates Shift+Right. All effects stay on a disposable memory board. The default is local-only. Choosing optional DeepSeek review makes a separate per-request consent available for the synthetic layout, without a screenshot. This path never sends system input. If a label disappears, check the interruption message and reposition only when offered. Never repeat a step with an unknown result.

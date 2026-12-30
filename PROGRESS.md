@@ -262,3 +262,7 @@ After af3cf7d, Home checks remaining actions against the operator scope, planner
 ### Draft candidate for grouped acceptance
 
 7c18e08 binds the paired controller to explicit two-phase consent and live peer identity. Home adds per-task optional layout review, window pause with teardown, fresh restart, cancellation during startup, and clearer refusal messages. Normal and benchmark Swift type checks passed along with controller and target type checks. No build, signing, GUI, cloud or input verification performed. Native delivery remains locked. See Docs/M4_LAB.md and Docs/TEST_PLAN.md.
+
+### PR 31 — Home and local workbench GUI accepted
+
+Release 86980a6 passed the grouped Home checks with dedicated live capture, two 2/2 reviewed memory tasks, movement invalidation, pause, explicit recovery, stop during verification, cleanup and an idle 4/4 example. Intermittent label loss may require fresh review. See Docs/TEST_PLAN.md for measurements and remaining cases. The separately signed controller lacks independent AX and posting access. Real system delivery stays disabled and unverified. This milestone covers local review only.
