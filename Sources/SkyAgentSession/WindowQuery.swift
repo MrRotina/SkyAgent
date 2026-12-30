@@ -36,7 +36,10 @@ public struct WindowQuery {
         var names = [Selector]()
         var goals = [WorkspaceGoal]()
         let aliases: [WorkspaceReading.Label] = [.first, .second, .third, .fourth]
-        for clause in text.components(separatedBy: "；") {
+        let prefix = "从左到右："
+        let spatial = text.hasPrefix(prefix)
+        let body = spatial ? String(text.dropFirst(prefix.count)) : text
+        for clause in body.components(separatedBy: "；") {
             let pieces = clause.trimmingCharacters(in: .whitespaces).components(separatedBy: "「")
             guard pieces.count == 2, pieces[0].hasPrefix("点击"),
                   let zone = Zone(rawValue: String(pieces[0].dropFirst(2))) else { return nil }
@@ -63,12 +66,13 @@ public struct WindowQuery {
             names.append(.init(name: name, zone: zone, alias: slot))
             goals.append(WorkspaceGoal(slot: slot, intent: intent))
         }
-        guard let program = WorkspaceProgram(windowGoals: goals) else { return nil }
+        if spatial && (goals.count < 2 || goals.contains(where: { $0.intent != .click })) { return nil }
+        guard let program = WorkspaceProgram(windowGoals: goals, spatial: spatial) else { return nil }
         self.program = program
         selectors = names
     }
 
-    private static func normalized(_ input: String) -> String? {
+    static func normalized(_ input: String) -> String? {
         guard input.utf8.count <= 96 else { return nil }
         let value = input.trimmingCharacters(in: .whitespaces).precomposedStringWithCanonicalMapping
         guard (1...32).contains(value.count),

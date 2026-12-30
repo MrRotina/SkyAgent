@@ -106,3 +106,9 @@ Select a window, switch on **仅本次启用文字定位**, choose the upper or 
 Enter complete, case-sensitive OCR labels inside 「」. Examples include `点击「REPORT」；点击「ARCHIVE」滚动2行` and `点击右侧「项目 7」`. Qualifiers 左侧, 右侧, 上方 and 下方 refer to the whole window. Use a full-width semicolon to separate goals. Limits are four targets and eight simulated steps, scroll 1–8 lines, test input A or B, optional 选中. Avoid secrets or sensitive labels. Matching uses one OCR region per label, up to 32 letters, digits, spaces or simple punctuation (-_./). Ambiguity blocks approval.
 
 Review the window number, normalized position and steps. Every confirmation changes only a memory board. The selected app receives no input. Feedback verifies the board receipt and a later observation of the target, not a change in the selected application. Quoted goals cannot use cloud advice or task persistence.
+
+### Ground a request in the currently visible labels
+
+With a local window task active, enter a short instruction using exact visible labels, for example `请先在 REPORT 输入 B 并选中，然后到 ARCHIVE 向下翻三行，最后查看 HOME`. For explicit spatial ordering, try `请从左到右依次点击 REPORT、HOME 和 ARCHIVE`. The workbench also offers **视觉示例 → 按当前画面理解** when the input is empty.
+
+This local interpreter recognizes a bounded Chinese vocabulary, names of at least two characters and one to four visible targets. It has no open-ended language model. Missing, overlapping or unsupported instructions stop before planning. For duplicates specify a side, or use the quoted form for an exact selector. Only anonymous slots, bounded intents and the permitted geometry enter the layout provider. Confirm each simulated action individually. Position changes can invalidate an approval. Previously verified goals are never reordered or replayed.

@@ -149,6 +149,21 @@ final class CaptureViewModel: ObservableObject {
         }
     }
 
+    var instructionResolver: WindowInstruction.Resolver? {
+        guard let feed = windowQueryFeed else { return nil }
+        return { [weak self] text in
+            guard let snapshot = self?.pipeline?.snapshot(), let observation = snapshot.observation,
+                  observation.elements.count <= 64 else { throw WindowInstruction.Failure.stale }
+            // Ground only against the observation used for extraction, not
+            // a newer OCR result arriving during parsing.
+            return try WindowInstruction(text: text, labels: observation.elements.map { $0.text }, feed: { query in
+                guard let reading = feed(query),
+                      reading.matches(sequence: snapshot.completed, timestamp: observation.timestamp) else { return nil }
+                return reading
+            })
+        }
+    }
+
     func workspaceReading() -> WorkspaceReading? {
         guard workspaceActive, synthetic.id == selectedID else { return nil }
         return readObservation(nil)

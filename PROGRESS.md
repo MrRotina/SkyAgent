@@ -288,3 +288,7 @@ Home supports visible-label and left-of conditions for the dedicated workspace. 
 ### Local named-window planning
 
 Home now accepts per-capture local text targeting with explicit half-window selection. Exact user selectors map to opaque slots before layout planning. The local provider and memory execution use the existing reviewed plan, generation, interruption and receipt checks. No direct cloud advice, raw screen transfer or real input is available to this task. Two offscreen Vision layouts passed 3/3 steps each. See Docs/TEST_PLAN.md for negative cases, remaining live GUI acceptance and separate controller requirements.
+
+### Grounded instructions
+
+Candidate 00bda18 binds a bounded local Chinese request to the currently observed window generation, turns visible target mentions into anonymous goals, and reuses the provider-independent typed layout and memory review flow. Offscreen Vision and injected-provider tests passed. Release built and signature verified. Live GUI blocked by the locked Mac. No system input, cloud calls or credential access. See Docs/TEST_PLAN.md for the pending pass.
