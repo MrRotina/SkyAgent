@@ -103,7 +103,26 @@ final class CaptureViewModel: ObservableObject {
         }
     }
 
+    private weak var markerLease: MarkerLease?
+
+    func bindMarker() -> MarkerLease? {
+        markerLease?.revoke()
+        guard state == .running, !exiting, synthetic.active, synthetic.id == selectedID,
+              selectedID.hasPrefix("window:"), let frame = frame,
+              let left = try? SyntheticPatternCheck.redOnLeft(frame.image) else { return nil }
+        let generation = epoch
+        let lease = MarkerLease(epoch: generation, redLeft: left, arrival: frame.receivedUptime) { [weak self] in
+            guard let self = self else { return false }
+            return self.state == .running && !self.exiting && self.epoch == generation &&
+                self.synthetic.active && self.synthetic.id == self.selectedID
+        }
+        markerLease = lease
+        return lease
+    }
+
     private func revokeFrame() {
+        markerLease?.revoke()
+        markerLease = nil
         pairReview.revoke()
         matchedFrame = nil
         epoch = UUID()
@@ -235,6 +254,11 @@ final class CaptureViewModel: ObservableObject {
         guard state == .running, !exiting else { return }
         if let latest = capture.takeLatestFrame() {
             latency.record(milliseconds: max(0, Date().timeIntervalSince(latest.capturedAt)) * 1000)
+            let tick = ProcessInfo.processInfo.systemUptime
+            if let lease = markerLease, lease.valid(tick) {
+                lease.observe(epoch: epoch, redLeft: try? SyntheticPatternCheck.redOnLeft(latest.image),
+                              arrival: latest.receivedUptime, now: tick)
+            }
             frame = latest
         }
         let now = ProcessInfo.processInfo.systemUptime

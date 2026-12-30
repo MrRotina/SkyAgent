@@ -184,3 +184,7 @@ In `Scripts/run-session.sh interactive`, use `visual click red` for one click or
 ## Draft home · variable-length visual review
 
 The home field now accepts the same offline short goals as the console. The reviewed total follows the accepted plan. `Scripts/run-session.sh home-short` verified one and two receipts, coordinate previews, pause and fresh tokens, approval gating, expiry, invalid count and four-step routing. At code checkpoint 1b2d242 (remote 29d25ed), the isolated arm64 release build and strict ad hoc signature verification passed. The recorded home-short results above cover the same source tree. No app was launched. GUI checks remain pending in README.
+
+## Draft home · selected synthetic preview
+
+Code 05db34f passed isolated arm64 release build and strict signature verification. The live-marker session test injected color metadata and checked missing feed, eight revocation paths, mirrored placement, two independent receipts across updates and queued revocation. The app samples only the dedicated helper while a lease is active. No cloud request or native action. GUI and actual capture integration remain unverified. PID fixture signatures and target pin passed static checks. No new standalone permission result or mouse delivery.

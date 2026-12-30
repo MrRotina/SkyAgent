@@ -16,7 +16,7 @@ struct CaptureView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TaskComposer(home: $home, feed: { [weak model] in model?.taskReading() },
+            TaskComposer(home: $home, marker: { [weak model] in model?.bindMarker() }, feed: { [weak model] in model?.taskReading() },
                          claim: { [weak model] in model?.claimSyntheticMatch() },
                          stopCapture: model.canStop ? { [weak model] in model?.stop() } : nil)
             Divider()

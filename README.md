@@ -82,3 +82,7 @@ Use an unlocked Mac and the release build from this branch. This checklist remai
 6. Verify 检查 2 still opens the legacy task path. Toggle 开发者模式 to check the separate diagnostics. Leave capture idle and close the panel.
 7. With capture idle, enter `visual click red`. Verify one preview step at (79, 79), no action before confirmation and 1/1 after approval.
 8. Enter `visual scroll blue 3`. Verify exactly two steps at (239, 79). Confirm the click, pause and replan. Check that the first approval does not carry over. Approve each fresh step separately and expect 2/2 after scrolling three lines. No typing or chord should appear.
+
+### Dedicated preview to memory board · pending operator check
+
+With no capture, `visual live click red` must refuse to plan. In developer mode start only 专用合成采集 at 640 or 960 width. Enter `visual live scroll blue 3`. Verify the preview side agrees with the blue half, then review each step on the in-memory board. Expect two receipts if the colors stay stable. Repeat without approving and wait for the next color reversal or use 停止采集. The old review must become unusable. A reversal between sampled preview frames may go unseen. Only the red/blue ordering is mapped to synthetic markers. These coordinates cannot target a desktop window.

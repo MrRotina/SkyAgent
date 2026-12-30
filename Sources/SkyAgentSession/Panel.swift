@@ -33,14 +33,16 @@ public struct TaskHome {
 @MainActor public struct TaskComposer: View {
     @State private var reviewingBoard = false
     @Binding private var home: TaskHome
+    let marker: MarkerSource
     let feed: SyntheticFeed
     let claim: @MainActor () -> SyntheticFeed?
     let stopCapture: (@MainActor () -> Void)?
 
-    public init(home: Binding<TaskHome>, feed: @escaping SyntheticFeed,
+    public init(home: Binding<TaskHome>, marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
                 claim: @escaping @MainActor () -> SyntheticFeed?,
                 stopCapture: (@MainActor () -> Void)?) {
         self._home = home
+        self.marker = marker
         self.feed = feed
         self.claim = claim
         self.stopCapture = stopCapture
@@ -72,7 +74,7 @@ public struct TaskHome {
         }
         .sheet(item: $home.request) { item in
             if item.visual {
-                HomeProposalPanel(goal: item.text, stopCapture: stopCapture)
+                HomeProposalPanel(goal: item.text, marker: marker, stopCapture: stopCapture)
             } else {
                 TaskPanel(feed: feed, claim: claim, initial: item.text,
                           diagnostics: home.diagnostics, stopCapture: stopCapture)

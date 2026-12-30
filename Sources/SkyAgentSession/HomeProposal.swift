@@ -10,12 +10,15 @@ import SwiftUI
     @Published private(set) var message = ""
     private(set) var steps = [String]()
     private let clock: () -> TimeInterval
+    private let marker: MarkerSource
+    private var lease: MarkerLease?
     private var next = 0.0
     private(set) var paused = false
     private var retired: ProposalReview?
 
-    init(_ goal: String, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+    init(_ goal: String, marker: @escaping MarkerSource = { nil }, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.goal = goal
+        self.marker = marker
         self.clock = clock
         rebuild()
     }
@@ -24,15 +27,31 @@ import SwiftUI
         guard review == nil, retired?.draining != true, retired?.released != false else { return }
         paused = false
         retired = nil
-        let board = BoardTask(clock: clock)
-        let frame = VisualFixture(source: board.boardID, time: clock())
-        if let short = ProposalReview(goal: goal, frame: frame, board: board, clock: clock,
+        let live = goal.hasPrefix("visual live ")
+        let command = live ? "visual " + goal.dropFirst("visual live ".count) : goal
+        if live {
+            guard goal.utf8.count <= 32, command.hasPrefix("visual click ") || command.hasPrefix("visual scroll "),
+                  let source = marker(), source.valid(clock()) else {
+                message = "请使用 visual live click red 或 visual live scroll blue 3，并先启动专用合成采集（640 或 960）。"
+                return
+            }
+            lease = source
+        }
+        let binding = { [lease, clock] in lease?.valid(clock()) ?? true }
+        let board = BoardTask(current: binding, clock: clock)
+        let frame = VisualFixture(source: board.boardID, time: clock(), mirrored: lease?.redLeft == false)
+        if let short = ProposalReview(goal: command, frame: frame, board: board, clock: clock, attached: binding,
                                       preview: { x, y, lines in
             steps = ["点击 (\(x), \(y))"]
             if let n = lines { steps.append("在该点滚动 \(n) 行") }
         }) {
             message = ""
             review = short
+            return
+        }
+        if live {
+            lease?.revoke()
+            message = "合成窗口任务无效，请核对颜色或滚动行数。"
             return
         }
         guard goal.utf8.count <= 32, let request = VisualRequest(goal, frame: frame),
@@ -61,6 +80,8 @@ import SwiftUI
     }
 
     func revoke(paused: Bool) {
+        lease?.revoke()
+        lease = nil
         if let item = review {
             item.stop()
             retired = item
@@ -76,9 +97,9 @@ import SwiftUI
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: HomeProposal
     let stopCapture: (@MainActor () -> Void)?
-    init(goal: String, stopCapture: (@MainActor () -> Void)?) {
+    init(goal: String, marker: @escaping MarkerSource, stopCapture: (@MainActor () -> Void)?) {
         self.stopCapture = stopCapture
-        _model = StateObject(wrappedValue: HomeProposal(goal))
+        _model = StateObject(wrappedValue: HomeProposal(goal, marker: marker))
     }
 
     var body: some View {
@@ -114,6 +135,9 @@ import SwiftUI
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(model.goal).font(.headline)
+            if model.goal.hasPrefix("visual live ") {
+                Text("专用合成窗口 · 仅将色块左右位置映射到模拟画板，换色即撤销。").font(.caption)
+            }
             ForEach(model.steps.indices, id: \.self) { i in
                 Label(model.steps[i], systemImage: i < item.receipts.count ? "checkmark.circle.fill" :
                         i == item.receipts.count ? "arrow.right.circle" : "circle")
