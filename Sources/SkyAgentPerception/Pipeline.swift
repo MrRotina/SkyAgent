@@ -46,8 +46,11 @@ public final class PerceptionPipeline: @unchecked Sendable {
     private var result = PerceptionSnapshot()
     private let overrideRead: ((CGImage) throws -> [TextRegion])?
 
-    public convenience init(rate: Int, masked: [CGRect]) {
+    private var refineLocalLabels = false
+
+    public convenience init(rate: Int, masked: [CGRect], refineLocalLabels: Bool = false) {
         self.init(rate: rate, masked: masked, read: nil)
+        self.refineLocalLabels = refineLocalLabels
     }
 
     init(rate: Int, masked: [CGRect], read: ((CGImage) throws -> [TextRegion])?) {
@@ -104,9 +107,12 @@ public final class PerceptionPipeline: @unchecked Sendable {
                 lock.unlock()
                 guard !stopped else { return nil }
                 do {
-                    let items = try (overrideRead ?? reader.read)(safe)
+                    var items = filter.filter(try (overrideRead ?? reader.read)(safe))
+                    if refineLocalLabels && overrideRead == nil {
+                        items = try reader.refine(items, in: safe)
+                    }
                     return ScreenObservation(timestamp: input.timestamp,
-                        elements: filter.filter(items), changedRegions: detector.changes(safe),
+                        elements: items, changedRegions: detector.changes(safe),
                         latencyMS: max(0, ProcessInfo.processInfo.systemUptime - input.arrival) * 1000)
                 } catch { return nil }
             }

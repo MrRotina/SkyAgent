@@ -26,7 +26,7 @@ public struct TaskHome {
     mutating func submit() {
         guard canSubmit else { return }
         // Forward the exact input to the existing strict parser.
-        request = Request(text: input, allowsLayoutAdvice: offerAdvisor && WorkspaceProgram.handles(input))
+        request = Request(text: input, allowsLayoutAdvice: offerAdvisor && !WindowQuery.handles(input) && WorkspaceProgram.handles(input))
         offerAdvisor = false
         input = ""
     }
@@ -42,17 +42,19 @@ public struct TaskHome {
     @Binding private var home: TaskHome
     let workbenchActive: Bool
     let workspace: WorkspaceFeed
+    let windowFeed: WindowQuery.Feed?
     let marker: MarkerSource
     let feed: SyntheticFeed
     let claim: @MainActor () -> SyntheticFeed?
     let stopCapture: (@MainActor () -> Void)?
 
-    public init(home: Binding<TaskHome>, workbenchActive: Bool = false, workspace: @escaping WorkspaceFeed, marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
+    public init(home: Binding<TaskHome>, workbenchActive: Bool = false, workspace: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
                 claim: @escaping @MainActor () -> SyntheticFeed?,
                 stopCapture: (@MainActor () -> Void)?) {
         self._home = home
         self.workbenchActive = workbenchActive
         self.workspace = workspace
+        self.windowFeed = windowFeed
         self.marker = marker
         self.feed = feed
         self.claim = claim
@@ -62,9 +64,9 @@ public struct TaskHome {
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label(workbenchActive ? "工作台任务" : "离线任务", systemImage: "checklist").font(.title3.bold())
+                Label(workbenchActive ? "工作台任务" : windowFeed != nil ? "窗口任务 · 仅模拟" : "离线任务", systemImage: "checklist").font(.title3.bold())
                 #if canImport(SkyAgentFlashKit)
-                if workbenchActive {
+                if workbenchActive && !WindowQuery.handles(home.input) {
                     Picker("建议", selection: $home.offerAdvisor) {
                         Text("仅本地").tag(false)
                         Text("可选 DeepSeek 核对").tag(true)
@@ -74,6 +76,9 @@ public struct TaskHome {
                 Spacer()
                 if home.diagnostics { Button("合成窗口四步模拟") { reviewingBoard = true } }
                 Menu("视觉示例") {
+                    if windowFeed != nil {
+                        Button("按窗口文字定位") { home.input = "点击「SEARCH」；点击「FILTER」滚动2行" }
+                    }
                     Button("搜索、筛选并查看详情") { home.input = "先搜索 B，再筛选，最后查看详情并滚动 3 行" }
                     Button("等待画面变化") { home.input = "当详情在搜索左侧时查看详情，然后当筛选可见时筛选" }
                     Button("按画面位置选择") { home.input = "从左到右点击搜索、筛选、详情" }
@@ -83,14 +88,16 @@ public struct TaskHome {
                 Button("任务与存档") { home.openArchive() }
             }
             HStack {
-                TextField("搜索 A，然后筛选，最后查看详情", text: $home.input)
+                TextField(windowFeed != nil && !workbenchActive ? "点击「完整文字」；点击右侧「列表」滚动2行" : "搜索 A，然后筛选，最后查看详情", text: $home.input)
                     .accessibilityLabel("离线任务指令")
                     .onSubmit { home.submit() }
                 Button("生成计划") { home.submit() }
                     .buttonStyle(.borderedProminent)
                     .disabled(!home.canSubmit)
             }.controlSize(.large)
-            Text(workbenchActive && home.offerAdvisor
+            Text(WindowQuery.handles(home.input) || (windowFeed != nil && !workbenchActive)
+                 ? "按完整文字本地定位。只模拟，不发送窗口内容或系统输入。"
+                 : workbenchActive && home.offerAdvisor
                  ? "仍由本地规划。核对仅限合成布局，每次发送需另行确认，不发送原图。"
                  : "仅使用合成样本和模拟画板。生成计划后需确认，再逐步执行。")
                 .font(.callout).foregroundStyle(.secondary)
@@ -100,8 +107,8 @@ public struct TaskHome {
             BoardReviewPanel(feed: feed, stopCapture: stopCapture)
         }
         .sheet(item: $home.request) { item in
-            if WorkspaceProgram.handles(item.text) {
-                WorkspacePanel(goal: item.text, feed: workspace, stopCapture: stopCapture,
+            if WindowQuery.handles(item.text) || WorkspaceProgram.handles(item.text) {
+                WorkspacePanel(goal: item.text, feed: workspace, windowFeed: windowFeed, stopCapture: stopCapture,
                                allowsLayoutAdvice: workbenchActive && item.allowsLayoutAdvice)
             } else if item.visual {
                 HomeProposalPanel(goal: item.text, marker: marker, stopCapture: stopCapture)

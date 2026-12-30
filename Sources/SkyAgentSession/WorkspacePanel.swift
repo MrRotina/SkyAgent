@@ -8,15 +8,15 @@ import SwiftUI
     private let allowsLayoutAdvice: Bool
     private let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
-    init(goal: String, feed: @escaping WorkspaceFeed, stopCapture: (@MainActor () -> Void)?, allowsLayoutAdvice: Bool = false) {
-        self.allowsLayoutAdvice = allowsLayoutAdvice
-        _review = StateObject(wrappedValue: WorkspaceReview(goal, feed: feed))
+    init(goal: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, stopCapture: (@MainActor () -> Void)?, allowsLayoutAdvice: Bool = false) {
+        self.allowsLayoutAdvice = allowsLayoutAdvice && !WindowQuery.handles(goal)
+        _review = StateObject(wrappedValue: WorkspaceReview(goal, feed: feed, windowFeed: windowFeed))
         self.stopCapture = stopCapture
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("合成工作台 · 本地识别", systemImage: "viewfinder").font(.title2.bold())
+            Label(review.namedWindow ? "选定窗口 · 仅本地文字定位" : "合成工作台 · 本地识别", systemImage: "viewfinder").font(.title2.bold())
             Text("仅模拟操作。画板回执与新帧中的目标位置分别核验，不会改变窗口内容。")
                 .foregroundStyle(.secondary)
             ScrollView {
@@ -38,6 +38,7 @@ import SwiftUI
                     }
                     if let number = review.observationNumber {
                         Text("本地观察 #\(number) · 位置示意").font(.caption).foregroundStyle(.secondary)
+                        if let location = review.location { Text(location).font(.caption) }
                         WorkspaceMap(anchors: review.anchors, focus: review.focus)
                     }
                     if !review.evidence.isEmpty {

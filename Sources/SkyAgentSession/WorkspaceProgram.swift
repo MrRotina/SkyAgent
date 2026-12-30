@@ -56,6 +56,15 @@ struct WorkspaceProgram {
         ["当", "从左到右点击", "点击", "先", "搜索", "筛选", "查看", "打开", "详情", "查找", "在搜索框", "选择"].contains { text.hasPrefix($0) }
     }
 
+    init?(windowGoals: [WorkspaceGoal]) {
+        guard (1...4).contains(windowGoals.count), windowGoals.allSatisfy({ $0.label.isSlot }) else { return nil }
+        goals = windowGoals
+        conditions = Array(repeating: nil, count: goals.count)
+        byPosition = false
+        actionCount = goals.reduce(0) { $0 + $1.actionCount }
+        guard actionCount <= 8 else { return nil }
+    }
+
     init?(_ input: String) {
         guard input.utf8.count <= 300, !input.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
         else { return nil }
@@ -172,7 +181,7 @@ extension WorkspaceGoal {
         switch intent {
         case .click: return label.title
         case .scroll(let lines): return label.title + " · 滚动 \(lines) 行"
-        case .enter(let sample, let select): return "搜索 · 输入 " + sample + (select ? " · 选中" : "")
+        case .enter(let sample, let select): return label.title + " · 输入 " + sample + (select ? " · 选中" : "")
         }
     }
 }
@@ -189,7 +198,12 @@ struct LayoutRequest {
 
     init(reading: WorkspaceReading, program: WorkspaceProgram, index: Int, prior: [WorkspaceReceipt],
          capabilities: Set<ReviewedTool> = ReviewedTool.memory) {
-        self.reading = reading
+        // Window identity stays with the local review and execution checks.
+        // The provider receives aliases, geometry and opaque task/frame IDs.
+        self.reading = program.goals.contains(where: { $0.label.isSlot })
+            ? WorkspaceReading(source: reading.source, sequence: reading.sequence, timestamp: reading.timestamp,
+                losses: 0, regions: reading.regions.filter { $0.label.isSlot })
+            : reading
         self.program = program
         self.index = index
         self.prior = prior

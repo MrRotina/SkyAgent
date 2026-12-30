@@ -98,3 +98,11 @@ In **视觉示例 → 等待画面变化**, try `当详情在搜索左侧时查�
 For a local multi-step goal such as `当搜索可见时搜索 B 并选中`, choose **暂停** after the first verified step. Choose **重新定位并审核** after another observation. A second fresh observation must corroborate the same position and context before a new approval is offered. Stop, uncertain delivery, changed targets or elapsed deadlines prevent resuming a partial goal. This is in-memory simulation only.
 
 Only SEARCH, FILTER and DETAILS in the dedicated fixture are eligible. The local planner uses Vision observations and a bounded command grammar. It permits scroll counts 1–8 and sample text A or B in SEARCH. The optional selection step simulates Shift+Right. All effects stay on a disposable memory board. The default is local-only. Choosing optional DeepSeek review makes a separate per-request consent available for the synthetic layout, without a screenshot. This path never sends system input. If a label disappears, check the interruption message and reposition only when offered. Never repeat a step with an unknown result.
+
+### Local text targets in one selected window
+
+Select a window, switch on **仅本次启用文字定位**, choose the upper or lower half to read and start capture. The other half remains masked for perception. Window tasks use local OCR at 2 Hz. This switch starts off, is consumed at startup and does not follow a source change. The window image send path is unavailable during this mode. The preview still shows the original window. For offline practice use **启动合成工作台** and try `点击「SEARCH」；点击「FILTER」滚动2行`.
+
+Enter complete, case-sensitive OCR labels inside 「」. Examples include `点击「REPORT」；点击「ARCHIVE」滚动2行` and `点击右侧「项目 7」`. Qualifiers 左侧, 右侧, 上方 and 下方 refer to the whole window. Use a full-width semicolon to separate goals. Limits are four targets and eight simulated steps, scroll 1–8 lines, test input A or B, optional 选中. Avoid secrets or sensitive labels. Matching uses one OCR region per label, up to 32 letters, digits, spaces or simple punctuation (-_./). Ambiguity blocks approval.
+
+Review the window number, normalized position and steps. Every confirmation changes only a memory board. The selected app receives no input. Feedback verifies the board receipt and a later observation of the target, not a change in the selected application. Quoted goals cannot use cloud advice or task persistence.

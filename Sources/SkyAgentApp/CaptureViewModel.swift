@@ -22,7 +22,14 @@ final class CaptureViewModel: ObservableObject {
     @Published private(set) var metrics = CaptureMetrics()
 
     @Published private(set) var sources: [CaptureSource] = []
-    @Published private(set) var selectedID = ""
+    @Published private(set) var selectedID = "" {
+        didSet { if oldValue != selectedID { localQueryRequested = false } }
+    }
+    @Published var localQueryRequested = false
+    private var localQuerySource: String?
+    var localQueryActive: Bool {
+        canPauseWindow && localQuerySource == selectedID && pipeline != nil
+    }
     @Published private(set) var refreshing = false
     @Published private var pausedWindow: CaptureSource?
     var paused: Bool { pausedWindow != nil && canConfigure }
@@ -59,6 +66,7 @@ final class CaptureViewModel: ObservableObject {
     private var workbenchEpoch = WorkspaceWindowEpoch()
 
     private func clearPerception() {
+        localQuerySource = nil
         workbenchEpoch = WorkspaceWindowEpoch()
         capture.frameSink = nil
         pipeline?.cancel()
@@ -124,22 +132,51 @@ final class CaptureViewModel: ObservableObject {
 
     var workspaceActive: Bool { synthetic.workspace && synthetic.active && canStop }
 
+    private func observationWindow() -> WorkspaceReading.Window? {
+        guard state == .running, !fixtureBound else { return nil }
+        if workspaceActive, synthetic.id == selectedID { return synthetic.workbenchWindow() }
+        guard localQueryActive else { return nil }
+        return SyntheticSource.selectedWindow(selectedID)
+    }
+
+    var windowQueryFeed: WindowQuery.Feed? {
+        guard workspaceActive || localQueryActive else { return nil }
+        let generation = epoch, id = selectedID
+        return { [weak self] query in
+            guard let self = self, self.epoch == generation, self.selectedID == id,
+                  self.workspaceActive || self.localQueryActive else { return nil }
+            return self.readObservation(query)
+        }
+    }
+
     func workspaceReading() -> WorkspaceReading? {
-        guard workspaceActive, state == .running, selectedID.hasPrefix("window:"),
-              synthetic.id == selectedID else { return nil }
-        let current = synthetic.workbenchWindow()
+        guard workspaceActive, synthetic.id == selectedID else { return nil }
+        return readObservation(nil)
+    }
+
+    private func readObservation(_ query: WindowQuery?) -> WorkspaceReading? {
+        let current = observationWindow()
         workbenchEpoch.observe(current, at: Date())
         guard let window = current,
               let snapshot = pipeline?.snapshot(), let reading = snapshot.observation,
               let generation = workbenchEpoch.source(for: reading.timestamp, now: Date()),
               let failures = capture.openConversionFailures, reading.elements.count <= 64 else { return nil }
+        let regions: [WorkspaceReading.Region]
+        if let query = query {
+            guard let matches = query.regions(reading.elements.map { ($0.text, $0.bounds, $0.confidence) })
+            else { return nil }
+            regions = matches
+        } else {
+            guard workspaceActive else { return nil }
+            regions = reading.elements.compactMap {
+                WorkspaceReading.Region(text: $0.text, bounds: $0.bounds, confidence: $0.confidence)
+            }
+        }
         return WorkspaceReading(source: generation, sequence: snapshot.completed, timestamp: reading.timestamp,
             losses: failures + UInt64(snapshot.failures + snapshot.replaced), window: window,
             counters: .init(overwritten: UInt64(capture.metrics().overwrites), conversions: failures,
                             replaced: UInt64(snapshot.replaced), failed: UInt64(snapshot.failures)),
-            regions: reading.elements.compactMap {
-                WorkspaceReading.Region(text: $0.text, bounds: $0.bounds, confidence: $0.confidence)
-            })
+            regions: regions)
     }
 
     func startSynthetic(workspace: Bool = false) {
@@ -292,7 +329,7 @@ final class CaptureViewModel: ObservableObject {
     }
 
     func prepareFrame() {
-        guard !fixtureBound, !synthetic.workspace, fixtureReview == nil else { return }
+        guard localQuerySource == nil, !fixtureBound, !synthetic.workspace, fixtureReview == nil else { return }
         if canConfigure { testing.resetSource(capturing: false); return }
         let generation = epoch
         guard canStop, selectedID.hasPrefix("window:"),
@@ -350,6 +387,7 @@ final class CaptureViewModel: ObservableObject {
 
     func refresh() {
         guard canConfigure else { return }
+        localQueryRequested = false
         refreshing = true
         Task { @MainActor in
             do {
@@ -428,9 +466,12 @@ final class CaptureViewModel: ObservableObject {
         lastMetricsUpdate = 0
         startupError = nil
         clearPerception()
-        if attached == nil && (local || ocrRate > 0) {
+        let named = localQueryRequested && attached == nil && !synthetic.active && selectedID.hasPrefix("window:")
+        localQueryRequested = false
+        if named { localQuerySource = selectedID }
+        if attached == nil && (local || named || ocrRate > 0) {
             let mask = CGRect(x: 0, y: !local && maskTop ? 0 : 0.5, width: 1, height: 0.5)
-            let worker = PerceptionPipeline(rate: local ? 2 : ocrRate, masked: [mask])
+            let worker = PerceptionPipeline(rate: (local || named) ? 2 : ocrRate, masked: [mask], refineLocalLabels: named)
             pipeline = worker
             capture.frameSink = { [weak worker] image, date, arrival in
                 worker?.offer(image, timestamp: date, arrival: arrival)
@@ -515,8 +556,8 @@ final class CaptureViewModel: ObservableObject {
         }
         let now = ProcessInfo.processInfo.systemUptime
         if now - lastMetricsUpdate >= 0.25 {
-            if workspaceActive {
-                let current = synthetic.workbenchWindow()
+            if workspaceActive || localQueryActive {
+                let current = observationWindow()
                 workbenchEpoch.observe(current, at: Date())
             }
             metrics = capture.metrics()

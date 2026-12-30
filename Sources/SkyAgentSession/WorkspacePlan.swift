@@ -4,16 +4,33 @@ import Foundation
 public struct WorkspaceReading {
     public enum Label: String {
         case search = "SEARCH", filter = "FILTER", details = "DETAILS"
+        case first, second, third, fourth
+        var isSlot: Bool {
+            switch self {
+            case .search, .filter, .details: return false
+            default: return true
+            }
+        }
         var title: String {
-            switch self { case .search: return "搜索"; case .filter: return "筛选"; case .details: return "详情" }
+            switch self { case .search: return "搜索"; case .filter: return "筛选"; case .details: return "详情"
+            case .first: return "目标一"
+            case .second: return "目标二"
+            case .third: return "目标三"
+            case .fourth: return "目标四"
+            }
         }
     }
     public struct Region {
         let label: Label
         let bounds: CGRect
         let confidence: Float
+        init(slot: Label, bounds: CGRect, confidence: Float) {
+            self.label = slot
+            self.bounds = bounds
+            self.confidence = confidence
+        }
         public init?(text: String, bounds: CGRect, confidence: Float) {
-            guard text.utf8.count <= 16, let label = Label(rawValue: text.uppercased()) else { return nil }
+            guard text.utf8.count <= 16, let label = Label(rawValue: text.uppercased()), !label.isSlot else { return nil }
             self.label = label
             self.bounds = bounds
             self.confidence = confidence
@@ -80,6 +97,11 @@ struct WorkspaceGoal: Equatable {
     enum Intent: Equatable { case click, scroll(Int), enter(String, Bool) }
     let label: WorkspaceReading.Label
     let intent: Intent
+
+    init(slot: WorkspaceReading.Label, intent: Intent) {
+        self.label = slot
+        self.intent = intent
+    }
 
     init?(_ text: String) {
         guard text.utf8.count <= 80 else { return nil }

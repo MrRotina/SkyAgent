@@ -54,7 +54,7 @@ struct CaptureView: View {
                 FixtureStatus(review: fixture)
             } else {
                 TaskComposer(home: $home, workbenchActive: model.workspaceActive, workspace: { [weak model] in model?.workspaceReading() },
-                             marker: { [weak model] in model?.bindMarker() }, feed: { [weak model] in model?.taskReading() },
+                             windowFeed: model.windowQueryFeed, marker: { [weak model] in model?.bindMarker() }, feed: { [weak model] in model?.taskReading() },
                              claim: { [weak model] in model?.claimSyntheticMatch() },
                              stopCapture: model.canStop ? { [weak model] in model?.stop() } : nil)
             }
@@ -92,6 +92,18 @@ struct CaptureView: View {
                 }
                 .disabled(model.sources.isEmpty || !(model.canConfigure || model.canStop))
             }
+            if model.canConfigure && model.selectedID.hasPrefix("window:") {
+                HStack {
+                    Toggle("仅本次启用文字定位", isOn: $model.localQueryRequested)
+                    if model.localQueryRequested {
+                        Picker("识别区域", selection: $model.maskTop) {
+                            Text("上半窗").tag(false)
+                            Text("下半窗").tag(true)
+                        }.frame(width: 170)
+                    }
+                    Spacer()
+                }
+            }
             if home.diagnostics && !model.workspaceActive && model.fixtureReview == nil {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -120,6 +132,9 @@ struct CaptureView: View {
             } else if model.workspaceActive {
                 Text("合成工作台 · 5 FPS · 本地 OCR 2 Hz · 仅模拟操作 · 下半屏已过滤")
                     .font(.callout).foregroundStyle(.secondary)
+            } else if model.localQueryActive {
+                Text("本地文字定位 · " + (model.maskTop ? "下半窗" : "上半窗") + " · 2 Hz · 仅内存模拟，已禁用选帧发送")
+                    .font(.callout).foregroundStyle(.secondary)
             } else if model.ocrRate > 0 {
                 Text("本地 OCR 已启用 · 感知遮罩仅用于识别，预览和选帧保留原图。")
                     .font(.callout).foregroundStyle(.orange)
@@ -135,10 +150,10 @@ struct CaptureView: View {
             }
 
             HStack {
-                Label(model.previewOnly ? "当前仅本地观察，无系统控制。发送窗口原图需另行确认。" : "默认本地处理。切换来源会停止采集。", systemImage: "lock.shield")
+                Label(model.localQueryActive ? "本次窗口任务仅在本机处理，停止后清除观察。" : model.previewOnly ? "当前仅本地观察，无系统控制。发送窗口原图需另行确认。" : "默认本地处理。切换来源会停止采集。", systemImage: "lock.shield")
                     .font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                if model.canStop && model.fixtureReview == nil && !model.workspaceActive && model.selectedID.hasPrefix("window:") { modelButton }
+                if model.canStop && model.fixtureReview == nil && !model.workspaceActive && !model.localQueryActive && model.selectedID.hasPrefix("window:") { modelButton }
             }
         }
         .sheet(item: $pair.sheet) { review in
