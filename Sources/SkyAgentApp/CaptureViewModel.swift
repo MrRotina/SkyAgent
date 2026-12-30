@@ -58,13 +58,22 @@ final class CaptureViewModel: ObservableObject {
 
     // Pull only on explicit review. Never attach a cloud worker to the capture callback.
     private let pairReview = PairReviewSlot()
+    private let markerStream = MarkerStream()
+
+    private func dedicatedPreview() -> SyntheticPairFeed.Snapshot? {
+        guard !exiting, state == .running, let frame = frame else { return nil }
+        return SyntheticPairFeed.Snapshot(running: canStop, helperActive: synthetic.active,
+            helperID: synthetic.id, selectedID: selectedID, epoch: epoch,
+            image: frame.image, timestamp: frame.capturedAt, arrival: frame.receivedUptime)
+    }
+
+    func bindMarker() -> MarkerLease? {
+        markerStream.bind(read: { [weak self] in self?.dedicatedPreview() },
+                          losses: { [weak self] in self?.capture.metrics().droppedFrames })
+    }
+
     func makeSyntheticPairFeed() -> SyntheticPairFeed? {
-        pairReview.replace { [weak self] in
-            guard let self = self, let frame = self.frame else { return nil }
-            return SyntheticPairFeed.Snapshot(running: self.canStop, helperActive: self.synthetic.active,
-                helperID: self.synthetic.id, selectedID: self.selectedID, epoch: self.epoch,
-                image: frame.image, timestamp: frame.capturedAt, arrival: frame.receivedUptime)
-        }
+        pairReview.replace { [weak self] in self?.dedicatedPreview() }
     }
 
     func taskReading() -> SyntheticReading? {
@@ -103,26 +112,8 @@ final class CaptureViewModel: ObservableObject {
         }
     }
 
-    private weak var markerLease: MarkerLease?
-
-    func bindMarker() -> MarkerLease? {
-        markerLease?.revoke()
-        guard state == .running, !exiting, synthetic.active, synthetic.id == selectedID,
-              selectedID.hasPrefix("window:"), let frame = frame,
-              let left = try? SyntheticPatternCheck.redOnLeft(frame.image) else { return nil }
-        let generation = epoch
-        let lease = MarkerLease(epoch: generation, redLeft: left, arrival: frame.receivedUptime) { [weak self] in
-            guard let self = self else { return false }
-            return self.state == .running && !self.exiting && self.epoch == generation &&
-                self.synthetic.active && self.synthetic.id == self.selectedID
-        }
-        markerLease = lease
-        return lease
-    }
-
     private func revokeFrame() {
-        markerLease?.revoke()
-        markerLease = nil
+        markerStream.stop()
         pairReview.revoke()
         matchedFrame = nil
         epoch = UUID()
@@ -254,12 +245,8 @@ final class CaptureViewModel: ObservableObject {
         guard state == .running, !exiting else { return }
         if let latest = capture.takeLatestFrame() {
             latency.record(milliseconds: max(0, Date().timeIntervalSince(latest.capturedAt)) * 1000)
-            let tick = ProcessInfo.processInfo.systemUptime
-            if let lease = markerLease, lease.valid(tick) {
-                lease.observe(epoch: epoch, redLeft: try? SyntheticPatternCheck.redOnLeft(latest.image),
-                              arrival: latest.receivedUptime, now: tick)
-            }
             frame = latest
+            markerStream.poll()
         }
         let now = ProcessInfo.processInfo.systemUptime
         if now - lastMetricsUpdate >= 0.25 {

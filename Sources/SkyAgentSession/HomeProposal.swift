@@ -29,29 +29,27 @@ import SwiftUI
         retired = nil
         let live = goal.hasPrefix("visual live ")
         let command = live ? "visual " + goal.dropFirst("visual live ".count) : goal
+        func preview(_ x: Int, _ y: Int, _ lines: Int?) {
+            steps = ["点击 (\(x), \(y))"]
+            if let n = lines { steps.append("在该点滚动 \(n) 行") }
+        }
         if live {
-            guard goal.utf8.count <= 32, command.hasPrefix("visual click ") || command.hasPrefix("visual scroll "),
-                  let source = marker(), source.valid(clock()) else {
-                message = "请使用 visual live click red 或 visual live scroll blue 3，并先启动专用合成采集（640 或 960）。"
+            guard goal.utf8.count <= 32, let source = marker(),
+                  let short = source.stage(command, clock: clock, preview: { preview($0, $1, $2) }) else {
+                message = "请核对专用合成采集（640 或 960）和指令，例如 visual live click red 或 visual live scroll blue 3。"
                 return
             }
             lease = source
-        }
-        let binding = { [lease, clock] in lease?.valid(clock()) ?? true }
-        let board = BoardTask(current: binding, clock: clock)
-        let frame = VisualFixture(source: board.boardID, time: clock(), mirrored: lease?.redLeft == false)
-        if let short = ProposalReview(goal: command, frame: frame, board: board, clock: clock, attached: binding,
-                                      preview: { x, y, lines in
-            steps = ["点击 (\(x), \(y))"]
-            if let n = lines { steps.append("在该点滚动 \(n) 行") }
-        }) {
             message = ""
             review = short
             return
         }
-        if live {
-            lease?.revoke()
-            message = "合成窗口任务无效，请核对颜色或滚动行数。"
+        let board = BoardTask(clock: clock)
+        let frame = VisualFixture(source: board.boardID, time: clock())
+        if let short = ProposalReview(goal: command, frame: frame, board: board, clock: clock,
+                                      attached: { true }, preview: { preview($0, $1, $2) }) {
+            message = ""
+            review = short
             return
         }
         guard goal.utf8.count <= 32, let request = VisualRequest(goal, frame: frame),
@@ -136,7 +134,7 @@ import SwiftUI
         VStack(alignment: .leading, spacing: 10) {
             Text(model.goal).font(.headline)
             if model.goal.hasPrefix("visual live ") {
-                Text("专用合成窗口 · 仅将色块左右位置映射到模拟画板，换色即撤销。").font(.caption)
+                Text("专用合成窗口 · 仅将色块左右位置映射到模拟画板，换色或检测到丢帧即撤销。").font(.caption)
             }
             ForEach(model.steps.indices, id: \.self) { i in
                 Label(model.steps[i], systemImage: i < item.receipts.count ? "checkmark.circle.fill" :

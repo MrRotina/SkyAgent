@@ -13,6 +13,12 @@ xcrun swiftc "${flags[@]}" -emit-module -emit-library -static -module-name SkyAg
     -o "$build/libSkyAgentModels.a"
 xcrun swiftc "${flags[@]}" -emit-module -emit-library -static -module-name SkyAgentPerception \
     -emit-module-path "$build/SkyAgentPerception.swiftmodule" Sources/SkyAgentPerception/*.swift -o "$build/libSkyAgentPerception.a"
+if [[ "${1:-}" == marker-test ]]; then
+    entry=Tests/Models/MarkerChecks.swift
+    flags+=(-D MARKER_CHECK Sources/ActionLab/{Actions,SessionBoard}.swift
+            Sources/SkyAgentSession/{VisualPlan,ProposalReview,MarkerLease}.swift
+            Sources/SkyAgentApp/{SyntheticPairFeed,MarkerStream}.swift)
+fi
 if [[ "${1:-}" == bridge-test ]]; then entry=Tests/Models/BridgeChecks.swift; fi
 if [[ "${1:-}" == desktop-test ]]; then entry=Tests/Models/DesktopChecks.swift; fi
 if [[ "${1:-}" == pair-test || "${1:-}" == pair-cli ]]; then

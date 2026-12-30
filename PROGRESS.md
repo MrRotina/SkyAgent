@@ -188,3 +188,11 @@ The home field now accepts the same offline short goals as the console. The revi
 ## Draft home · selected synthetic preview
 
 Code 05db34f passed isolated arm64 release build and strict signature verification. The live-marker session test injected color metadata and checked missing feed, eight revocation paths, mirrored placement, two independent receipts across updates and queued revocation. The app samples only the dedicated helper while a lease is active. No cloud request or native action. GUI and actual capture integration remain unverified. PID fixture signatures and target pin passed static checks. No new standalone permission result or mouse delivery.
+
+## Dedicated preview receipt guard
+
+The capture view model exposes a one-use local marker lease on explicit request. Only the running app-owned helper at 640 or 960 width can supply a snapshot. The color ordering maps to a generated memory board. The capture callback does no planning. The lease checks the reviewed epoch, window, width, two-second freshness, ordered arrivals and the cumulative count of preview overwrites and conversion failures. A new counted loss invalidates review even if the next color looks unchanged. No claim is made about frames the OS never reported. A ten-second plan lifetime starts at the observed arrival. A stopped or invalidated plan cannot accept a pending receipt. Discarding a receipt does not undo an already completed memory action.
+
+At 0a9a3bb, `Scripts/run-flash.sh marker-test` passed with generated 640 × 360 images, ten preview updates, two explicit memory approvals and nine lifecycle faults, including loss after worker completion. Isolated release build and strict signature verification passed. No live capture, cloud inference, GUI interaction or system input was tested. Home presentation remains in draft PR #31.
+
+The draft home now calls the shared PR #44 lease directly for live goals. The live-marker regression passed after integration. Approval starts from the sampled frame time. A reported preview loss cancels the plan. Replan with a fresh source instead of retrying the old token. The combined GUI remains unverified.
