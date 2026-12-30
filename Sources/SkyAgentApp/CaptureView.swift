@@ -16,10 +16,14 @@ struct CaptureView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TaskComposer(home: $home, workspace: { [weak model] in model?.workspaceReading() },
-                         marker: { [weak model] in model?.bindMarker() }, feed: { [weak model] in model?.taskReading() },
-                         claim: { [weak model] in model?.claimSyntheticMatch() },
-                         stopCapture: model.canStop ? { [weak model] in model?.stop() } : nil)
+            if let fixture = model.fixtureReview {
+                FixtureStatus(review: fixture)
+            } else {
+                TaskComposer(home: $home, workspace: { [weak model] in model?.workspaceReading() },
+                             marker: { [weak model] in model?.bindMarker() }, feed: { [weak model] in model?.taskReading() },
+                             claim: { [weak model] in model?.claimSyntheticMatch() },
+                             stopCapture: model.canStop ? { [weak model] in model?.stop() } : nil)
+            }
             Divider()
             HStack {
                 Label(status, systemImage: statusIcon).foregroundStyle(statusColor)
@@ -47,7 +51,7 @@ struct CaptureView: View {
                 }
                 .disabled(model.sources.isEmpty || !(model.canConfigure || model.canStop))
             }
-            if home.diagnostics && !model.workspaceActive {
+            if home.diagnostics && !model.workspaceActive && model.fixtureReview == nil {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
@@ -91,7 +95,7 @@ struct CaptureView: View {
                 Label("默认本地处理。发送原图需另行确认。切换来源会停止采集。", systemImage: "lock.shield")
                     .font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                if model.canStop && !model.workspaceActive && model.selectedID.hasPrefix("window:") { modelButton }
+                if model.canStop && model.fixtureReview == nil && !model.workspaceActive && model.selectedID.hasPrefix("window:") { modelButton }
             }
         }
         .sheet(item: $pair.sheet) { review in
@@ -255,6 +259,36 @@ struct CaptureView: View {
         case .starting, .stopping: return .orange
         case .running: return .green
         case .failed: return .red
+        }
+    }
+}
+
+@MainActor private struct FixtureStatus: View {
+    @ObservedObject var review: ClickTargetReview
+
+    private var status: String {
+        switch review.phase {
+        case .idle: return "未连接"
+        case .watching: return "等待连续标记"
+        case .review: return "等待审核，失焦或位置变化即撤销"
+        case .pending: return "等待专用控制器回执"
+        case .simulated: return "模拟已核对 · 系统投递 0 次"
+        case .blocked: return "身份、焦点、时效或回执失效，已停止"
+        case .stopped: return "已停止"
+        }
+    }
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text("ClickTarget · 仅模拟").font(.headline)
+                Text(status)
+            }
+            Spacer()
+            if let id = review.approval, let p = review.localPoint {
+                Button("审核模拟点击 (\(Int(p.x)), \(Int(p.y)))") { review.confirm(id) }
+            }
+            Button("撤销", role: .destructive) { review.stop() }
         }
     }
 }

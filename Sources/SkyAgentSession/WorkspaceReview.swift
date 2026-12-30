@@ -66,6 +66,10 @@ import SkyAgentModels
     private var pinned: UUID?
     private var deadline: TimeInterval?
     private var recovered = false
+    private var gapRecoveryUsed = false
+    private var locatingSince = 0.0
+    @Published private(set) var requiresReconciliation = false
+    @Published private(set) var recoveryNote = ""
     private var recoverySequence = 0
     private var relocations = 0
     private let planner: Planner
@@ -77,7 +81,6 @@ import SkyAgentModels
     private var started = 0.0
     private var lastArrival = 0.0
     private var next = 0.0
-    private var after: Date?
     // Route selected by the host, never by task text or provider output.
     // PR 30 is restricted to a different signed fixture. No fallback or post API.
     enum ExecutionRoute { case memory, system }
@@ -87,12 +90,7 @@ import SkyAgentModels
         let step: BoardTask.ReviewedStep
         let position: CGRect
         let observed: Date
-        let approval: UUID
-        let source: UUID
-        let sequence: Int
-        let board: UUID
-        let revision: UInt64
-        let started: TimeInterval
+        let execution: ReviewedDispatch
     }
     private var dispatch: Dispatch?
     private var committed = false
@@ -153,10 +151,10 @@ import SkyAgentModels
         plan = nil
         steps = []
         verified = 0
-        after = nil
         token = nil
         started = clock()
         lastArrival = started
+        locatingSince = started
         phase = .locating
         message = "等待下一帧确认目标位置…"
     }
@@ -179,7 +177,7 @@ import SkyAgentModels
         guard active, plan == suggestion, let frame = feed(), continuous(frame) else { return false }
         if let pending = dispatch, phase == .pending {
             guard route == .memory, pending.window == frame.window,
-                  pending.source == frame.source, pending.sequence <= frame.sequence,
+                  pending.execution.observation.generation == frame.source, pending.execution.observation.sequence <= frame.sequence,
                   frame.timestamp >= pending.observed, (0...1).contains(date().timeIntervalSince(pending.observed)),
                   pending.position == frame.target(suggestion.goal.label),
                   suggestion.reviewedStep(verified) == pending.step else { return false }
@@ -209,7 +207,12 @@ import SkyAgentModels
     }
 
     private func end(_ state: Phase, _ reason: String) {
+        if let flight = dispatch, flight.execution.outcome != .refused &&
+            flight.execution.outcome != .verified {
+            requiresReconciliation = true
+        }
         pendingRequest = nil
+        dispatch?.execution.stop()
         dispatch = nil
         adviceJob?.cancel()
         adviceJob = nil
@@ -224,7 +227,6 @@ import SkyAgentModels
         board?.stop()
         last = nil
         plan = nil
-        after = nil
         message = reason
     }
 
@@ -369,7 +371,43 @@ import SkyAgentModels
         token = id
         phase = .review
         cooling = clock() < next
-        message = replacements == 0 ? "本地计划已定位，请逐步审核。" : "目标已移动，旧确认已撤销，请重新核对坐标。"
+        message = replacements == 0 ? "本地计划已定位，请逐步审核。" : "已重新生成本地计划，旧确认已撤销，请重新核对坐标。"
+    }
+
+    /// Only observation-only work may be retried. Preserve the approved prefix,
+    /// the absolute deadline and every spent slot. Never restart a provider call.
+    private func relocate(_ frame: WorkspaceReading, reason: String, gap: Bool = false) -> Bool {
+        guard !committed, dispatch == nil, !advising, !advised, !requiresReconciliation,
+              !draining, released, attempts < 8, relocations < 2, replacements == 0,
+              attemptedIndex != receipts.count, pinned == frame.source, pinnedWindow == frame.window,
+              fresh(frame), clock() < (deadline ?? 0), (0..<10).contains(clock() - started),
+              phase == .locating || phase == .review || phase == .planning else { return false }
+        if gap {
+            guard !gapRecoveryUsed, let previous = last, frame.sequence > previous.sequence,
+                  frame.timestamp > previous.timestamp, frame.losses >= previous.losses,
+                  clock() - lastArrival <= 2, (program?.goals.count ?? 0) > 1,
+                  (frame.losses != previous.losses || frame.sequence - previous.sequence > 1) else { return false }
+            gapRecoveryUsed = true
+        }
+        pendingRequest = nil
+        worker?.cancel()
+        worker = nil
+        board?.stop()
+        token = nil
+        steps = []
+        plan = nil
+        replacements += 1
+        relocations += 1
+        next = clock() + 0.75
+        locatingSince = clock()
+        last = frame
+        lastArrival = locatingSince
+        anchors = labels(frame)
+        cooling = true
+        phase = .locating
+        recoveryNote = "已重新定位 \(relocations)/2 次 · 旧审核失效"
+        message = reason + "，等待新帧复核，需重新确认。"
+        return true
     }
 
     func poll() {
@@ -379,6 +417,7 @@ import SkyAgentModels
             end(.failed, "来源或窗口位置已变化，请重新提交任务。"); return
         }
         guard let frame = live, continuous(frame), let previous = last else {
+            if let latest = live, relocate(latest, reason: "多目标观察出现间断", gap: true) { return }
             interrupt("来源中断、观察缺失或计划过期，已停止。"); return
         }
         let advanced = previous.sequence != frame.sequence
@@ -391,7 +430,7 @@ import SkyAgentModels
                   ordered.goals == earlier.goals,
                   let candidate = WorkspacePlan.local(ordered.goals[receipts.count], frame),
                   candidate.matches(previous) else {
-                if clock() - started > 3 { interrupt("目标缺失、重复或定位不稳定。") }
+                if clock() - locatingSince > 3 { interrupt("目标缺失、重复或定位不稳定。") }
                 return
             }
             program = ordered
@@ -403,63 +442,39 @@ import SkyAgentModels
                   fresh(request.reading) else { interrupt("等待规划超时，已丢弃旧建议。"); return }
             if !stillFirst(frame) || WorkspacePlan.local(goal, request.reading)?.matches(frame) != true {
                 if advising { interrupt("规划期间目标移动，云建议已撤销。"); return }
-                guard advanced, replacements == 0, relocations < 2 else {
-                    end(.failed, "规划期间布局再次变化。"); return
+                if !advanced || !relocate(frame, reason: "规划期间布局发生变化") {
+                    end(.failed, "规划期间布局再次变化。")
                 }
-                pendingRequest = nil
-                worker?.cancel()
-                worker = nil
-                replacements += 1
-                relocations += 1
-                next = clock() + 0.75
-                phase = .locating
-                message = "已撤销过时建议，等待新布局稳定…"
             }
             return
         }
         guard let plan = plan, let board = board else { end(.failed, "审核状态失效。"); return }
         guard plan.matches(frame), stillFirst(frame) else {
             if advised { end(.failed, "目标已变化，云建议已失效。"); return }
-            guard advanced, !committed, phase == .review, replacements == 0, relocations < 2,
-                  frame.target(goal.label) != nil else {
-                end(.failed, "目标已变化，停止后续步骤。"); return
+            if !advanced || !relocate(frame, reason: "目标位置已变化") {
+                end(.failed, "目标已变化，停止后续步骤。")
             }
-            board.stop()
-            token = nil
-            replacements += 1
-            relocations += 1
-            next = clock() + 0.75
-            phase = .locating
-            message = "位置已变化，等待新帧复核…"
             return
         }
-        if phase == .pending || phase == .checking {
-            guard let pending = dispatch, pending.source == frame.source, pending.board == board.boardID,
-                  pending.window == frame.window, pending.step == plan.reviewedStep(verified),
-                  frame.sequence >= pending.sequence, (0...3).contains(clock() - pending.started) else {
-                end(.failed, "执行回执超时或来源已变，停止且不重放。"); return
-            }
+        guard phase == .pending || phase == .checking else { return }
+        guard let pending = dispatch, pending.window == frame.window,
+              pending.step == plan.reviewedStep(verified) else {
+            end(.failed, "执行上下文已失效，停止且不重放。"); return
         }
+        let execution = pending.execution
         if phase == .pending {
-            board.poll()
-            if board.draining { return }
-            guard let pending = dispatch, let receipt = board.lastReceipt,
-                  receipt.approval == pending.approval, receipt.board == pending.board,
-                  receipt.revision == pending.revision + 1, receipt.step == board.verified.last,
-                  board.verified.count == verified + 1, board.released,
-                  [.review, .complete].contains(board.phase) else {
-                end(.failed, "模拟执行失败，不会重放。"); return
+            execution.pollMemory()
+            if execution.outcome == .awaitingReceipt { return }
+            guard execution.outcome == .awaitingObservation, board.verified.count == verified + 1 else {
+                end(.failed, "未能确认执行结果，已停止且不重放。"); return
             }
-            after = date()
             phase = .checking
             message = "模拟回执已到，等待操作后的新帧核对目标…"
             return
         }
-        guard phase == .checking, let stamp = after, advanced, frame.timestamp > stamp else { return }
-        guard let pending = dispatch, pending.sequence < frame.sequence,
-              board.lastReceipt?.approval == pending.approval,
-              board.boardRevision == (receipts.last?.revision ?? 0) + UInt64(verified + 1),
-              board.released else { end(.failed, "画板回执序号异常，已停止。"); return }
+        let outcome = execution.observe(frame.dispatchObservation, targetMatches: plan.matches(frame))
+        if outcome == .awaitingObservation { return }
+        guard outcome == .verified else { end(.failed, "回执和新帧无法核对，停止且不重放。"); return }
         guard steps.indices.contains(verified), board.boardRevision == UInt64(evidence.count + 1) else {
             end(.failed, "步骤与回执不一致。"); return
         }
@@ -467,7 +482,6 @@ import SkyAgentModels
         feedback = board.memorySummary
         evidence.append(Evidence(id: board.boardRevision, action: steps[verified], frame: frame.sequence, summary: feedback))
         verified += 1
-        after = nil
         if board.phase == .complete {
             receipts.append(WorkspaceReceipt(target: goal, source: frame.source, sequence: frame.sequence,
                 board: board.boardID, revision: board.boardRevision, feedback: feedback))
@@ -486,6 +500,7 @@ import SkyAgentModels
             advised = false
             replacements = 0
             started = clock()
+            locatingSince = started
             phase = .locating
             message = "上个目标已核验，等待新帧在本地规划下一目标…"
         } else {
@@ -508,16 +523,20 @@ import SkyAgentModels
               board.matches(expected, approval: id, revision: UInt64(evidence.count)) else {
             interrupt("执行前目标、位置或审核步骤已失效。"); return
         }
+        guard let execution = ReviewedDispatch(board, approval: id, step: expected,
+            observation: live.dispatchObservation, revision: UInt64(evidence.count),
+            now: date, clock: clock, fresh: { [weak self] in self?.valid(plan) == true }) else {
+            interrupt("执行前观察失效。"); return
+        }
         dispatch = Dispatch(window: live.window, step: expected, position: box, observed: live.timestamp,
-                            approval: id, source: frame.source, sequence: frame.sequence,
-                            board: board.boardID, revision: board.boardRevision, started: clock())
+                            execution: execution)
         token = nil
         committed = true
         phase = .pending
         next = clock() + 0.51
         cooling = true
         message = "仅在内存画板模拟…"
-        guard board.confirm(id), board.advance(id) else { end(.failed, "审核已失效，已停止。"); return }
+        guard execution.submitMemory() else { end(.failed, "审核已失效，已停止。"); return }
     }
 }
 
@@ -530,5 +549,13 @@ private extension WorkspacePlan {
         case (2, .enter(_, true)): return .shiftRight(100)
         default: return nil
         }
+    }
+}
+
+
+private extension WorkspaceReading {
+    var dispatchObservation: ReviewedDispatch.Observation {
+        let scope: ReviewedDispatch.Scope = window.map { .workspace(pid: $0.pid, window: $0.number) } ?? .memory
+        return .init(scope: scope, generation: source, sequence: sequence, timestamp: timestamp)
     }
 }

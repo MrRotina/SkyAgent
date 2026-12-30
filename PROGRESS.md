@@ -244,3 +244,9 @@ Incremental action/session module compilation and app type checking passed. Runt
 Added an internal one-shot adapter for the separate ClickTarget fixture. It accepts a single reviewed click matching the observed red centroid, double-checks an injected host snapshot, uses the existing BoardTask validator, and matches approval, board, revision and release before accepting a simulated receipt. Stop consumes the session. The system route rejects before staging. SyntheticPattern cannot supply a workspace approval to this adapter.
 
 Only Swift type checking passed. The signed controller must still provide authenticated live snapshots and independent AX/post evidence. No production bridge supplies that evidence yet. No controller launch, event posting, GUI or real feedback verification. A future native result must independently verify the fixture down/up pair and a fresh blue marker, never substitute a memory receipt.
+
+### PR 31 — execution integration checkpoint
+
+Home and the isolated click adapter share a consumable reviewed dispatch. Pre-submit multi-target observation gaps can invalidate and rebuild the local suggestion once on the same source, preserving completed goals, budget and deadline. Pending and post-dispatch failures stop with a reconciliation warning. Signed ClickTarget attachment and zero-event pipe handling are isolated from SyntheticPattern. The controller preflight must be recent and independently provided by the benchmark host. There is no ordinary app launcher or enabled system delivery. The local visual fixture now shares the centroid and receipt verifier.
+
+Incremental action/session module compilation and app plus visual fixture type checking passed. No runtime regression, GUI, capture, cloud, signing, permission change or system event was run. See Docs/M4_LAB.md for batch acceptance and host handoff limitations.

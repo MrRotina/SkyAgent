@@ -29,7 +29,7 @@ import Foundation
         }
 
         /// Reduce to the memory board only. Never reconstruct host coordinates from this grid.
-        fileprivate var step: BoardTask.ReviewedStep {
+        var step: BoardTask.ReviewedStep {
             .click(Int((marker.x - rect.minX) / 2), Int((rect.maxY - marker.y) * 160 / 360))
         }
     }
@@ -118,7 +118,7 @@ import Foundation
     func cancel()
 }
 
-@MainActor private final class MemoryClickTargetBackend: ClickTargetBackend {
+@MainActor final class MemoryClickTargetBackend: ClickTargetBackend {
     private var used = false
     private var cancelled = false
     func cancel() { cancelled = true }
@@ -126,16 +126,20 @@ import Foundation
     func submit(_ request: ClickTargetSession.Request, board: BoardTask) async -> ClickTargetSession.Feedback? {
         guard !used, !cancelled, !Task.isCancelled, request.board == board.boardID else { return nil }
         used = true
-        guard board.matches(request.action, approval: request.approval, revision: 0),
-              board.confirm(request.approval), board.advance(request.approval) else { return nil }
-        while board.draining {
-            guard !cancelled, !Task.isCancelled, request.target.eligible(at: Date()) else {
-                board.stop(); return nil
-            }
-            await Task.yield()
+        let target = request.target
+        guard let number = UInt32(exactly: target.window),
+              let dispatch = ReviewedDispatch(board, approval: request.approval, step: request.action,
+                observation: .init(scope: .clickTarget(pid: target.pid, window: number),
+                    generation: target.generation, sequence: 1, timestamp: target.capturedAt),
+                revision: 0, fresh: { [weak self] in self?.cancelled == false && target.eligible(at: Date()) }),
+              dispatch.submitMemory() else { return nil }
+        while dispatch.outcome == .awaitingReceipt {
+            dispatch.pollMemory()
+            if dispatch.outcome == .awaitingReceipt { await Task.yield() }
         }
-        board.poll()
-        guard !cancelled, !Task.isCancelled, let receipt = board.lastReceipt else { return nil }
+        // A simulation has no native visual effect. Never promote this to native success.
+        guard !cancelled, !Task.isCancelled, dispatch.outcome == .awaitingObservation,
+              let receipt = board.lastReceipt else { return nil }
         return .init(request: request, receipt: receipt)
     }
 }

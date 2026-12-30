@@ -5,35 +5,6 @@ import SkyAgentCore
 
 private enum ClickFailure: Error { case target, frame, receipt, cleanup, command, timeout }
 
-private func centroid(_ image: CGImage, rect: CGRect, blue: Bool) throws -> CGPoint {
-    let w = image.width, h = image.height
-    guard w == 640, h == 360, let context = CGContext(data: nil, width: w, height: h,
-        bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw ClickFailure.frame }
-    context.draw(image, in: CGRect(x: 0,y: 0,width: w,height: h))
-    let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
-    var sum = CGPoint.zero, count = 0
-    var left = w, right = 0, top = h, bottom = 0
-    for y in 0..<h {
-        for x in 0..<w {
-            let i = (y*w+x)*4
-            guard bytes[i+(blue ? 2 : 0)] > 175, bytes[i+1] < 100, bytes[i+(blue ? 0 : 2)] < 110 else { continue }
-            guard let hit = ProbeMapping.pixelCenter(x: x, y: y, pixels: CGSize(width: w, height: h), rect: rect)
-            else { throw ClickFailure.frame }
-            sum.x += hit.x
-            sum.y += hit.y
-            count += 1
-            left = min(left,x)
-            right = max(right,x)
-            top = min(top,y)
-            bottom = max(bottom,y)
-        }
-    }
-    guard (480...650).contains(count), (21...25).contains(right-left), (21...25).contains(bottom-top)
-    else { throw ClickFailure.frame }
-    return CGPoint(x: sum.x/CGFloat(count), y: sum.y/CGFloat(count))
-}
-
 @MainActor func visualClick() async -> Never {
     let args = CommandLine.arguments
     guard args.count == 3, args[1] == "--visual-click",
@@ -64,7 +35,7 @@ private func centroid(_ image: CGImage, rect: CGRect, blue: Bool) throws -> CGPo
     do {
         try child.run()
         let ready = try await receive()
-        guard ready.count == 4, UUID(uuidString: ready[0]) != nil,
+        guard ready.count == 4, let generation = UUID(uuidString: ready[0]),
               let number = Int(ready[1]), number > 0, let x = Int(ready[2]), let y = Int(ready[3])
         else { throw ClickFailure.target }
         let rect = CGRect(x: x, y: y, width: 640, height: 360)
@@ -74,7 +45,7 @@ private func centroid(_ image: CGImage, rect: CGRect, blue: Bool) throws -> CGPo
         try await capture.start(configuration: CaptureConfiguration(framesPerSecond: 15, maximumWidth: 640), source: source)
         for _ in 0..<60 where capture.metrics().receivedFrames == 0 { try await Task.sleep(nanoseconds: 25_000_000) }
         guard let frame = capture.takeLatestFrame() else { throw ClickFailure.frame }
-        let point = try centroid(frame.image, rect: rect, blue: false)
+        let point = try ClickTargetProof.centroid(frame.image, rect: rect, blue: false)
         if mode == "expired" { try await Task.sleep(nanoseconds: 1_100_000_000) }
         @MainActor func permits(_ generation: String) -> Bool {
             !consumed && generation == ready[0] && child.isRunning && source.id == id &&
@@ -84,26 +55,29 @@ private func centroid(_ image: CGImage, rect: CGRect, blue: Bool) throws -> CGPo
         }
         guard !permits(UUID().uuidString), mode == "expired" ? !permits(ready[0]) : permits(ready[0])
         else { throw ClickFailure.command }
+        let ticket = UUID()
+        var proof = ClickTargetProofGate(mode: .localWindow, generation: generation, approval: ticket,
+            sourceID: source.id, rect: rect, point: point, submitted: Date(), sequence: frame.receivedUptime.bitPattern)
         consumed = true
         let command = "\(ready[0]) \(number) \(frame.capturedAt.timeIntervalSince1970) \(point.x) \(point.y) \(mode)\n"
         try request.fileHandleForWriting.write(contentsOf: Data(command.utf8))
         let reply = try await receive()
         guard !permits(ready[0]) else { throw ClickFailure.command }
+        proof.receive(Data((reply.joined(separator: " ") + "\n").utf8), for: ticket, at: Date())
         if mode == "commit" {
-            guard reply == [ready[0],"MARK","1","1"] else { throw ClickFailure.receipt }
+            guard proof.state == .visual else { throw ClickFailure.receipt }
             print("ACK one down and one up")
             fflush(stdout)
-            var verified = false
-            for _ in 0..<50 {
+            for _ in 0..<50 where proof.state == .visual {
                 try await Task.sleep(nanoseconds: 25_000_000)
-                guard let after = capture.takeLatestFrame(), after.capturedAt > frame.capturedAt,
-                      let mark = try? centroid(after.image, rect: rect, blue: true) else { continue }
-                verified = abs(mark.x-point.x) <= 1 && abs(mark.y-point.y) <= 1
-                break
+                guard child.isRunning, !Task.isCancelled else { proof.stop(); throw ClickFailure.target }
+                guard let after = capture.takeLatestFrame() else { continue }
+                proof.observe(after.image, source: id, generation: generation,
+                    sequence: after.receivedUptime.bitPattern, captured: after.capturedAt, now: Date(), rect: rect)
             }
-            guard verified else { throw ClickFailure.receipt }
+            guard proof.state == .verified else { throw ClickFailure.receipt }
         } else {
-            guard reply == [ready[0],"DENIED","0","0"] else { throw ClickFailure.receipt }
+            guard proof.state == .denied else { throw ClickFailure.receipt }
         }
         try await capture.stop()
         let count = capture.metrics().receivedFrames

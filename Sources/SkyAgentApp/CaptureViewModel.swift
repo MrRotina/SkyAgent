@@ -1,4 +1,5 @@
 import SkyAgentSessionKit
+import SkyAgentActions
 import SkyAgentFlashKit
 import SkyAgentPerception
 import Foundation
@@ -61,7 +62,7 @@ final class CaptureViewModel: ObservableObject {
     private let markerStream = MarkerStream()
 
     private func dedicatedPreview() -> SyntheticPairFeed.Snapshot? {
-        guard !synthetic.workspace, !exiting, state == .running, let frame = frame else { return nil }
+        guard fixtureReview == nil, !synthetic.workspace, !exiting, state == .running, let frame = frame else { return nil }
         return SyntheticPairFeed.Snapshot(running: canStop, helperActive: synthetic.active,
             helperID: synthetic.id, selectedID: selectedID, epoch: epoch,
             image: frame.image, timestamp: frame.capturedAt, arrival: frame.receivedUptime)
@@ -129,7 +130,35 @@ final class CaptureViewModel: ObservableObject {
         }
     }
 
+    @Published private(set) var fixtureReview: ClickTargetReview?
+
+    /// Called only by a host that owns the signed test pair. A manually selected
+    /// window or SyntheticPattern never creates this attachment.
+    private func attachController(_ attachment: ClickTargetReview.Attachment) {
+        guard canStop, fixtureReview == nil, !synthetic.active,
+              selectedID == attachment.source, let failures = capture.openConversionFailures else { return }
+        let id = selectedID
+        let binding = epoch
+        let review = ClickTargetReview()
+        review.attach(attachment) { [weak self] in
+            guard let self = self else { return false }
+            return self.canStop && self.epoch == binding && self.selectedID == id &&
+                !self.synthetic.active && self.capture.openConversionFailures == failures
+        }
+        if review.phase == .watching {
+            fixtureReview = review
+            // A fixture cannot also be the selected cloud or marker source.
+            markerStream.stop()
+            pairReview.revoke()
+            testing.resetSource(capturing: true)
+        }
+    }
+
+    private var fixtureBound = false
+
     private func revokeFrame() {
+        fixtureReview?.stop()
+        fixtureReview = nil
         markerStream.stop()
         pairReview.revoke()
         matchedFrame = nil
@@ -138,7 +167,7 @@ final class CaptureViewModel: ObservableObject {
     }
 
     func prepareFrame() {
-        guard !synthetic.workspace else { return }
+        guard !fixtureBound, !synthetic.workspace, fixtureReview == nil else { return }
         if canConfigure { testing.resetSource(capturing: false); return }
         let generation = epoch
         guard canStop, selectedID.hasPrefix("window:"),
@@ -220,18 +249,35 @@ final class CaptureViewModel: ObservableObject {
         !exiting && state == .running && transition == nil
     }
 
-    func start() {
-        guard canStart, let source = sources.first(where: { $0.id == selectedID }) else { return }
+    func start() { start(attached: nil) }
+
+    /// A benchmark host may transfer a prepared child only after explicit
+    /// selection. Failure never falls through to regular capture.
+    func start(attached: ClickTargetReview.Attachment?) {
+        guard canStart, let source = sources.first(where: { $0.id == selectedID }) else {
+            attached?.disconnect()
+            return
+        }
+        if let input = attached {
+            guard input.source == selectedID, !synthetic.active, input.available() else {
+                input.disconnect()
+                state = .failed("专用目标与控制器未配对，已拒绝采集。")
+                return
+            }
+        }
         revokeFrame()
+        fixtureBound = attached != nil
         let local = synthetic.workspace && synthetic.id == selectedID
-        let config = CaptureConfiguration(framesPerSecond: local ? 5 : fps, maximumWidth: local ? 960 : maximumWidth)
+        let config = attached == nil
+            ? CaptureConfiguration(framesPerSecond: local ? 5 : fps, maximumWidth: local ? 960 : maximumWidth)
+            : CaptureConfiguration(framesPerSecond: 15, maximumWidth: 640)
         latency = PreviewLatency()
         frame = nil
         metrics = CaptureMetrics()
         lastMetricsUpdate = 0
         startupError = nil
         clearPerception()
-        if local || ocrRate > 0 {
+        if attached == nil && (local || ocrRate > 0) {
             let mask = CGRect(x: 0, y: !local && maskTop ? 0 : 0.5, width: 1, height: 0.5)
             let worker = PerceptionPipeline(rate: local ? 2 : ocrRate, masked: [mask])
             pipeline = worker
@@ -252,6 +298,13 @@ final class CaptureViewModel: ObservableObject {
                 await finish(error.localizedDescription)
             }
             transition = nil
+            if let input = attached {
+                attachController(input)
+                if fixtureReview == nil {
+                    input.disconnect()
+                    if canStop { beginStop(errorMessage: "目标已失效，未进入操作审核。") }
+                }
+            }
         }
     }
 
@@ -262,10 +315,21 @@ final class CaptureViewModel: ObservableObject {
 
     func poll() {
         guard state == .running, !exiting else { return }
+        fixtureReview?.tick()
+        if fixtureBound, let review = fixtureReview {
+            switch review.phase {
+            case .simulated: beginStop(errorMessage: nil); return
+            case .blocked: beginStop(errorMessage: "专用控制器已撤销，未核实的动作不会重放。"); return
+            case .stopped: beginStop(errorMessage: nil); return
+            default: break
+            }
+        }
         if let latest = capture.takeLatestFrame() {
             latency.record(milliseconds: max(0, Date().timeIntervalSince(latest.capturedAt)) * 1000)
             frame = latest
-            markerStream.poll()
+            if let review = fixtureReview {
+                review.observe(source: selectedID, image: latest.image, capturedAt: latest.capturedAt)
+            } else { markerStream.poll() }
         }
         let now = ProcessInfo.processInfo.systemUptime
         if now - lastMetricsUpdate >= 0.25 {
@@ -299,7 +363,8 @@ final class CaptureViewModel: ObservableObject {
 
     private func finish(_ message: String?) async {
         revokeFrame()
-        if synthetic.id != nil { sources = []; selectedID = "" }
+        if fixtureBound || synthetic.id != nil { sources = []; selectedID = "" }
+        fixtureBound = false
         frame = nil
         var failures = [message].compactMap { $0 }
         do {

@@ -250,3 +250,128 @@ import Foundation
         return "board \(phase.rawValue) plan=\(order) verified=\(done) error=\(error) released=\(released) step=\(label) token=\(token?.uuidString ?? "-")"
     }
 }
+
+/// A consumable execution boundary. A board receipt proves a simulated effect
+/// only. Other backends must supply their own matching evidence.
+@MainActor public final class ReviewedDispatch {
+    public enum Outcome: Equatable {
+        case prepared, awaitingReceipt, awaitingObservation, verified, refused, uncertain, stopped
+    }
+    public enum Scope: Equatable {
+        case memory
+        case workspace(pid: Int32, window: UInt32)
+        case clickTarget(pid: Int32, window: UInt32)
+    }
+    public struct Observation: Equatable {
+        public let scope: Scope
+        public let generation: UUID
+        public let sequence: Int
+        public let timestamp: Date
+        public init(scope: Scope, generation: UUID, sequence: Int, timestamp: Date) {
+            self.scope = scope
+            self.generation = generation
+            self.sequence = sequence
+            self.timestamp = timestamp
+        }
+    }
+
+    public let observation: Observation
+    public let approval: UUID
+    public let step: BoardTask.ReviewedStep
+    public let revision: UInt64
+    public let board: UUID
+    public private(set) var outcome = Outcome.prepared
+    public private(set) var acknowledgedAt: Date?
+    private let owner: BoardTask
+    private let now: () -> Date
+    private let clock: () -> TimeInterval
+    private let started: TimeInterval
+    private let fresh: @MainActor () -> Bool
+
+    public init?(_ owner: BoardTask, approval: UUID, step: BoardTask.ReviewedStep,
+                 observation: Observation, revision: UInt64,
+                 now: @escaping () -> Date = Date.init,
+                 clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+                 fresh: @escaping @MainActor () -> Bool) {
+        switch observation.scope {
+        case .memory: break
+        case .workspace(let pid, let window), .clickTarget(let pid, let window):
+            guard pid > 1, window > 0 else { return nil }
+        }
+        if case .clickTarget = observation.scope {
+            guard case .click = step, revision == 0 else { return nil }
+        }
+        guard observation.sequence > 0, revision < UInt64.max,
+              owner.matches(step, approval: approval, revision: revision),
+              (0...1).contains(now().timeIntervalSince(observation.timestamp)), fresh() else { return nil }
+        self.owner = owner
+        self.approval = approval
+        self.step = step
+        self.observation = observation
+        self.revision = revision
+        self.board = owner.boardID
+        self.now = now
+        self.clock = clock
+        self.started = clock()
+        self.fresh = fresh
+    }
+
+    private var valid: Bool {
+        !Task.isCancelled && (0...3).contains(clock() - started) && owner.boardID == board && fresh()
+    }
+
+    @discardableResult public func submitMemory() -> Bool {
+        guard outcome == .prepared else { return false }
+        guard valid, (0...1).contains(now().timeIntervalSince(observation.timestamp)),
+              owner.matches(step, approval: approval, revision: revision),
+              owner.confirm(approval), outcome == .prepared else {
+            fail(.refused); return false
+        }
+        outcome = .awaitingReceipt
+        guard owner.advance(approval), outcome == .awaitingReceipt else {
+            fail(.uncertain); return false
+        }
+        return true
+    }
+
+    public func pollMemory() {
+        guard outcome == .awaitingReceipt else { return }
+        guard valid else { fail(.uncertain); return }
+        owner.poll()
+        if owner.draining { return }
+        let kind: BoardTask.Step
+        switch step {
+        case .click: kind = .click
+        case .scroll: kind = .scroll
+        case .sample: kind = .typeSample
+        case .shiftRight: kind = .shiftRight
+        }
+        guard outcome == .awaitingReceipt, let r = owner.lastReceipt, r.step == kind,
+              r.approval == approval, r.board == board, r.revision == revision + 1,
+              owner.boardRevision == r.revision, owner.released, owner.verified.last == kind,
+              owner.phase == .review || owner.phase == .complete else { fail(.uncertain); return }
+        acknowledgedAt = now()
+        outcome = .awaitingObservation
+    }
+
+    public func observe(_ next: Observation, targetMatches: Bool) -> Outcome {
+        guard outcome == .awaitingObservation else { return outcome }
+        guard valid, targetMatches, observation.scope == next.scope, observation.generation == next.generation,
+              owner.released, owner.lastReceipt?.approval == approval, owner.boardRevision == revision + 1,
+              let ack = acknowledgedAt, (0...2).contains(now().timeIntervalSince(next.timestamp)) else {
+            fail(.uncertain); return outcome
+        }
+        guard next.sequence > observation.sequence, next.timestamp > ack,
+              next.timestamp > observation.timestamp else { return outcome }
+        if outcome == .awaitingObservation { outcome = .verified }
+        return outcome
+    }
+
+    private func fail(_ reason: Outcome) {
+        guard outcome != .stopped && outcome != .verified else { return }
+        outcome = reason
+        owner.stop()
+    }
+
+    public func stop() { fail(.stopped) }
+}

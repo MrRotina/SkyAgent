@@ -76,6 +76,12 @@ import SwiftUI
                     .font(.caption).monospacedDigit()
             }
             #endif
+            if review.requiresReconciliation {
+                Label("最后一步结果未核实，请核对后再提交。不会自动重放。", systemImage: "exclamationmark.triangle")
+                    .foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+            } else if !review.recoveryNote.isEmpty {
+                Text(review.recoveryNote).font(.caption).foregroundStyle(.secondary)
+            }
             Text(review.message).foregroundColor(review.phase == .failed ? .red : .primary)
             HStack {
                 if review.canBegin {
