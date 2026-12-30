@@ -275,9 +275,18 @@ final class CaptureViewModel: ObservableObject {
                 preparingJob = nil
                 refreshing = false
                 pairedHost = nil
-                if case ClickTargetHost.Failure.permission = error {
+                switch error {
+                case ClickTargetHost.Failure.pair:
+                    controllerNotice = "控制器配对或签名校验失败，未投递。"
+                case ClickTargetHost.Failure.timeout:
+                    controllerNotice = "专用控制器握手超时，未投递。"
+                case ClickTargetHost.Failure.target:
+                    controllerNotice = "无法确认专用目标身份或窗口，未投递。"
+                case ClickTargetHost.Failure.unavailable:
+                    controllerNotice = "专用控制器不可用，未投递。"
+                case ClickTargetHost.Failure.permission:
                     controllerNotice = "控制器未通过独立辅助功能及事件权限检查，未尝试更改权限。"
-                } else {
+                default:
                     controllerNotice = "无法核实签名、专用窗口或连接，未投递。"
                 }
             }
@@ -330,7 +339,13 @@ final class CaptureViewModel: ObservableObject {
 
     private func revokeFrame() {
         fixtureReview?.stop()
-        if fixtureReview?.phase == .uncertain { controllerNotice = "结果未知，请人工核对。禁止自动重放。" }
+        if let review = fixtureReview {
+            if review.phase == .uncertain {
+                controllerNotice = review.handoff + " · 结果未知，请人工核对。禁止自动重放。"
+            } else if review.phase == .stopped {
+                controllerNotice = review.handoff + " · 已撤销许可"
+            }
+        }
         fixtureReview = nil
         #if SYNTHETIC_TEST
         operatorPanel?.orderOut(nil)
@@ -551,10 +566,10 @@ final class CaptureViewModel: ObservableObject {
                 controllerNotice = "专用目标回执与随后视觉变化均已核实"
                 beginStop(errorMessage: nil); return
             case .uncertain:
-                controllerNotice = "提交后结果未知，禁止重放。"
+                controllerNotice = review.handoff + " · 提交后结果未知，禁止重放。"
                 beginStop(errorMessage: controllerNotice); return
             case .blocked:
-                controllerNotice = "已撤销 · " + review.refusal
+                controllerNotice = review.handoff + " · 已撤销 · " + review.refusal
                 beginStop(errorMessage: controllerNotice); return
             case .stopped:
                 controllerNotice = "已撤销本次审核，未保留投递许可。"

@@ -73,6 +73,7 @@ import Combine
 
     public enum Phase: Equatable { case idle, watching, review, pending, simulated, verified, uncertain, blocked, stopped }
     @Published public private(set) var phase = Phase.idle
+    public private(set) var handoff = "未建立投递通道"
     public private(set) var refusal = "未通过专用目标校验"
     @Published public private(set) var approval: UUID?
     @Published public private(set) var localPoint: CGPoint?
@@ -188,6 +189,9 @@ import Combine
 
     private func finish(_ terminal: Phase) {
         let unresolved = channel?.native == true && channel?.committed == true && terminal != .verified
+        if let channel = channel {
+            handoff = (channel.native ? "专用单击" : "零投递模拟") + " · " + channel.milestone.rawValue
+        }
         phase = unresolved ? .uncertain : terminal
         job?.cancel()
         job = nil
