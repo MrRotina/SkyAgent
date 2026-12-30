@@ -80,3 +80,5 @@ Use an unlocked Mac and the release build from this branch. This checklist remai
 4. On a new attempt, pause after step one. Replan and verify a fresh review from step one without automatic execution. Stop and close. Reopen and wait over ten seconds. Verify expiration blocks approval.
 5. Try `visual green 3 B` and verify a format error with no action. Try `visual red 1 A` and verify (79, 79). Close without approval.
 6. Verify 检查 2 still opens the legacy task path. Toggle 开发者模式 to check the separate diagnostics. Leave capture idle and close the panel.
+7. With capture idle, enter `visual click red`. Verify one preview step at (79, 79), no action before confirmation and 1/1 after approval.
+8. Enter `visual scroll blue 3`. Verify exactly two steps at (239, 79). Confirm the click, pause and replan. Check that the first approval does not carry over. Approve each fresh step separately and expect 2/2 after scrolling three lines. No typing or chord should appear.

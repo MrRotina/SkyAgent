@@ -183,4 +183,4 @@ In `Scripts/run-session.sh interactive`, use `visual click red` for one click or
 
 ## Draft home · variable-length visual review
 
-The home field now accepts the same offline short goals as the console. The reviewed total follows the accepted plan. `Scripts/run-session.sh home-short` verified one and two receipts, coordinate previews, pause and fresh tokens, approval gating, expiry, invalid count and four-step routing. Actual presentation and a release build of this increment remain pending. Add `visual click red` and `visual scroll blue 3` to the GUI checklist and verify totals 1/1 and 2/2.
+The home field now accepts the same offline short goals as the console. The reviewed total follows the accepted plan. `Scripts/run-session.sh home-short` verified one and two receipts, coordinate previews, pause and fresh tokens, approval gating, expiry, invalid count and four-step routing. At code checkpoint 1b2d242 (remote 29d25ed), the isolated arm64 release build and strict ad hoc signature verification passed. The recorded home-short results above cover the same source tree. No app was launched. GUI checks remain pending in README.
