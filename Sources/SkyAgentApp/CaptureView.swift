@@ -314,7 +314,9 @@ struct CaptureView: View {
         case .idle: return "未连接"
         case .watching: return "等待连续标记"
         case .review: return "等待审核，失焦或位置变化即撤销"
-        case .pending: return "等待专用控制器回执"
+        case .pending:
+            if let count = review.visualCount { return "已收到回执，核对后续画面 \(count)/2" }
+            return "等待专用控制器回执"
         case .simulated: return "模拟已核对 · 系统投递 0 次"
         case .verified: return "回执与新画面均已核实"
         case .uncertain: return "结果未知，不会重放"

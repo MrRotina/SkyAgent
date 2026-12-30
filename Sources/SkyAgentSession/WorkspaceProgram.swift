@@ -7,11 +7,53 @@ import Foundation
 /// Only the canonical, bounded intents survive parsing.
 struct WorkspaceProgram {
     private(set) var goals: [WorkspaceGoal]
+    // A condition is a local restriction on one goal. No negative OCR
+    // inference, time-based approval or arbitrary predicate is supported.
+    struct Condition {
+        let subject: WorkspaceReading.Label
+        let right: WorkspaceReading.Label?
+
+        var title: String {
+            guard let right = right else { return subject.title + "可见" }
+            return subject.title + "在" + right.title + "左侧"
+        }
+
+        init?(_ expression: String) {
+            let labels: [WorkspaceReading.Label] = [.search, .filter, .details]
+            guard let label = labels.first(where: { expression.hasPrefix($0.title) }) else { return nil }
+            subject = label
+            let rest = expression.dropFirst(label.title.count)
+            if rest == "可见" { right = nil; return }
+            guard let other = labels.first(where: { rest == "在" + $0.title + "左侧" }),
+                  other != label else { return nil }
+            right = other
+        }
+
+        func holds(_ frame: WorkspaceReading) -> Bool {
+            guard let box = frame.target(subject) else { return false }
+            guard let right = right else { return true }
+            guard let reference = frame.target(right) else { return false }
+            return box.maxX < reference.minX
+        }
+    }
+
+    private var conditions: [Condition?]
+    func condition(at index: Int) -> Condition? {
+        conditions.indices.contains(index) ? conditions[index] : nil
+    }
+
+    var itinerary: [String] {
+        goals.enumerated().map { i, goal in
+            guard let rule = condition(at: i) else { return goal.summary }
+            return "当" + rule.title + "时 · " + goal.summary
+        }
+    }
+
     let byPosition: Bool
     let actionCount: Int
 
     static func handles(_ text: String) -> Bool {
-        ["从左到右点击", "点击", "先", "搜索", "筛选", "查看", "打开", "详情", "查找", "在搜索框", "选择"].contains { text.hasPrefix($0) }
+        ["当", "从左到右点击", "点击", "先", "搜索", "筛选", "查看", "打开", "详情", "查找", "在搜索框", "选择"].contains { text.hasPrefix($0) }
     }
 
     init?(_ input: String) {
@@ -37,9 +79,18 @@ struct WorkspaceProgram {
         let clauses = text.components(separatedBy: "|")
         guard (1...4).contains(clauses.count) else { return nil }
         var result = [WorkspaceGoal]()
+        conditions = []
         var count = 0
         for clause in clauses {
-            let value = clause.trimmingCharacters(in: .whitespaces)
+            var value = clause.trimmingCharacters(in: .whitespaces)
+            var rule: Condition?
+            if value.hasPrefix("当") {
+                let parts = value.dropFirst().components(separatedBy: "时")
+                guard !byPosition, parts.count == 2, let parsed = Condition(parts[0]) else { return nil }
+                rule = parsed
+                value = parts[1].trimmingCharacters(in: .whitespaces)
+            }
+            conditions.append(rule)
             guard let goal = WorkspaceGoal(value) ?? Self.phrase(value),
                   !result.contains(goal) else { return nil }
             result.append(goal)
@@ -55,6 +106,7 @@ struct WorkspaceProgram {
         let combined = prefix + suffix.goals
         guard combined.count <= 4, !suffix.goals.contains(where: prefix.contains) else { return nil }
         byPosition = suffix.byPosition
+        conditions = Array(repeating: nil, count: prefix.count) + suffix.conditions
         goals = combined
         actionCount = combined.reduce(0) { $0 + $1.actionCount }
         guard actionCount <= 8 else { return nil }
@@ -63,7 +115,7 @@ struct WorkspaceProgram {
     /// Only explicit spatial requests may reorder the unfinished suffix.
     /// Refuse ambiguous columns instead of assuming OCR array order.
     func ordered(from index: Int, in frame: WorkspaceReading) -> Self? {
-        guard goals.indices.contains(index) else { return nil }
+        guard goals.indices.contains(index), condition(at: index)?.holds(frame) != false else { return nil }
         guard byPosition else { return self }
         var matches = [(WorkspaceGoal, CGRect)]()
         for goal in goals.dropFirst(index) {
@@ -145,7 +197,8 @@ struct LayoutRequest {
     }
 
     var supported: Bool {
-        guard program.goals.indices.contains(index), index == prior.count else { return false }
+        guard program.goals.indices.contains(index), index == prior.count,
+              program.condition(at: index)?.holds(reading) != false else { return false }
         return program.goals[index...].allSatisfy { capabilities.isSuperset(of: $0.tools) }
     }
 }

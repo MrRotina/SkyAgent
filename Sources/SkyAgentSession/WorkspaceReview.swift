@@ -38,12 +38,26 @@ import SkyAgentModels
     @Published private(set) var anchors = [Anchor]()
     var focus: String? { goal?.label.title }
     var observationNumber: Int? { last?.sequence }
-    var waiting: Bool { phase == .pending || phase == .checking || (committed && active) }
+    private struct Suspended {
+        let receipt: BoardTask.Receipt
+        let observation: WorkspaceReading
+        let step: BoardTask.ReviewedStep
+    }
+    private var suspended: Suspended?
+    var canPause: Bool {
+        active && (!committed || (phase == .review && verified > 0 && !advised &&
+            dispatch == nil && released && !draining && !requiresReconciliation))
+    }
     private var goal: WorkspaceGoal? {
         guard let program = program, program.goals.indices.contains(receipts.count) else { return nil }
         return program.goals[receipts.count]
     }
-    var itinerary: [String] { program?.goals.map { $0.summary } ?? [] }
+    var itinerary: [String] { program?.itinerary ?? [] }
+    private var condition: WorkspaceProgram.Condition? { program?.condition(at: receipts.count) }
+    private var locatingMessage: String {
+        guard let condition = condition else { return "等待下一帧确认目标位置…" }
+        return "等待连续两帧满足“" + condition.title + "”，最多 8 秒。仍需逐步确认。"
+    }
     var total: Int { program?.actionCount ?? 0 }
     var completed: Int { evidence.count }
     private var pendingRequest: LayoutRequest?
@@ -187,6 +201,29 @@ import SkyAgentModels
               clock() < (deadline ?? .infinity) else {
             end(.stopped, "来源已变或任务超时，请重新提交。"); return
         }
+        if let checkpoint = suspended {
+            let prior = checkpoint.observation
+            guard phase == .paused, route == .memory, committed,
+                  checkpoint.receipt == board?.lastReceipt, checkpoint.receipt.revision == UInt64(completed),
+                  first.losses == prior.losses, first.sequence >= prior.sequence,
+                  first.timestamp >= prior.timestamp, clock() - started < 10,
+                  let plan = plan, plan.matches(first), stillFirst(first),
+                  first.target(plan.goal.label) == prior.target(plan.goal.label) else {
+                end(.stopped, "暂停期间目标、画板或时效变化，已保留已完成记录，不重放。")
+                return
+            }
+            guard first.sequence > prior.sequence, first.timestamp > prior.timestamp else {
+                message = "请等待暂停后的新观察，再恢复。"
+                return
+            }
+            last = first
+            anchors = labels(first)
+            lastArrival = clock()
+            locatingSince = lastArrival
+            phase = .locating
+            message = "等待第二帧复核原位置，仅恢复未完成步骤。"
+            return
+        }
         if phase == .failed {
             guard first.sequence > recoverySequence else { message = "请等待新观察后再恢复。"; return }
             recovered = true
@@ -206,7 +243,7 @@ import SkyAgentModels
         lastArrival = started
         locatingSince = started
         phase = .locating
-        message = "等待下一帧确认目标位置…"
+        message = locatingMessage
     }
 
     private func fresh(_ frame: WorkspaceReading) -> Bool {
@@ -245,6 +282,7 @@ import SkyAgentModels
 
     private func valid(_ suggestion: WorkspacePlan) -> Bool {
         guard active, plan == suggestion, available.isSuperset(of: suggestion.goal.tools), let frame = feed(), continuous(frame) else { return false }
+        guard stillFirst(frame) else { return false }
         if let pending = dispatch, phase == .pending {
             guard route == .memory, pending.window == frame.window,
                   pending.execution.observation.generation == frame.source, pending.execution.observation.sequence <= frame.sequence,
@@ -252,7 +290,7 @@ import SkyAgentModels
                   pending.position == frame.target(suggestion.goal.label),
                   suggestion.reviewedStep(verified) == pending.step else { return false }
         }
-        return suggestion.matches(frame) && stillFirst(frame)
+        return suggestion.matches(frame)
     }
 
     private func stillFirst(_ reading: WorkspaceReading) -> Bool {
@@ -282,6 +320,7 @@ import SkyAgentModels
             requiresReconciliation = true
         }
         pendingRequest = nil
+        suspended = nil
         dispatch?.execution.stop()
         dispatch = nil
         adviceJob?.cancel()
@@ -303,7 +342,19 @@ import SkyAgentModels
     func stop() { end(.stopped, "已停止，旧确认已撤销。") }
     func pause() {
         guard active else { return }
-        if committed { end(.stopped, "已有步骤提交，已停止。请核对结果，不会自动重放。") }
+        if committed {
+            guard canPause, route == .memory, let frame = last, let plan = plan,
+                  let board = board, let receipt = board.lastReceipt, let approval = token,
+                  let nextStep = plan.reviewedStep(verified), valid(plan),
+                  board.suspendAfterReceipt(approval, revision: UInt64(completed)) else {
+                end(.stopped, "已有步骤提交，已停止。请核对结果，不会自动重放。")
+                return
+            }
+            suspended = Suspended(receipt: receipt, observation: frame, step: nextStep)
+            token = nil
+            phase = .paused
+            message = "已暂停并撤销确认。保留已核验步骤，原目标审核时限仍有效。"
+        }
         else { end(.paused, "已暂停。恢复时重新读取目标并审核。") }
     }
 
@@ -509,17 +560,41 @@ import SkyAgentModels
         if advanced { last = frame; lastArrival = clock(); anchors = labels(frame) }
         if cooling && clock() >= next { cooling = false }
         if phase == .locating {
+            if let checkpoint = suspended {
+                guard advanced else { return }
+                guard let plan = plan, let board = board, valid(plan), plan.matches(frame),
+                      stillFirst(frame), frame.target(plan.goal.label) == checkpoint.observation.target(plan.goal.label),
+                      let approval = board.reviewRemainder(after: checkpoint.receipt, next: checkpoint.step) else {
+                    end(.stopped, "无法核对已完成步骤或原目标，停止且不重放。")
+                    return
+                }
+                suspended = nil
+                token = approval
+                phase = .review
+                message = "原目标与回执已复核，请重新确认剩余步骤。"
+                return
+            }
+            if condition != nil && clock() - locatingSince >= 8 {
+                interrupt("等待画面条件或稳定目标超时，未执行当前目标。")
+                return
+            }
             guard advanced else { return }
             guard let ordered = program?.ordered(from: receipts.count, in: frame),
                   let earlier = program?.ordered(from: receipts.count, in: previous),
                   ordered.goals == earlier.goals,
                   let candidate = WorkspacePlan.local(ordered.goals[receipts.count], frame),
                   candidate.matches(previous) else {
-                if clock() - locatingSince > 3 { interrupt("目标缺失、重复或定位不稳定。") }
+                if condition == nil && clock() - locatingSince > 3 { interrupt("目标缺失、重复或定位不稳定。") }
                 return
             }
             program = ordered
             requestPlan(frame, program: ordered)
+            return
+        }
+        if let rule = condition, !rule.holds(frame) {
+            if !advanced || !relocate(frame, reason: "画面条件已改变") {
+                end(.failed, "画面条件不再满足，已撤销审核，已提交的步骤不会重放。")
+            }
             return
         }
         if phase == .planning {
@@ -587,7 +662,7 @@ import SkyAgentModels
             started = clock()
             locatingSince = started
             phase = .locating
-            message = "上个目标已核验，等待新帧在本地规划下一目标…"
+            message = "上个目标已核验。" + locatingMessage
         } else {
             token = board.token
             phase = .review

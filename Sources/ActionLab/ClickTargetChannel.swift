@@ -111,6 +111,7 @@ import Security
     private(set) var committed = false
     private var proof: ClickTargetProofGate?
     var awaitingVision: Bool { proof?.state == .visual }
+    var proofCount: Int { proof?.confirmedFrames ?? 0 }
     var verifiedNative: Bool { native && committed && proof?.state == .verified }
 
     func observe(source: String, image: CGImage, capturedAt: Date) {

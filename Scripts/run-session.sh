@@ -12,6 +12,7 @@ visual-test) entry=Tests/Session/VisualChecks.swift ;;
 live-marker) entry=Tests/Session/LiveMarker.swift ;;
 home-short) entry=Tests/Session/HomeShort.swift ;;
 
+conditions) entry=Tests/Session/Conditions.swift; extra=(Sources/SkyAgentPerception/*.swift Tests/Benchmark/WorkspacePattern.swift Sources/ActionLab/{Guarded,ClickTargetProof}.swift) ;;
 window-epoch) entry=Tests/Session/WindowEpoch.swift ;;
 rotation) entry=Tests/Session/Rotation.swift; extra=(Sources/SkyAgentPerception/*.swift Tests/Benchmark/WorkspacePattern.swift) ;;
 workspace) entry=Tests/Session/WorkspaceChecks.swift; extra=(Sources/SkyAgentPerception/*.swift) ;;

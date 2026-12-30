@@ -85,11 +85,13 @@ import Combine
     private var current: (@MainActor () -> Bool)?
     private var limit = 0.0
 
-    public var native: Bool { attachment?.native == true }
+    public private(set) var native = false
+    @Published public private(set) var visualCount: Int?
     public init() {}
 
     public func attach(_ input: Attachment, current: @escaping @MainActor () -> Bool) {
         guard phase == .idle, current(), input.available() else { return }
+        native = input.native
         attachment = input
         self.current = current
         limit = ProcessInfo.processInfo.systemUptime + 4
@@ -102,6 +104,9 @@ import Combine
         guard current?() == true else { reject("采集会话已变更或帧转换失败"); return }
         guard input.permission() else { reject("控制器独立许可已失效"); return }
         guard ProcessInfo.processInfo.systemUptime < limit else { reject("本次审核时限已到"); return }
+        if let channel = channel, channel.awaitingVision, visualCount != channel.proofCount {
+            visualCount = channel.proofCount
+        }
         if let channel = channel, !channel.live() {
             reject(channel.expired ? "审核帧已过期" : "目标失焦、被遮挡或连接中断")
         }
@@ -164,7 +169,7 @@ import Combine
             guard let self = self, self.session === session, self.phase == .pending else { return }
             guard session.feedback?.request == pending else { self.reject("未收到匹配的控制器回执或后续视觉证据"); return }
             switch session.state {
-            case .verifiedNative: self.finish(.verified)
+            case .verifiedNative: self.visualCount = 2; self.finish(.verified)
             case .simulated: self.finish(.simulated)
             default: self.finish(.blocked)
             }
