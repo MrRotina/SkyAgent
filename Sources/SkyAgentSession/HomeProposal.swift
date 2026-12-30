@@ -14,24 +14,52 @@ import SwiftUI
     private var lease: MarkerLease?
     private var next = 0.0
     private(set) var paused = false
+    private(set) var waiting = false
+    private(set) var replaced = false
+    var follows: Bool { goal.hasPrefix("visual follow ") }
+    var live: Bool { follows || goal.hasPrefix("visual live ") }
     private var retired: ProposalReview?
 
-    init(_ goal: String, marker: @escaping MarkerSource = { nil }, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+    init(_ goal: String, deferLive: Bool = false, marker: @escaping MarkerSource = { nil }, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.goal = goal
         self.marker = marker
         self.clock = clock
-        rebuild()
+        if deferLive && live {
+            waiting = true
+            message = "准备好后读取专用合成窗口的新帧。审核期从取帧开始，丢帧即撤销。"
+        } else { rebuild() }
     }
 
     func rebuild() {
         guard review == nil, retired?.draining != true, retired?.released != false else { return }
         paused = false
         retired = nil
-        let live = goal.hasPrefix("visual live ")
-        let command = live ? "visual " + goal.dropFirst("visual live ".count) : goal
+        waiting = false
+        replaced = false
+        let prefix = follows ? "visual follow " : "visual live "
+        let command = live ? "visual " + goal.dropFirst(prefix.count) : goal
         func preview(_ x: Int, _ y: Int, _ lines: Int?) {
             steps = ["点击 (\(x), \(y))"]
             if let n = lines { steps.append("在该点滚动 \(n) 行") }
+        }
+        if follows {
+            guard goal.utf8.count <= 32, let source = marker() else {
+                message = "需要正在运行的专用合成窗口。"
+                return
+            }
+            lease = source
+            source.follow(command, clock: clock) { [weak self, weak source] item, x, y, lines in
+                guard let self = self, let source = source, self.lease === source else { item.stop(); return }
+                if self.review != nil {
+                    self.replaced = true
+                    self.next = self.clock() + 0.75
+                }
+                self.steps = ["点击 (\(x), \(y))"]
+                if let n = lines { self.steps.append("在该点滚动 \(n) 行") }
+                self.review = item
+            }
+            if review == nil { message = "无法规划，请检查采集和指令，例如 visual follow click blue。" }
+            return
         }
         if live {
             guard goal.utf8.count <= 32, let source = marker(),
@@ -85,6 +113,7 @@ import SwiftUI
             retired = item
             review = nil
         }
+        waiting = false
         self.paused = paused
         steps = []
         message = paused ? "已暂停，原授权已撤销。重新规划会使用新画板，从第一步重新审核。" : "已停止，原授权已撤销。"
@@ -97,7 +126,7 @@ import SwiftUI
     let stopCapture: (@MainActor () -> Void)?
     init(goal: String, marker: @escaping MarkerSource, stopCapture: (@MainActor () -> Void)?) {
         self.stopCapture = stopCapture
-        _model = StateObject(wrappedValue: HomeProposal(goal, marker: marker))
+        _model = StateObject(wrappedValue: HomeProposal(goal, deferLive: true, marker: marker))
     }
 
     var body: some View {
@@ -108,7 +137,9 @@ import SwiftUI
                 ReviewSteps(model: model, item: item).id(item.ticket)
             } else {
                 Text(model.message).foregroundStyle(.orange)
-                if model.paused {
+                if model.waiting {
+                    Button("读取新帧并审核") { model.rebuild() }
+                } else if model.paused {
                     Button("重新规划并审核") { model.rebuild() }
                 }
             }
@@ -133,7 +164,9 @@ import SwiftUI
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(model.goal).font(.headline)
-            if model.goal.hasPrefix("visual live ") {
+            if model.follows {
+                Text(model.replaced ? "色块已换边，请重新核对位置并确认。" : "首次确认前允许自动更新一次位置，仍需逐步确认。").foregroundStyle(.orange)
+            } else if model.live {
                 Text("专用合成窗口 · 仅将色块左右位置映射到模拟画板，换色或检测到丢帧即撤销。").font(.caption)
             }
             ForEach(model.steps.indices, id: \.self) { i in
@@ -146,14 +179,18 @@ import SwiftUI
                 if let token = item.token {
                     HStack {
                         Button("确认第 \(item.receipts.count + 1) 步并模拟") { model.approve(token) }
-                            .buttonStyle(.borderedProminent).disabled(cooling)
+                            .buttonStyle(.borderedProminent).disabled(cooling || model.cooling)
                         Text("剩余 \(remaining) 秒").monospacedDigit()
                     }
                 }
             case .pending, .ready: Text("正在核验本步结果…")
             case .complete: Text("已核验 \(item.receipts.count)/\(model.steps.count) 步，模拟按键已释放。").foregroundStyle(.green)
             case .failed: Text("步骤验证失败，已中止。请关闭并重新规划。").foregroundStyle(.red)
-            default: Text("计划过期或已撤销。请关闭并重新规划。").foregroundStyle(.orange)
+            default:
+                Text("计划过期或已撤销。").foregroundStyle(.orange)
+                if model.live {
+                    Button("放弃旧计划，重新取帧") { model.revoke(paused: true) }
+                }
             }
             if [.review, .pending, .ready].contains(item.phase) {
                 Button("暂停") { model.revoke(paused: true) }

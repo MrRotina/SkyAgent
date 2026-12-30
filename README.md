@@ -86,3 +86,5 @@ Use an unlocked Mac and the release build from this branch. This checklist remai
 ### Dedicated preview to memory board · pending operator check
 
 With no capture, `visual live click red` must refuse to plan. In developer mode start only 专用合成采集 at 640 or 960 width. Enter `visual live scroll blue 3`. Verify the preview side agrees with the blue half, then review each step on the in-memory board. Expect two receipts if the colors stay stable. Repeat without approving and wait for the next color reversal or use 停止采集. The old review must become unusable. A reversal between sampled preview frames may go unseen. Only the red/blue ordering is mapped to synthetic markers. These coordinates cannot target a desktop window.
+
+For live reviews choose 读取新帧并审核 after the sheet opens. This avoids binding during presentation. On lost continuity, discard and explicitly replan. The optional `visual follow click blue` allows one automatic pre-approval position change within the original ten seconds. Verify that a new location needs fresh confirmation. A second change or any change after approval must stop the plan.

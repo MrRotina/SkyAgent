@@ -196,3 +196,13 @@ The capture view model exposes a one-use local marker lease on explicit request.
 At 0a9a3bb, `Scripts/run-flash.sh marker-test` passed with generated 640 × 360 images, ten preview updates, two explicit memory approvals and nine lifecycle faults, including loss after worker completion. Isolated release build and strict signature verification passed. No live capture, cloud inference, GUI interaction or system input was tested. Home presentation remains in draft PR #31.
 
 The draft home now calls the shared PR #44 lease directly for live goals. The live-marker regression passed after integration. Approval starts from the sampled frame time. A reported preview loss cancels the plan. Replan with a fresh source instead of retrying the old token. The combined GUI remains unverified.
+
+## Optional local marker replanning
+
+At c324630, `Scripts/run-session.sh replan-test` passed eight injected scenarios. The opt-in follow path replaces an unconfirmed suggestion at most once on a fresh same-source color reversal. It invalidates the old token, preserves the original deadline and requires fresh approval. Loss, expiration, pause, another reversal or any prior confirmation prevent replanning. Existing stage callers still stop on reversal. This is a local constrained memory plan, without external inference or system events.
+
+## Home operator attempt and recovery
+
+Release 463821a opened with developer mode off. After the operator-approved permission update and restart, only SkyAgent Synthetic was captured at 960 × 540. The 15 FPS run stopped after 307 received, 9 overwrites and zero conversion failures. The 5 FPS run showed the live scroll goal and first approval control but revoked the plan before two receipts. It stopped at 163 received, 2 overwrites and zero conversion failures. Both returned to idle with no source, preview or FPS. No cloud request. Revocation coincided with preview loss but the precise trigger was not instrumented.
+
+The updated sheet binds only after explicit frame selection. The home-follow injection test passed deferred binding, one local suggestion update, cooldown, stale token rejection, fresh confirmation and manual recovery. Live two-step completion on the updated build remains pending.

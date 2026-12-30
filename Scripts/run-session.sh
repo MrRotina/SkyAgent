@@ -11,6 +11,9 @@ test) entry=Tests/Session/Checks.swift ;;
 visual-test) entry=Tests/Session/VisualChecks.swift ;;
 live-marker) entry=Tests/Session/LiveMarker.swift ;;
 home-short) entry=Tests/Session/HomeShort.swift ;;
+
+home-follow) entry=Tests/Session/HomeFollow.swift ;;
+replan-test) entry=Tests/Session/Replan.swift ;;
 short-test) entry=Tests/Session/ShortGoals.swift ;;
 loopback) entry=Tests/Session/Loopback.swift ;;
 peer) entry=Tests/Session/Peer.swift; extra=(Tests/Session/Wire.swift) ;;
