@@ -19,6 +19,8 @@ import SkyAgentModels
     @Published private(set) var cooling = false
     private(set) var replacements = 0
     private let feed: WorkspaceFeed
+    private let query: WindowQuery?
+    let namedWindow: Bool
     @Published private var program: WorkspaceProgram?
     private let provider: LayoutProvider
     @Published private(set) var receipts = [WorkspaceReceipt]()
@@ -37,6 +39,11 @@ import SkyAgentModels
     @Published private(set) var evidence = [Evidence]()
     @Published private(set) var anchors = [Anchor]()
     var focus: String? { goal?.label.title }
+    var location: String? {
+        guard namedWindow, let reading = last, let goal = goal,
+              let box = reading.target(goal.label), let window = reading.window else { return nil }
+        return "窗口 #\(window.number) · 目标中心距左 \(Int(box.midX * 100))%、距上 \(Int(box.midY * 100))% · 画板 320×160"
+    }
     var observationNumber: Int? { last?.sequence }
     private struct Suspended {
         let receipt: BoardTask.Receipt
@@ -52,7 +59,10 @@ import SkyAgentModels
         guard let program = program, program.goals.indices.contains(receipts.count) else { return nil }
         return program.goals[receipts.count]
     }
-    var itinerary: [String] { program?.itinerary ?? [] }
+    var itinerary: [String] {
+        guard let query = query else { return program?.itinerary ?? [] }
+        return query.program.goals.map { query.title($0.label) + " · " + $0.summary }
+    }
     private var condition: WorkspaceProgram.Condition? { program?.condition(at: receipts.count) }
     private var locatingMessage: String {
         guard let condition = condition else { return "等待下一帧确认目标位置…" }
@@ -71,7 +81,7 @@ import SkyAgentModels
     private var attemptedIndex: Int?
     var slots: Int { AdviceAllowance.shared.remaining }
     var canAsk: Bool {
-        phase == .review && !committed && !cooling && !advised && !advising &&
+        !namedWindow && phase == .review && !committed && !cooling && !advised && !advising &&
             attemptedIndex != receipts.count && slots > 0 && token != nil && attempts < 8
     }
     private var requestedAt = 0.0
@@ -149,28 +159,42 @@ import SkyAgentModels
     var draining: Bool { board?.draining ?? false }
     var active: Bool { [.locating, .planning, .review, .pending, .checking].contains(phase) }
 
-    init(_ text: String, feed: @escaping WorkspaceFeed, planner: @escaping Planner = WorkspacePlan.local,
+    init(_ text: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, planner: @escaping Planner = WorkspacePlan.local,
          provider: LayoutProvider = LocalLayoutProvider(), route: ExecutionRoute = .memory,
          allowedTools: Set<ReviewedTool> = ReviewedTool.memory,
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          date: @escaping () -> Date = Date.init) {
-        let parsed = WorkspaceProgram(text)
+        let named = WindowQuery.handles(text)
+        let binding = named ? WindowQuery(text) : nil
+        namedWindow = named
+        query = binding
+        let parsed = named ? binding?.program : WorkspaceProgram(text)
         program = parsed
         self.route = route
         self.allowedTools = allowedTools
         self.provider = provider
-        self.feed = feed
+        if named {
+            self.feed = {
+                guard let binding = binding, let reading = windowFeed?(binding), reading.window != nil else { return nil }
+                return reading
+            }
+        } else { self.feed = feed }
         self.planner = planner
         self.clock = clock
         self.date = date
         message = parsed == nil ? "指令无效，请使用“点击 搜索 输入 A”或“点击 详情 滚动 3”。" :
             "请确认已启动合成工作台。读取本地 OCR 后，每一步均需确认。"
+        if named {
+            if binding == nil { message = "格式示例：点击「项目」；点击右侧「列表」滚动2行。请使用完整标签。" }
+            else if windowFeed == nil { message = "请先为指定窗口启动本地文字定位，或启动合成工作台。" }
+            else { message = "仅在所选窗口本地匹配完整文字。确认后只在内存中模拟。" }
+        }
     }
 
     var canBegin: Bool { goal != nil && (phase == .idle || phase == .paused || (phase == .failed && canRecover)) && !draining && released }
 
     var editable: Bool {
-        (phase == .paused || (phase == .failed && canRecover)) &&
+        !namedWindow && (phase == .paused || (phase == .failed && canRecover)) &&
             !committed && !requiresReconciliation && released && !draining
     }
 
@@ -194,7 +218,7 @@ import SkyAgentModels
             return
         }
         guard let first = feed(), first.sequence > 0, fresh(first) else {
-            message = "尚无新鲜观察，请检查合成工作台和本地 OCR，稍后再读取。"
+            message = namedWindow ? "未取得当前窗口的新观察。请检查窗口定位开关、来源和识别区域。" : "尚无新鲜观察，请检查合成工作台和本地 OCR，稍后再读取。"
             return
         }
         guard pinned == nil || (pinned == first.source && pinnedWindow == first.window),
@@ -300,7 +324,8 @@ import SkyAgentModels
     }
 
     private func labels(_ reading: WorkspaceReading) -> [Anchor] {
-        [WorkspaceReading.Label.search, .filter, .details].compactMap {
+        let ids: [WorkspaceReading.Label] = query?.program.goals.map { $0.label } ?? [.search, .filter, .details]
+        return ids.compactMap {
             guard let box = reading.target($0) else { return nil }
             return Anchor(id: $0.title, box: box)
         }
@@ -584,7 +609,9 @@ import SkyAgentModels
                   ordered.goals == earlier.goals,
                   let candidate = WorkspacePlan.local(ordered.goals[receipts.count], frame),
                   candidate.matches(previous) else {
-                if condition == nil && clock() - locatingSince > 3 { interrupt("目标缺失、重复或定位不稳定。") }
+                if condition == nil && clock() - locatingSince > 3 {
+                    interrupt(namedWindow ? "请核对识别区域、大小写和完整标签。同名目标请指定左侧或右侧。" : "目标缺失、重复或定位不稳定。")
+                }
                 return
             }
             program = ordered

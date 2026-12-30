@@ -128,3 +128,13 @@ Run `bash Scripts/run-session.sh conditions` on the development Mac. No screen a
 - Typechecked the app and benchmark host with freshly compiled actions and session modules. No new GUI, live capture, signing, paid cloud request, real controller or system input trial. The prior independent negative permission result remains the latest evidence.
 
 Pending operator pass on a single eligible build: use the README example, check the transition to review, move the dedicated window while paused, reject the old approval and stop. Independently require the signed controller, its own permissions, target and operator gates before any actual delivery. Do not count injected proof as a native click.
+
+### Selected-window text targets
+
+Run `bash Scripts/run-session.sh window-query`. The development Mac passed these checks with AppKit drawing to memory and Vision on masked 960×540 images. No desktop capture or GUI was used.
+
+- REPORT and ARCHIVE swapped columns and rows. Each layout completed two goals with three approvals, memory receipts and newer observations. The lower label stayed masked. The original second layout yielded ARCHIVE confidence 0.5 and correctly stalled. The selected-window mode now re-reads at most two small crops per image. It requires one exact matching string, confidence ≥0.75 and ≥80% overlap relative to the larger box. Only the original filtered rectangle is used.
+- Exact match, left/right disambiguation, malformed syntax, overlap, low confidence, step limits, absent source, altered provider ticket, source replacement, loss of target, stop and unresolved delivery all exercised. The injected provider saw no window identity, diagnostic counters or OCR labels. Its request could not construct a Flash advice input.
+- Both app configurations typechecked with refreshed perception, action and session modules. Still pending live GUI acceptance on a dedicated synthetic window with existing recording permission. Verify off by default, half selection, original preview, no image-send button, read/confirm, geometry invalidation, stop and restart without inheriting the switch.
+
+Keep real actions separate. Selected-window tasks have no system tool grant. The independent mouse trial still requires its own approved build, target and controller signatures, independent AX and post trust, foreground ownership of the visible point, fresh generation, one approval, one matching receipt and two fresh effect frames. Never retry an uncertain submission. The prior negative independent preflight remains the last evidence. No real input was attempted.

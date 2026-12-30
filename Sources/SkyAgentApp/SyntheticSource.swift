@@ -49,15 +49,25 @@ final class SyntheticSource {
         guard workspace, let child = child, child.isRunning, let id = id,
               let tail = id.split(separator: ":").last, let number = UInt32(tail), number > 0,
               id == "window:\(child.processIdentifier):\(number)",
+              let window = Self.selectedWindow(id), child.isRunning else { return nil }
+        return window
+    }
+
+    /// Recheck only the selected PID/window, never search for a replacement.
+    static func selectedWindow(_ id: String) -> WorkspaceReading.Window? {
+        let fields = id.split(separator: ":")
+        guard fields.count == 3, let pid = Int32(fields[1]), pid > 1,
+              pid != ProcessInfo.processInfo.processIdentifier,
+              let number = UInt32(fields[2]), number > 0, id == "window:\(pid):\(number)",
               let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [[String:Any]],
               list.count == 1, let info = list.first,
               info[kCGWindowNumber as String] as? UInt32 == number,
-              info[kCGWindowOwnerPID as String] as? Int32 == child.processIdentifier,
+              info[kCGWindowOwnerPID as String] as? Int32 == pid,
               info[kCGWindowIsOnscreen as String] as? Bool == true,
               let raw = info[kCGWindowBounds as String] as? [String:Any],
-              let bounds = CGRect(dictionaryRepresentation: raw as CFDictionary), child.isRunning
+              let bounds = CGRect(dictionaryRepresentation: raw as CFDictionary)
         else { return nil }
-        return WorkspaceReading.Window(pid: child.processIdentifier, number: number, bounds: bounds)
+        return WorkspaceReading.Window(pid: pid, number: number, bounds: bounds)
     }
 
     func stop() {

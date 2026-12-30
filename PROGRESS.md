@@ -284,3 +284,7 @@ The workspace samples its own child at the metrics cadence and on review reads. 
 ### Continuous visual conditions and verified-step recovery
 
 Home supports visible-label and left-of conditions for the dedicated workspace. Local review checks both initial observations and revalidates before and after submission. Pausing a released, locally verified partial goal invalidates consent and keeps the memory receipt. Recovery checks two new observations and requests new consent without replay. The isolated click proof now requires two matching post-ACK frames and preserves the displayed route after teardown. See Docs/TEST_PLAN.md for offscreen Vision, memory, failure and injected-receipt results. Native posting remains locked and unverified.
+
+### Local named-window planning
+
+Home now accepts per-capture local text targeting with explicit half-window selection. Exact user selectors map to opaque slots before layout planning. The local provider and memory execution use the existing reviewed plan, generation, interruption and receipt checks. No direct cloud advice, raw screen transfer or real input is available to this task. Two offscreen Vision layouts passed 3/3 steps each. See Docs/TEST_PLAN.md for negative cases, remaining live GUI acceptance and separate controller requirements.
