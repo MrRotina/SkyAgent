@@ -75,6 +75,7 @@ public struct TaskHome {
                 if home.diagnostics { Button("合成窗口四步模拟") { reviewingBoard = true } }
                 Menu("视觉示例") {
                     Button("搜索、筛选并查看详情") { home.input = "先搜索 B，再筛选，最后查看详情并滚动 3 行" }
+                    Button("等待画面变化") { home.input = "当详情在搜索左侧时查看详情，然后当筛选可见时筛选" }
                     Button("按画面位置选择") { home.input = "从左到右点击搜索、筛选、详情" }
                     Button("色块画板") { home.input = "visual blue 3 B" }
                 }

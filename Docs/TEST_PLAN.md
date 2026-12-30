@@ -117,3 +117,14 @@ Verified the ad hoc signed macOS Release built from local 86980a6 (GitHub 69b7f6
 - With capture idle the visual example prefilled the task without submission. Four operator confirmations completed the memory click at (239,79), scroll, sample B and 100 ms Shift+Right. The UI confirmed 4/4 and released keys.
 
 The separate benchmark host, controller and ClickTarget passed signature and pairing checks. The controller's independent LaunchServices preflight returned AX false and post false. A direct shell process reported true for both, which cannot establish independent trust. Native delivery remains source-locked. No controller click, controller focus or post-delivery visual proof was accepted. No user window, cloud service or system input was used for the task. Ordinary-window restart, startup cancellation and remaining extended GUI checklist items are still pending.
+
+### Conditional workspace and post-ACK visual checks
+
+Run `bash Scripts/run-session.sh conditions` on the development Mac. No screen access, model credentials or event posting is needed. Verified on this batch:
+
+- Offscreen AppKit workspace renders through the perception pipeline and local Vision. The first layout does not satisfy the rule, one matching observation is insufficient, and two matching observations allow review. Four explicit approvals across two goals produced four memory receipts reconciled with subsequent frames. Input and Shift+Right remain local samples.
+- Rejected malformed or negative predicates. Tested missing and duplicate labels, source change, timeout, stop, pause and interruption after submission. Verified a new token after pausing on a verified prefix, with receipt revisions 1, 2 and 3. Five negative resume cases covered stop, missing target, source replacement, expiry and loss of the reference label.
+- Injected the controller wire receipt into the real proof parser with generated pixels. Only a matching ACK and two fresh, distinct blue frames verified. Wrong source, generation, duplicate frame, cancellation, mixed markers, reversal, timeout and wrong approval stayed unverified. The native posting policy is unchanged and disabled.
+- Typechecked the app and benchmark host with freshly compiled actions and session modules. No new GUI, live capture, signing, paid cloud request, real controller or system input trial. The prior independent negative permission result remains the latest evidence.
+
+Pending operator pass on a single eligible build: use the README example, check the transition to review, move the dedicated window while paused, reject the old approval and stop. Independently require the signed controller, its own permissions, target and operator gates before any actual delivery. Do not count injected proof as a native click.

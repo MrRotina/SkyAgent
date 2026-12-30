@@ -102,7 +102,7 @@ import SwiftUI
                     Button("确认并模拟第 \(review.completed + 1) 步") { review.approve(id) }
                         .buttonStyle(.borderedProminent).disabled(review.cooling)
                 }
-                if review.active && !review.waiting { Button("暂停") { review.pause() } }
+                if review.canPause { Button("暂停") { review.pause() } }
                 Button("停止", role: .destructive) { review.stop() }
                 Spacer()
                 if let stop = stopCapture { Button("停止采集") { review.stop(); stop() } }

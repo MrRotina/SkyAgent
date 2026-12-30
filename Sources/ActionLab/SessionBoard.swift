@@ -221,6 +221,28 @@ import Foundation
         else { prepare() }
     }
 
+    // Retain only a completed memory receipt. A hard stop clears it, so this
+    // cannot reopen a cancelled, in-flight or externally delivered command.
+    public func suspendAfterReceipt(_ approval: UUID, revision: UInt64) -> Bool {
+        guard phase == .review, token == approval, !draining, released, submitted == nil,
+              !verified.isEmpty, verified.count < actions.count,
+              let receipt = lastReceipt, receipt.board == source, receipt.revision == revision,
+              boardRevision == revision, receipt.step == verified.last else { return false }
+        lab.cancel(emergency: false)
+        phase = .stopped
+        return released && token == nil
+    }
+
+    public func reviewRemainder(after receipt: Receipt, next: ReviewedStep) -> UUID? {
+        guard phase == .stopped, !draining, released, submitted == nil, token == nil,
+              receipt == lastReceipt, receipt.board == source, receipt.revision == boardRevision,
+              verified.count < actions.count, lab.observationValid() else { return nil }
+        prepare()
+        guard let fresh = token, matches(next, approval: fresh, revision: receipt.revision)
+        else { stop(); return nil }
+        return fresh
+    }
+
     public func stop() {
         submitted = nil
         lastReceipt = nil

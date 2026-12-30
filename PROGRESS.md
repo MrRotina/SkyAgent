@@ -280,3 +280,7 @@ Reproduced SEARCH at confidence 0.5 in the middle column at both backing scales 
 The workspace samples its own child at the metrics cadence and on review reads. Each observed move, resize, disappearance or identity change invalidates the prior observation generation. Require a later capture timestamp before accepting OCR again. A move and return entirely between samples cannot be detected. The gate uses the capture layer's timestamp (arrival fallback if display time is unavailable).
 
 `bash Scripts/run-session.sh window-epoch` passed delayed/future readings, identity and geometry transitions, reset and rejection of an actual review token after simulated move/return with zero verified steps and released state. App sources typechecked. Live GUI retest pending, no system events.
+
+### Continuous visual conditions and verified-step recovery
+
+Home supports visible-label and left-of conditions for the dedicated workspace. Local review checks both initial observations and revalidates before and after submission. Pausing a released, locally verified partial goal invalidates consent and keeps the memory receipt. Recovery checks two new observations and requests new consent without replay. The isolated click proof now requires two matching post-ACK frames and preserves the displayed route after teardown. See Docs/TEST_PLAN.md for offscreen Vision, memory, failure and injected-receipt results. Native posting remains locked and unverified.
