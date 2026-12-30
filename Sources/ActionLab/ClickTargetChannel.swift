@@ -94,6 +94,10 @@ import Security
         return bounds == CGRect(x: rect.minX, y: screen.frame.height - rect.maxY, width: 640, height: 360)
     }
 
+    var expired: Bool {
+        !(native && committed) && !(0...1).contains(Date().timeIntervalSince(identity.capturedAt))
+    }
+
     func live() -> Bool {
         guard !closed, !Task.isCancelled, child.isRunning, child.processIdentifier == identity.pid,
               (native && committed || identity.eligible(at: Date())), current(), NSScreen.screens.count == 1,

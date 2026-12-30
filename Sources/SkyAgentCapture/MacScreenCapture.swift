@@ -66,6 +66,7 @@ public final class MacScreenCapture {
     }
 
     public func start(configuration: CaptureConfiguration, source: CaptureSource) async throws {
+        try Task.checkCancellation()
         guard session == nil else { throw CaptureError.sessionBusy }
 
         let candidate = Session()
@@ -78,11 +79,19 @@ public final class MacScreenCapture {
         do {
             try await startTask.value
             try Task.checkCancellation()
-            guard candidate.stopTask == nil else { throw CancellationError() }
+            guard !candidate.startRevoked, candidate.stopTask == nil else { throw CancellationError() }
         } catch {
             try await stop(candidate)
             throw error
         }
+    }
+
+    /// A start already inside SCStream must settle before detach. Close the
+    /// consumer immediately and prevent source discovery from starting a stream.
+    public func cancelPendingStart() {
+        guard let candidate = session else { return }
+        candidate.startRevoked = true
+        candidate.output?.close()
     }
 
     public func stop() async throws {
@@ -107,9 +116,9 @@ public final class MacScreenCapture {
 
     private func configureAndStart(_ session: Session, configuration: CaptureConfiguration,
                                    source: CaptureSource) async throws {
-        guard session.stopTask == nil else { throw CancellationError() }
+        guard !session.startRevoked, session.stopTask == nil else { throw CancellationError() }
         let content = try await shareableContent()
-        guard session.stopTask == nil else { throw CancellationError() }
+        guard !session.startRevoked, session.stopTask == nil else { throw CancellationError() }
         let filter: SCContentFilter
         let nativeWidth: Int
         let nativeHeight: Int
@@ -120,7 +129,7 @@ public final class MacScreenCapture {
             filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
             nativeWidth = max(1, CGDisplayPixelsWide(display.displayID))
             nativeHeight = max(1, CGDisplayPixelsHigh(display.displayID))
-        } else if let window = content.windows.first(where: { CaptureSource($0)?.id == source.id }) {
+        } else if let window = content.windows.first(where: { CaptureSource($0) == source }) {
             filter = SCContentFilter(desktopIndependentWindow: window)
             nativeWidth = Int(window.frame.width)
             nativeHeight = Int(window.frame.height)
@@ -246,6 +255,7 @@ public final class MacScreenCapture {
         var stream: SCStream?
         var output: FrameOutput?
         var didStart = false
+        var startRevoked = false
     }
 }
 

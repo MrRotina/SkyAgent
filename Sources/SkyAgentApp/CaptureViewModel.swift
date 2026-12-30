@@ -24,6 +24,29 @@ final class CaptureViewModel: ObservableObject {
     @Published private(set) var sources: [CaptureSource] = []
     @Published private(set) var selectedID = ""
     @Published private(set) var refreshing = false
+    @Published private var pausedWindow: CaptureSource?
+    var paused: Bool { pausedWindow != nil && canConfigure }
+    var canPauseWindow: Bool {
+        canStop && !synthetic.active && !fixtureBound && selectedID.hasPrefix("window:") &&
+            sources.contains { $0.id == selectedID }
+    }
+    var previewOnly: Bool { canStop && !synthetic.active && !fixtureBound }
+
+    // Pause tears down the stream and invalidates every approval. Resume starts
+    // a new generation after the capture service checks the exact source again.
+    func pauseWindow() {
+        guard canPauseWindow, let source = sources.first(where: { $0.id == selectedID }) else { return }
+        pausedWindow = source
+        beginStop(errorMessage: nil)
+    }
+
+    func discardPause() {
+        guard paused else { return }
+        pausedWindow = nil
+        selectedID = ""
+        revokeFrame()
+    }
+
     @Published var fps = 15
     @Published var maximumWidth = 1280
     @Published private(set) var latency = PreviewLatency()
@@ -114,6 +137,7 @@ final class CaptureViewModel: ObservableObject {
 
     func startSynthetic(workspace: Bool = false) {
         guard canConfigure else { return }
+        pausedWindow = nil
         refreshing = true
         selectedID = ""
         sources = []
@@ -158,8 +182,12 @@ final class CaptureViewModel: ObservableObject {
     func prepareController(native: Bool = false) {
         guard controllerHome, canConfigure, pairedHost == nil, !synthetic.active, !preparingController,
               !native || ClickTargetPolicy.nativeEnabled else { return }
-        guard CGPreflightScreenCaptureAccess(), let host = ClickTargetHost() else {
-            controllerNotice = "未检测到既有录屏权限或签名配对，未启动。"
+        guard CGPreflightScreenCaptureAccess() else {
+            controllerNotice = "SkyAgent 当前未获录屏权限，未启动。"
+            return
+        }
+        guard let host = ClickTargetHost() else {
+            controllerNotice = "缺少专用配对清单或宿主身份不符，未启动。"
             return
         }
         pairedHost = host
@@ -319,9 +347,17 @@ final class CaptureViewModel: ObservableObject {
         Task { @MainActor in
             do {
                 sources = try await capture.sources()
+                if let suspended = pausedWindow, !sources.contains(suspended) {
+                    pausedWindow = nil
+                    selectedID = ""
+                    state = .failed("暂停的窗口已消失或标题改变，请重新选择。")
+                    refreshing = false
+                    return
+                }
                 if !sources.contains(where: { $0.id == selectedID }) { selectedID = "" }
                 state = sources.isEmpty ? .failed("没有可用来源，请刷新重试。") : .idle
             } catch {
+                pausedWindow = nil
                 sources = []
                 selectedID = ""
                 state = .failed(error.localizedDescription)
@@ -332,6 +368,7 @@ final class CaptureViewModel: ObservableObject {
 
     func select(_ id: String) {
         guard (canConfigure || canStop), id != selectedID else { return }
+        pausedWindow = nil
         revokeFrame()
         selectedID = id
         // A new source always requires a fresh Start, especially for displays.
@@ -350,6 +387,15 @@ final class CaptureViewModel: ObservableObject {
         guard canStart, let source = sources.first(where: { $0.id == selectedID }) else {
             attached?.disconnect()
             return
+        }
+        if let suspended = pausedWindow {
+            pausedWindow = nil
+            guard attached == nil, source == suspended, !synthetic.active else {
+                attached?.disconnect()
+                selectedID = ""
+                state = .failed("暂停来源已失效，请重新选择窗口。")
+                return
+            }
         }
         if let input = attached {
             guard input.source == selectedID, !synthetic.active, input.available() else {
@@ -383,19 +429,27 @@ final class CaptureViewModel: ObservableObject {
                 worker?.offer(image, timestamp: date, arrival: arrival)
             }
         }
+        abortStart = false
         state = .starting
         transition = Task { @MainActor in
             do {
                 try await capture.start(configuration: config, source: source)
-                if let startupError {
+                if abortStart { await finish(startupError) }
+                else if let startupError {
                     await finish(startupError)
                 } else {
                     state = .running
                 }
             } catch {
-                await finish(error.localizedDescription)
+                await finish(abortStart && error is CancellationError ? startupError : error.localizedDescription)
             }
             transition = nil
+            if abortStart {
+                attached?.disconnect()
+                abortStart = false
+                controllerNotice = "启动已取消。"
+                return
+            }
             if let input = attached {
                 attachController(input)
                 if fixtureReview == nil {
@@ -406,8 +460,19 @@ final class CaptureViewModel: ObservableObject {
         }
     }
 
+    private var abortStart = false
     func stop() {
+        if state == .starting {
+            abortStart = true
+            capture.cancelPendingStart()
+            revokeFrame()
+            clearPerception()
+            state = .stopping
+            transition?.cancel()
+            return
+        }
         guard canStop else { return }
+        if fixtureBound { controllerNotice = "正在撤销并停止专用会话。" }
         beginStop(errorMessage: nil)
     }
 
@@ -425,8 +490,12 @@ final class CaptureViewModel: ObservableObject {
             case .uncertain:
                 controllerNotice = "提交后结果未知，禁止重放。"
                 beginStop(errorMessage: controllerNotice); return
-            case .blocked: beginStop(errorMessage: "专用控制器已撤销，未核实的动作不会重放。"); return
-            case .stopped: beginStop(errorMessage: nil); return
+            case .blocked:
+                controllerNotice = "已撤销 · " + review.refusal
+                beginStop(errorMessage: controllerNotice); return
+            case .stopped:
+                controllerNotice = "已撤销本次审核，未保留投递许可。"
+                beginStop(errorMessage: nil); return
             default: break
             }
         }
@@ -447,6 +516,7 @@ final class CaptureViewModel: ObservableObject {
 
     func shutdown() async {
         exiting = true
+        if state == .starting { stop() }
         #if SYNTHETIC_TEST
         if preparingController { cancelPreparation() }
         #endif
@@ -491,6 +561,10 @@ final class CaptureViewModel: ObservableObject {
         synthetic.stop()
         metrics = capture.metrics()
         metrics.framesPerSecond = 0
+        if !failures.isEmpty {
+            pausedWindow = nil
+            selectedID = ""
+        }
         state = failures.isEmpty ? .idle : .failed(failures.joined(separator: " · "))
     }
 

@@ -5,9 +5,11 @@ import SwiftUI
     @State private var amendment = ""
     @StateObject private var review: WorkspaceReview
     private let stopCapture: (@MainActor () -> Void)?
+    private let allowsLayoutAdvice: Bool
     private let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
-    init(goal: String, feed: @escaping WorkspaceFeed, stopCapture: (@MainActor () -> Void)?) {
+    init(goal: String, feed: @escaping WorkspaceFeed, stopCapture: (@MainActor () -> Void)?, allowsLayoutAdvice: Bool = false) {
+        self.allowsLayoutAdvice = allowsLayoutAdvice
         _review = StateObject(wrappedValue: WorkspaceReview(goal, feed: feed))
         self.stopCapture = stopCapture
     }
@@ -71,7 +73,7 @@ import SwiftUI
                 Text(review.confirmationDetail).font(.caption).foregroundStyle(.secondary)
             }
             #if canImport(SkyAgentFlashKit)
-            if review.canAsk, let id = review.token, let sequence = review.observationNumber {
+            if allowsLayoutAdvice, review.canAsk, let id = review.token, let sequence = review.observationNumber {
                 WorkspaceConsent(review: review, approval: id, sequence: sequence).id(id)
             }
             if review.adviceCount > 0 {

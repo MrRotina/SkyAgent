@@ -73,6 +73,7 @@ import Combine
 
     public enum Phase: Equatable { case idle, watching, review, pending, simulated, verified, uncertain, blocked, stopped }
     @Published public private(set) var phase = Phase.idle
+    public private(set) var refusal = "未通过专用目标校验"
     @Published public private(set) var approval: UUID?
     @Published public private(set) var localPoint: CGPoint?
     private var attachment: Attachment?
@@ -97,9 +98,13 @@ import Combine
 
     public func tick() {
         guard phase == .watching || phase == .review || phase == .pending else { return }
-        guard let input = attachment, input.child.isRunning, current?() == true, input.permission(),
-              ProcessInfo.processInfo.systemUptime < limit else { finish(.blocked); return }
-        if let channel = channel, !channel.live() { finish(.blocked) }
+        guard let input = attachment, input.child.isRunning else { reject("专用目标已退出"); return }
+        guard current?() == true else { reject("采集会话已变更或帧转换失败"); return }
+        guard input.permission() else { reject("控制器独立许可已失效"); return }
+        guard ProcessInfo.processInfo.systemUptime < limit else { reject("本次审核时限已到"); return }
+        if let channel = channel, !channel.live() {
+            reject(channel.expired ? "审核帧已过期" : "目标失焦、被遮挡或连接中断")
+        }
     }
 
     /// The first stable pair creates a single approval. Later frames may
@@ -107,7 +112,7 @@ import Combine
     public func observe(source: String, image: CGImage, capturedAt: Date) {
         tick()
         guard phase == .watching || phase == .review || phase == .pending else { return }
-        guard let info = attachment, info.source == source, capturedAt > lastStamp else { finish(.blocked); return }
+        guard let info = attachment, info.source == source, capturedAt > lastStamp else { reject("来源变更或帧时间未递增"); return }
         if phase == .pending, let channel = channel, channel.committed && channel.native {
             lastStamp = capturedAt
             channel.observe(source: source, image: image, capturedAt: capturedAt)
@@ -116,10 +121,10 @@ import Combine
         guard
               (0...1).contains(Date().timeIntervalSince(capturedAt)),
               let hit = try? ClickTargetProof.centroid(image, rect: info.bounds, blue: false)
-        else { finish(.blocked); return }
+        else { reject("未取得新鲜且唯一的红色标记"); return }
         lastStamp = capturedAt
         guard let prior = lastMarker else { lastMarker = hit; return }
-        guard abs(prior.x - hit.x) <= 1, abs(prior.y - hit.y) <= 1 else { finish(.blocked); return }
+        guard abs(prior.x - hit.x) <= 1, abs(prior.y - hit.y) <= 1 else { reject("标记移位"); return }
         guard phase == .watching, let current = current else { return }
         let pid = info.child.processIdentifier
         let pair = ClickTargetChannel.validatePair(pid: pid, fixtureHash: info.fixtureHash, controllerHash: info.controllerHash)
@@ -157,7 +162,7 @@ import Combine
         job = Task { @MainActor [weak self] in
             await session.confirm(pending)
             guard let self = self, self.session === session, self.phase == .pending else { return }
-            guard session.feedback?.request == pending else { self.finish(.blocked); return }
+            guard session.feedback?.request == pending else { self.reject("未收到匹配的控制器回执或后续视觉证据"); return }
             switch session.state {
             case .verifiedNative: self.finish(.verified)
             case .simulated: self.finish(.simulated)
@@ -169,6 +174,11 @@ import Combine
     public func stop() {
         guard phase == .watching || phase == .review || phase == .pending else { return }
         finish(.stopped)
+    }
+
+    private func reject(_ cause: String) {
+        refusal = cause
+        finish(.blocked)
     }
 
     private func finish(_ terminal: Phase) {

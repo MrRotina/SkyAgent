@@ -1,4 +1,29 @@
 import AppKit
+import Security
+
+// Validate the live host against its sealed benchmark bundle and use only
+// the controller pin inside that bundle. No identity supplied on the pipe.
+private func authorizedPeer(_ pid: pid_t, bundle: URL, expected: String, digest: String? = nil) -> Bool {
+    let flags = SecCSFlags(rawValue: 0)
+    var disk: SecStaticCode?
+    var guest: SecCode?
+    var info: CFDictionary?
+    var requirement: SecRequirement?
+    guard pid > 1, bundle.resolvingSymlinksInPath() == bundle,
+          SecStaticCodeCreateWithPath(bundle as CFURL, flags, &disk) == errSecSuccess,
+          let disk = disk, SecStaticCodeCheckValidity(disk, flags, nil) == errSecSuccess,
+          SecCodeCopySigningInformation(disk, flags, &info) == errSecSuccess,
+          let fields = info as? [String: Any],
+          let hash = fields[kSecCodeInfoUnique as String] as? Data, hash.count == 20,
+          SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid as String: pid] as CFDictionary,
+                                         flags, &guest) == errSecSuccess, let guest = guest else { return false }
+    let hex = hash.map { String(format: "%02x", $0) }.joined()
+    let rule = "identifier \"" + expected + "\" and cdhash H\"" + hex + "\""
+    guard digest == nil || digest == hex,
+          SecRequirementCreateWithString(rule as CFString, flags, &requirement) == errSecSuccess,
+          let requirement = requirement else { return false }
+    return SecCodeCheckValidity(guest, flags, requirement) == errSecSuccess
+}
 
 private final class FixtureWindow: NSWindow {
     override var canBecomeKey: Bool { true }
@@ -153,23 +178,29 @@ private final class TargetView: NSView {
                           mode == (mock ? "simulate" : "pid"),
                           valid(), view.down == 0, view.up == 0, let host = NSRunningApplication(processIdentifier: parent),
                           host.bundleIdentifier == "com.skyagent.local", let bundle = host.bundleURL,
+                          bundle.lastPathComponent == "SkyAgent.app", bundle.deletingLastPathComponent().lastPathComponent == "Benchmark",
+                          authorizedPeer(parent, bundle: bundle, expected: "com.skyagent.local"),
+                          let pins = try? String(contentsOf: bundle.appendingPathComponent("Contents/Resources/ControllerPair.txt"),
+                                                 encoding: .utf8).components(separatedBy: "\n"),
+                          pins.count == 3, pins[2].isEmpty,
                           bundle.appendingPathComponent("Contents/MacOS/ClickTarget").standardizedFileURL ==
                             Bundle.main.executableURL?.standardizedFileURL else { exit(11) }
                     let controller = Process(), input = Pipe(), output = Pipe()
-                    controller.executableURL = bundle.deletingLastPathComponent().appendingPathComponent(
-                        "SkyAgentPressController.app/Contents/MacOS/SkyAgentPressController")
+                    let peer = bundle.deletingLastPathComponent().appendingPathComponent("SkyAgentPressController.app")
+                    controller.executableURL = peer.appendingPathComponent("Contents/MacOS/SkyAgentPressController")
                     controller.arguments = [mock ? "--simulate" : "--once"]
                     controller.standardInput = input
                     controller.standardOutput = output
                     let token = Int64.random(in: 1...Int64.max)
-                    let line = "\(generation) \(number) \(stamp) \(x) \(y) \(rect.minX) \(rect.minY) \(token)\n"
+                    let line = "\(generation) \(number) \(stamp) \(x) \(y) \(rect.minX) \(rect.minY) \(token) \(approval.uuidString) "
+                    let proof = generation + " " + approval.uuidString + " "
                     let fd = output.fileHandleForReading.fileDescriptor
                     _ = fcntl(fd, F_SETFL, O_NONBLOCK)
                     @MainActor func response() async -> String {
                         var data = [UInt8]()
                         for _ in 0..<100 {
                             var byte: UInt8 = 0
-                            while data.count < 32 && read(fd, &byte, 1) == 1 {
+                            while data.count < 96 && read(fd, &byte, 1) == 1 {
                                 if byte == 10 { return String(decoding: data, as: UTF8.self) }
                                 data.append(byte)
                             }
@@ -179,8 +210,11 @@ private final class TargetView: NSView {
                     }
                     do {
                         try controller.run()
-                        try input.fileHandleForWriting.write(contentsOf: Data(line.utf8))
-                        guard await response() == "ARMED", valid(), controller.isRunning else {
+                        guard authorizedPeer(controller.processIdentifier, bundle: peer,
+                                             expected: "com.skyagent.presscontroller", digest: pins[1]),
+                              valid(), controller.isRunning else { exit(12) }
+                        try input.fileHandleForWriting.write(contentsOf: Data((line + "PREPARE\n").utf8))
+                        guard await response() == proof + "ARMED", valid(), controller.isRunning else {
                             if !controller.isRunning { exit(20 + controller.terminationStatus) }
                             exit(12)
                         }
@@ -212,9 +246,13 @@ private final class TargetView: NSView {
                             view.token = token
                             view.stillValid = valid
                         }
-                        try input.fileHandleForWriting.write(contentsOf: Data(line.utf8))
+                        // Reject EOF (host cancelled) and extra bytes before consuming consent.
+                        var extra: UInt8 = 0
+                        guard read(STDIN_FILENO, &extra, 1) < 0, errno == EAGAIN,
+                              controller.isRunning, valid() else { exit(12) }
+                        try input.fileHandleForWriting.write(contentsOf: Data((line + "COMMIT\n").utf8))
                         input.fileHandleForWriting.closeFile()
-                        guard await response() == (mock ? "SIMULATED" : "SUBMITTED") else { exit(13) }
+                        guard await response() == proof + (mock ? "SIMULATED" : "SUBMITTED") else { exit(13) }
                         for _ in 0..<60 where controller.isRunning || (!mock && view.up == 0) {
                             try await Task.sleep(nanoseconds: 5_000_000)
                         }

@@ -44,10 +44,11 @@ private func permitted() -> Bool {
               pinned(pid), NSScreen.screens.count == 1, let display = NSScreen.screens.first,
               display.frame.origin == .zero, display.backingScaleFactor == 2 else { exit(4) }
         let height = display.frame.height
-        func readState() -> (PIDCheck.State, Int64)? {
-            guard let line = readLine(), line.utf8.count <= 200 else { return nil }
+        func readState(_ phase: String) -> (PIDCheck.State, Int64, UUID)? {
+            guard let line = readLine(), line.utf8.count <= 256 else { return nil }
             let f = line.split(separator: " ")
-            guard f.count == 8, let tag = UUID(uuidString: String(f[0])), let window = Int(f[1]),
+            guard f.count == 10, f[9] == phase, let approval = UUID(uuidString: String(f[8])),
+                  approval.uuidString == f[8], let tag = UUID(uuidString: String(f[0])), let window = Int(f[1]),
                   let stamp = Double(f[2]), let x = Double(f[3]), let y = Double(f[4]),
                   let ox = Double(f[5]), let oy = Double(f[6]), let token = Int64(f[7]), token > 0,
                   [stamp,x,y,ox,oy].allSatisfy({ $0.isFinite }) else { return nil }
@@ -57,15 +58,16 @@ private func permitted() -> Bool {
                 point: point, foreground: NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                 ownsPoint: NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == window,
                 active: pid == getppid(), controllerTrusted: mock || permitted(), targetVerified: pinned(pid))
-            return (state, token)
+            return (state, token, approval)
         }
-        guard let (first, token) = readState() else { exit(5) }
+        guard let (first, token, approval) = readState("PREPARE") else { exit(5) }
         guard first.foreground else { exit(10) }
         guard first.ownsPoint else { exit(11) }
         guard first.valid(at: Date()) else { exit(12) }
-        print("ARMED")
+        let proof = first.generation.uuidString + " " + approval.uuidString
+        print(proof, "ARMED")
         fflush(stdout)
-        guard let (second, token2) = readState(), token == token2 else { exit(6) }
+        guard let (second, token2, consent) = readState("COMMIT"), token == token2, consent == approval else { exit(6) }
         var ticket = PIDCheck(first)
         guard let events = ticket.consume(first: first, second: second, now: Date(), primaryHeight: height)
         else { exit(7) }
@@ -84,13 +86,17 @@ private func permitted() -> Bool {
             guard seen == [.leftMouseDown, .leftMouseUp],
                   ticket.consume(first: first, second: second, now: Date(), primaryHeight: height) == nil
             else { exit(9) }
-            print("SIMULATED")
+            print(proof, "SIMULATED")
         } else {
             // No global fallback. Release only to the pinned child-owned target process.
-            guard ClickTargetPolicy.nativeEnabled, permitted(), pinned(pid), !Task.isCancelled else { exit(8) }
+            guard ClickTargetPolicy.nativeEnabled, permitted(), pinned(pid), !Task.isCancelled,
+                  getppid() == pid, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  NSWindow.windowNumber(at: first.point, belowWindowWithWindowNumber: 0) == first.window,
+                  NSScreen.screens.count == 1, NSScreen.screens.first?.frame == display.frame,
+                  NSScreen.screens.first?.backingScaleFactor == 2, first.valid(at: Date()) else { exit(8) }
             events.down.postToPid(pid)
             events.up.postToPid(pid)
-            print("SUBMITTED")
+            print(proof, "SUBMITTED")
         }
     }
 }

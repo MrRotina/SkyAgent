@@ -258,3 +258,7 @@ Paired benchmark host and dedicated controller handshake connected in 32d55d2. A
 ### Draft workspace capability and delivery boundary
 
 After af3cf7d, Home checks remaining actions against the operator scope, planner and backend before staging. Each approved step is rechecked. The workspace route is memory-only. ReviewedDispatch now has a separate locked workspace path with a scoped command, release watchdog and per-action evidence checks. The platform port and independent system authorization are absent. Model suggestions cannot enable it. Only Swift module compilation and app type checking were performed. See the deferred checks in Docs/TEST_PLAN.md.
+
+### Draft candidate for grouped acceptance
+
+7c18e08 binds the paired controller to explicit two-phase consent and live peer identity. Home adds per-task optional layout review, window pause with teardown, fresh restart, cancellation during startup, and clearer refusal messages. Normal and benchmark Swift type checks passed along with controller and target type checks. No build, signing, GUI, cloud or input verification performed. Native delivery remains locked. See Docs/M4_LAB.md and Docs/TEST_PLAN.md.

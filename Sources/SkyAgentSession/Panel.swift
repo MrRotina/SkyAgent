@@ -4,10 +4,12 @@ public struct TaskHome {
     struct Request: Identifiable {
         let id = UUID()
         let text: String
+        var allowsLayoutAdvice = false
         var visual: Bool { text == "visual" || text.hasPrefix("visual ") }
     }
 
     public var diagnostics = false
+    var offerAdvisor = false
     var input = ""
     var request: Request?
 
@@ -24,7 +26,8 @@ public struct TaskHome {
     mutating func submit() {
         guard canSubmit else { return }
         // Forward the exact input to the existing strict parser.
-        request = Request(text: input)
+        request = Request(text: input, allowsLayoutAdvice: offerAdvisor && WorkspaceProgram.handles(input))
+        offerAdvisor = false
         input = ""
     }
 
@@ -37,16 +40,18 @@ public struct TaskHome {
 @MainActor public struct TaskComposer: View {
     @State private var reviewingBoard = false
     @Binding private var home: TaskHome
+    let workbenchActive: Bool
     let workspace: WorkspaceFeed
     let marker: MarkerSource
     let feed: SyntheticFeed
     let claim: @MainActor () -> SyntheticFeed?
     let stopCapture: (@MainActor () -> Void)?
 
-    public init(home: Binding<TaskHome>, workspace: @escaping WorkspaceFeed, marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
+    public init(home: Binding<TaskHome>, workbenchActive: Bool = false, workspace: @escaping WorkspaceFeed, marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
                 claim: @escaping @MainActor () -> SyntheticFeed?,
                 stopCapture: (@MainActor () -> Void)?) {
         self._home = home
+        self.workbenchActive = workbenchActive
         self.workspace = workspace
         self.marker = marker
         self.feed = feed
@@ -57,7 +62,15 @@ public struct TaskHome {
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("离线任务", systemImage: "checklist").font(.title3.bold())
+                Label(workbenchActive ? "工作台任务" : "离线任务", systemImage: "checklist").font(.title3.bold())
+                #if canImport(SkyAgentFlashKit)
+                if workbenchActive {
+                    Picker("建议", selection: $home.offerAdvisor) {
+                        Text("仅本地").tag(false)
+                        Text("可选 DeepSeek 核对").tag(true)
+                    }.fixedSize()
+                }
+                #endif
                 Spacer()
                 if home.diagnostics { Button("合成窗口四步模拟") { reviewingBoard = true } }
                 Menu("视觉示例") {
@@ -76,15 +89,19 @@ public struct TaskHome {
                     .buttonStyle(.borderedProminent)
                     .disabled(!home.canSubmit)
             }.controlSize(.large)
-            Text("仅使用合成样本和模拟画板。生成计划后需确认，再逐步执行。")
+            Text(workbenchActive && home.offerAdvisor
+                 ? "仍由本地规划。核对仅限合成布局，每次发送需另行确认，不发送原图。"
+                 : "仅使用合成样本和模拟画板。生成计划后需确认，再逐步执行。")
                 .font(.callout).foregroundStyle(.secondary)
         }
+        .onChange(of: workbenchActive) { _ in home.offerAdvisor = false }
         .sheet(isPresented: $reviewingBoard) {
             BoardReviewPanel(feed: feed, stopCapture: stopCapture)
         }
         .sheet(item: $home.request) { item in
             if WorkspaceProgram.handles(item.text) {
-                WorkspacePanel(goal: item.text, feed: workspace, stopCapture: stopCapture)
+                WorkspacePanel(goal: item.text, feed: workspace, stopCapture: stopCapture,
+                               allowsLayoutAdvice: workbenchActive && item.allowsLayoutAdvice)
             } else if item.visual {
                 HomeProposalPanel(goal: item.text, marker: marker, stopCapture: stopCapture)
             } else {

@@ -23,6 +23,8 @@ struct CaptureView: View {
                 HStack {
                     if model.preparingController {
                         Button("取消连接") { model.cancelPreparation() }
+                    } else if model.state == .starting {
+                        Button("取消启动") { model.stop() }
                     } else if model.canStop {
                         Button("停止并撤销", role: .destructive) { model.stop() }
                     } else {
@@ -51,7 +53,7 @@ struct CaptureView: View {
             if let fixture = model.fixtureReview {
                 FixtureStatus(review: fixture)
             } else {
-                TaskComposer(home: $home, workspace: { [weak model] in model?.workspaceReading() },
+                TaskComposer(home: $home, workbenchActive: model.workspaceActive, workspace: { [weak model] in model?.workspaceReading() },
                              marker: { [weak model] in model?.bindMarker() }, feed: { [weak model] in model?.taskReading() },
                              claim: { [weak model] in model?.claimSyntheticMatch() },
                              stopCapture: model.canStop ? { [weak model] in model?.stop() } : nil)
@@ -61,15 +63,22 @@ struct CaptureView: View {
                 Label(status, systemImage: statusIcon).foregroundStyle(statusColor)
                 Spacer()
                 Toggle("开发者模式", isOn: $home.diagnostics).toggleStyle(.switch)
-                if model.canStop || model.state == .stopping {
+                if model.state == .starting {
+                    Button("取消启动") { model.stop() }
+                } else if model.canStop || model.state == .stopping {
+                    if model.canPauseWindow { Button("暂停预览") { model.pauseWindow() } }
                     Button("停止采集") { model.stop() }.tint(.red)
                         .buttonStyle(.borderedProminent).disabled(!model.canStop)
                 } else {
-                    Button("启动合成工作台") {
-                        home.suggestWorkspaceGoal()
-                        model.startSynthetic(workspace: true)
-                    }.disabled(!model.canConfigure)
-                    Button("开始采集") { model.start() }.disabled(!model.canStart)
+                    if model.paused {
+                        Button("结束预览") { model.discardPause() }
+                    } else {
+                        Button("启动合成工作台") {
+                            home.suggestWorkspaceGoal()
+                            model.startSynthetic(workspace: true)
+                        }.disabled(!model.canConfigure)
+                    }
+                    Button(model.paused ? "重新采集此窗口" : "开始采集") { model.start() }.disabled(!model.canStart)
                 }
             }
             HStack {
@@ -106,7 +115,9 @@ struct CaptureView: View {
                     }
                 }.frame(maxHeight: 195)
             }
-            if model.workspaceActive {
+            if model.paused {
+                Text("采集已停止，旧帧与授权已清除。重新采集不会恢复旧任务。").font(.callout)
+            } else if model.workspaceActive {
                 Text("合成工作台 · 5 FPS · 本地 OCR 2 Hz · 仅模拟操作 · 下半屏已过滤")
                     .font(.callout).foregroundStyle(.secondary)
             } else if model.ocrRate > 0 {
@@ -124,7 +135,7 @@ struct CaptureView: View {
             }
 
             HStack {
-                Label("默认本地处理。发送原图需另行确认。切换来源会停止采集。", systemImage: "lock.shield")
+                Label(model.previewOnly ? "当前仅本地观察，无系统控制。发送窗口原图需另行确认。" : "默认本地处理。切换来源会停止采集。", systemImage: "lock.shield")
                     .font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 if model.canStop && model.fixtureReview == nil && !model.workspaceActive && model.selectedID.hasPrefix("window:") { modelButton }
@@ -268,7 +279,7 @@ struct CaptureView: View {
 
     private var status: String {
         switch model.state {
-        case .idle: return "未采集"
+        case .idle: return model.paused ? "预览已暂停" : "未采集"
         case .starting: return "启动中"
         case .running: return "采集中"
         case .stopping: return "停止中"
