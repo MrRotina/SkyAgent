@@ -56,7 +56,10 @@ final class CaptureViewModel: ObservableObject {
     @Published private(set) var perception = PerceptionSnapshot()
     private var pipeline: PerceptionPipeline?
 
+    private var workbenchEpoch = WorkspaceWindowEpoch()
+
     private func clearPerception() {
+        workbenchEpoch = WorkspaceWindowEpoch()
         capture.frameSink = nil
         pipeline?.cancel()
         pipeline = nil
@@ -122,11 +125,15 @@ final class CaptureViewModel: ObservableObject {
     var workspaceActive: Bool { synthetic.workspace && synthetic.active && canStop }
 
     func workspaceReading() -> WorkspaceReading? {
-        guard workspaceActive, selectedID.hasPrefix("window:"), synthetic.id == selectedID,
-              let window = synthetic.workbenchWindow(),
+        guard workspaceActive, state == .running, selectedID.hasPrefix("window:"),
+              synthetic.id == selectedID else { return nil }
+        let current = synthetic.workbenchWindow()
+        workbenchEpoch.observe(current, at: Date())
+        guard let window = current,
               let snapshot = pipeline?.snapshot(), let reading = snapshot.observation,
+              let generation = workbenchEpoch.source(for: reading.timestamp, now: Date()),
               let failures = capture.openConversionFailures, reading.elements.count <= 64 else { return nil }
-        return WorkspaceReading(source: epoch, sequence: snapshot.completed, timestamp: reading.timestamp,
+        return WorkspaceReading(source: generation, sequence: snapshot.completed, timestamp: reading.timestamp,
             losses: failures + UInt64(snapshot.failures + snapshot.replaced), window: window,
             counters: .init(overwritten: UInt64(capture.metrics().overwrites), conversions: failures,
                             replaced: UInt64(snapshot.replaced), failed: UInt64(snapshot.failures)),
@@ -508,6 +515,10 @@ final class CaptureViewModel: ObservableObject {
         }
         let now = ProcessInfo.processInfo.systemUptime
         if now - lastMetricsUpdate >= 0.25 {
+            if workspaceActive {
+                let current = synthetic.workbenchWindow()
+                workbenchEpoch.observe(current, at: Date())
+            }
             metrics = capture.metrics()
             if let pipeline { perception = pipeline.snapshot() }
             lastMetricsUpdate = now

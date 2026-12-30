@@ -274,3 +274,9 @@ A separate Release build and a host-only rebuild both passed strict pair verific
 ### Rotating workspace labels
 
 Reproduced SEARCH at confidence 0.5 in the middle column at both backing scales using the original AppKit renderer. Kept the 0.75 acceptance threshold and changed only the dedicated fixture typography. `bash Scripts/run-session.sh rotation` passed 18/18 target placements across three rotations and 1×/2× offscreen rendering at 960×540 output, using the workspace half-frame mask, Vision and the production target gate. This does not verify live ScreenCaptureKit resampling. Independent controller preflight still returned AX=false and post=false, with no system delivery.
+
+### Workspace observation lifetime
+
+The workspace samples its own child at the metrics cadence and on review reads. Each observed move, resize, disappearance or identity change invalidates the prior observation generation. Require a later capture timestamp before accepting OCR again. A move and return entirely between samples cannot be detected. The gate uses the capture layer's timestamp (arrival fallback if display time is unavailable).
+
+`bash Scripts/run-session.sh window-epoch` passed delayed/future readings, identity and geometry transitions, reset and rejection of an actual review token after simulated move/return with zero verified steps and released state. App sources typechecked. Live GUI retest pending, no system events.
