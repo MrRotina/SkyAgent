@@ -90,3 +90,18 @@ Pending single GUI pass on a permitted build, cloud off, dedicated synthetic hel
 ### Home candidate after 100da89
 
 Use one pinned build for the deferred GUI batch. Check cancelling startup during source discovery and while the stream starts, teardown errors, pause with a cleared preview, explicit restart of the same window, title/identity mismatch refusal, changing source and shutdown. Use only dedicated synthetic windows. In the synthetic workbench verify local-only default, optional per-task DeepSeek layout review, separate one-use consent and clearing on task or source change. No network call is needed for these checks. Follow the existing two-step and controller checks separately.
+
+### PR 31 grouped acceptance — offline pass
+
+Local candidate `86980a6` and GitHub candidate `69b7f6f` share tree `3de4f61fb9b2ebb05f170e0c4e5c8dd5eb2de9bf`. All five offline runs exited 0.
+
+- `run-session.sh workspace` exercised on-device Vision with a generated 960×540 image, three targets and 2/2 verified memory steps. Separate injected cases covered one-, two- and three-step receipts and twelve interruptions.
+- `run-session.sh home-follow` and `home-short` passed plan replacement, stale approval refusal, cooldown, recovery and one- and two-step review.
+- `run-flash.sh marker-test` passed ten preview updates, two memory receipts and nine lifecycle faults.
+- An untracked local harness passed fourteen checks using injected observations and a controlled clock. Three targets produced four unique verified actions. Missing tools blocked the prefix. System execution was locked and fixture scope limited to click. Two preview overwrites preserved OCR approval. OCR replacement revoked it and explicit recovery created a fresh review.
+
+Live capture, release GUI and system delivery remain unverified for this candidate. The cause of the earlier live revocation is unresolved.
+
+1. Build and sign one pinned Release candidate for the GUI pass. Keep cloud off. Capture only the dedicated synthetic window and obtain two reviewed memory receipts. Record the first revocation reason, approval age, preview overwrites, conversion failures and OCR continuity separately.
+2. Check stop, release, source cleanup and target movement before and after approval. Require fresh review and no replay.
+3. Separately verify the paired signed host, fixture and controller, existing permissions, focus, ownership, freshness and zero-event cancellation per M4_LAB. Native posting is locked in this candidate. Only after separate reviewed enablement and a verified rebuild may the operator approve one ClickTarget click. Require one down/up receipt, subsequent visual confirmation and cleanup. Stop on uncertain delivery without retry.
