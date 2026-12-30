@@ -25,6 +25,9 @@ import SwiftUI
                             Spacer()
                             Text("已核验 \(review.completed)/\(review.total) 步").monospacedDigit()
                         }
+                        if !review.toolSummary.isEmpty {
+                            Text(review.toolSummary).font(.caption).foregroundStyle(.secondary)
+                        }
                         ProgressView(value: Double(review.completed), total: Double(review.total))
                         ForEach(review.itinerary.indices, id: \.self) { i in
                             Label(review.itinerary[i], systemImage: i < review.receipts.count ? "checkmark.circle.fill" :
@@ -65,6 +68,7 @@ import SwiftUI
             if review.phase == .review, review.steps.indices.contains(review.verified) {
                 Label((review.advised ? "云建议 · " : "本地 · ") + (review.focus ?? "") + " · " + review.steps[review.verified],
                       systemImage: "scope").font(.headline)
+                Text(review.confirmationDetail).font(.caption).foregroundStyle(.secondary)
             }
             #if canImport(SkyAgentFlashKit)
             if review.canAsk, let id = review.token, let sequence = review.observationNumber {

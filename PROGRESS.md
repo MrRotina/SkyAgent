@@ -254,3 +254,7 @@ Incremental action/session module compilation and app plus visual fixture type c
 ### Home integration draft after db47c2a
 
 Paired benchmark host and dedicated controller handshake connected in 32d55d2. Added neutral frame refresh, Home revocation reasons, separate preview and OCR counters and explicit feedback on rejected layout requests. Swift type checks for normal and benchmark paths and shell syntax only. Integrated tests, packaging, signing, permissions, real GUI, controller transport, delivery and post-receipt vision remain unverified for this candidate. Native posting locked. See Docs/TEST_PLAN.md and Docs/M4_LAB.md for the deferred pass.
+
+### Draft workspace capability and delivery boundary
+
+After af3cf7d, Home checks remaining actions against the operator scope, planner and backend before staging. Each approved step is rechecked. The workspace route is memory-only. ReviewedDispatch now has a separate locked workspace path with a scoped command, release watchdog and per-action evidence checks. The platform port and independent system authorization are absent. Model suggestions cannot enable it. Only Swift module compilation and app type checking were performed. See the deferred checks in Docs/TEST_PLAN.md.

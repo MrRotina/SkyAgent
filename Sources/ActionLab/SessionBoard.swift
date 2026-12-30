@@ -282,6 +282,11 @@ import Foundation
     public let board: UUID
     public private(set) var outcome = Outcome.prepared
     public private(set) var acknowledgedAt: Date?
+    private var host: (WorkspaceActuator, WorkspaceCommand)?
+    public var releaseConfirmed: Bool { owner.released && (host?.0.released ?? true) }
+    public var needsReconciliation: Bool {
+        outcome == .uncertain || outcome == .awaitingReceipt || outcome == .awaitingObservation || !releaseConfirmed
+    }
     private let owner: BoardTask
     private let now: () -> Date
     private let clock: () -> TimeInterval
@@ -299,9 +304,9 @@ import Foundation
             guard pid > 1, window > 0 else { return nil }
         }
         if case .clickTarget = observation.scope {
-            guard case .click = step, revision == 0 else { return nil }
+            guard step.allowed(by: ReviewedTool.isolatedFixture), revision == 0 else { return nil }
         }
-        guard observation.sequence > 0, revision < UInt64.max,
+        guard step.allowed(by: ReviewedTool.memory), observation.sequence > 0, revision < UInt64.max,
               owner.matches(step, approval: approval, revision: revision),
               (0...1).contains(now().timeIntervalSince(observation.timestamp)), fresh() else { return nil }
         self.owner = owner
@@ -320,6 +325,35 @@ import Foundation
         !Task.isCancelled && (0...3).contains(clock() - started) && owner.boardID == board && fresh()
     }
 
+    /// Internal only. A future independent signed adapter must bind the
+    /// operator-reviewed geometry and focus to its own single-use grant.
+    @discardableResult func submitWorkspace(_ actuator: WorkspaceActuator, bounds: CGRect,
+                                            geometry: UUID, focus: UUID) -> Bool {
+        guard outcome == .prepared, host == nil else { return false }
+        guard case .workspace = observation.scope, step.allowed(by: ReviewedTool.workspaceSystem),
+              valid, owner.matches(step, approval: approval, revision: revision),
+              owner.confirm(approval), outcome == .prepared else { fail(.refused); return false }
+        let cmd = WorkspaceCommand(board: board, revision: revision, approval: approval, frame: observation,
+                                   step: step, bounds: bounds, geometry: geometry, focus: focus, expires: started + 3)
+        host = (actuator, cmd)
+        outcome = .awaitingReceipt
+        let result = actuator.submit(cmd) { self.outcome == .awaitingReceipt && self.valid }
+        guard outcome == .awaitingReceipt else { return false }
+        guard result == .awaitingReceipt else { fail(result); return false }
+        return true
+    }
+
+    public func pollReceipt() {
+        guard let (actuator, cmd) = host else { pollMemory(); return }
+        guard outcome == .awaitingReceipt else { return }
+        guard valid else { fail(.uncertain); return }
+        let result = actuator.poll(cmd)
+        guard outcome == .awaitingReceipt, result != .awaitingReceipt else { return }
+        guard result == .awaitingObservation && releaseConfirmed else { fail(.uncertain); return }
+        acknowledgedAt = now()
+        outcome = .awaitingObservation
+    }
+
     @discardableResult public func submitMemory() -> Bool {
         guard outcome == .prepared else { return false }
         guard valid, (0...1).contains(now().timeIntervalSince(observation.timestamp)),
@@ -335,7 +369,7 @@ import Foundation
     }
 
     public func pollMemory() {
-        guard outcome == .awaitingReceipt else { return }
+        guard host == nil, outcome == .awaitingReceipt else { return }
         guard valid else { fail(.uncertain); return }
         owner.poll()
         if owner.draining { return }
@@ -357,12 +391,17 @@ import Foundation
     public func observe(_ next: Observation, targetMatches: Bool) -> Outcome {
         guard outcome == .awaitingObservation else { return outcome }
         guard valid, targetMatches, observation.scope == next.scope, observation.generation == next.generation,
-              owner.released, owner.lastReceipt?.approval == approval, owner.boardRevision == revision + 1,
+              releaseConfirmed, host != nil || (owner.lastReceipt?.approval == approval && owner.boardRevision == revision + 1),
               let ack = acknowledgedAt, (0...2).contains(now().timeIntervalSince(next.timestamp)) else {
             fail(.uncertain); return outcome
         }
         guard next.sequence > observation.sequence, next.timestamp > ack,
               next.timestamp > observation.timestamp else { return outcome }
+        if let (actuator, cmd) = host {
+            guard actuator.verify(cmd, frame: next) else { fail(.uncertain); return outcome }
+            // Retire the review without advancing the simulated board.
+            owner.stop()
+        }
         if outcome == .awaitingObservation { outcome = .verified }
         return outcome
     }
@@ -370,8 +409,233 @@ import Foundation
     private func fail(_ reason: Outcome) {
         guard outcome != .stopped && outcome != .verified else { return }
         outcome = reason
+        host?.0.stop()
         owner.stop()
     }
 
-    public func stop() { fail(.stopped) }
+    public func stop() {
+        if outcome == .refused || outcome == .uncertain {
+            if !releaseConfirmed { host?.0.stop() }
+            return
+        }
+        // Stopping cannot turn unknown delivery into a safe refusal.
+        if host != nil && needsReconciliation { fail(.uncertain) }
+        else { fail(.stopped) }
+    }
+}
+
+/// A capability describes a command shape. It never grants permission to post it.
+public enum ReviewedTool: String, CaseIterable, Sendable {
+    case click, scroll, type, shiftRight
+    public var name: String {
+        switch self {
+        case .click: return "点击"
+        case .scroll: return "滚动"
+        case .type: return "输入样本"
+        case .shiftRight: return "Shift + →"
+        }
+    }
+    public static let memory: Set<Self> = [.click, .scroll, .type, .shiftRight]
+    public static let isolatedFixture: Set<Self> = [.click]
+    // Requires its own signed endpoint, foreground attestation and action grants.
+    // A ClickTarget preflight can never populate this set.
+    public static let workspaceSystem: Set<Self> = []
+}
+
+extension BoardTask.ReviewedStep {
+    public var tool: ReviewedTool {
+        switch self {
+        case .click: return .click
+        case .scroll: return .scroll
+        case .sample: return .type
+        case .shiftRight: return .shiftRight
+        }
+    }
+
+    public func allowed(by tools: Set<ReviewedTool>) -> Bool {
+        guard tools.contains(tool) else { return false }
+        switch self {
+        case let .click(x, y): return (0..<320).contains(x) && (0..<160).contains(y)
+        case let .scroll(x, y, n):
+            return (0..<320).contains(x) && (0..<160).contains(y) && (-8...8).contains(n) && n != 0
+        case .sample(let value): return value == "A" || value == "B"
+        case .shiftRight(let ms): return ms == 100
+        }
+    }
+}
+
+/// Future signed workspace endpoint. It has no adapter to the mouse-only
+/// ClickTarget pipe. A port must independently enforce the request at delivery,
+/// expire held input locally and support idempotent request-scoped release.
+@MainActor protocol WorkspacePort: AnyObject {
+    func snapshot(for request: WorkspaceCommand) -> WorkspaceTarget?
+    func consumeGrant(for request: WorkspaceCommand) -> Bool
+    func begin(_ request: WorkspaceCommand) throws
+    func release(_ request: WorkspaceCommand) -> Bool
+    func receipt(for request: WorkspaceCommand) -> WorkspaceAck?
+    func effect(for request: WorkspaceCommand, observation: ReviewedDispatch.Observation) -> WorkspaceEffect?
+}
+
+struct WorkspaceCommand: Equatable {
+    let nonce = UUID()
+    let board: UUID
+    let revision: UInt64
+    let approval: UUID
+    let frame: ReviewedDispatch.Observation
+    let step: BoardTask.ReviewedStep
+    let bounds: CGRect
+    let geometry: UUID
+    let focus: UUID
+    let expires: TimeInterval
+}
+
+struct WorkspaceTarget {
+    let observation: ReviewedDispatch.Observation
+    let geometry, focus: UUID
+    let bounds: CGRect
+    let independentIdentity, foreground, unobstructed, trusted, editable, protectedField: Bool
+    let grants: Set<ReviewedTool>
+}
+
+struct WorkspaceAck {
+    let command: WorkspaceCommand
+    let count: Int
+    let released: Bool
+}
+
+/// Derived by a trusted observer from the post-ACK frame, not model text.
+struct WorkspaceEffect {
+    let nonce: UUID
+    let frame: ReviewedDispatch.Observation
+    enum Change {
+        case mark(previous: UInt64, current: UInt64, x: Int, y: Int)
+        case scroll(previousLine: Int, currentLine: Int)
+        case insertion(previousLength: Int, currentLength: Int, matchedSample: Bool)
+        case selection(anchor: Int, before: Int, after: Int, modifiersReleased: Bool)
+    }
+    let change: Change
+
+    func verifies(_ step: BoardTask.ReviewedStep) -> Bool {
+        switch (step, change) {
+        case let (.click(x,y), .mark(a,b,u,v)):
+            return a < UInt64.max && b == a + 1 && x == u && y == v
+        case let (.scroll(_,_,n), .scroll(a,b)):
+            let (delta, overflow) = b.subtractingReportingOverflow(a)
+            return !overflow && n == delta
+        case let (.sample(value), .insertion(a,b,match)):
+            return match && a >= 0 && a <= Int.max - value.count && b == a + value.count
+        case let (.shiftRight(ms), .selection(anchor,a,b,released)):
+            return ms == 100 && released && anchor == a && a >= 0 && a < Int.max && b == a + 1
+        default: return false
+        }
+    }
+}
+
+@MainActor final class WorkspaceActuator {
+    private let port: WorkspacePort
+    private let now: () -> Date
+    private let clock: () -> TimeInterval
+    private var pending: WorkspaceCommand?
+    private var lastStart: TimeInterval?
+    private var used = Set<UUID>()
+    private var releaseAt: TimeInterval?
+    private var watchdog: Task<Void, Never>?
+    private(set) var locked = false
+    private(set) var released = true
+
+    init(port: WorkspacePort, now: @escaping () -> Date = Date.init,
+         clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.port = port
+        self.now = now
+        self.clock = clock
+    }
+
+    private func permits(_ cmd: WorkspaceCommand, before: Bool) -> Bool {
+        guard !locked, !Task.isCancelled, pending == cmd,
+              case .workspace(let pid, let number) = cmd.frame.scope, pid > 1, number > 0,
+              cmd.step.allowed(by: ReviewedTool.workspaceSystem),
+              let target = port.snapshot(for: cmd), target.independentIdentity, target.foreground,
+              target.unobstructed, target.trusted, target.grants.contains(cmd.step.tool),
+              target.bounds == cmd.bounds, target.geometry == cmd.geometry,
+              target.focus == cmd.focus, target.observation.scope == cmd.frame.scope,
+              target.observation.generation == cmd.frame.generation,
+              target.observation.sequence >= cmd.frame.sequence,
+              target.observation.timestamp >= cmd.frame.timestamp,
+              (0...1).contains(now().timeIntervalSince(target.observation.timestamp)),
+              !before || target.observation == cmd.frame,
+              !locked, pending == cmd, clock() < cmd.expires else { return false }
+        switch cmd.step {
+        case .sample, .shiftRight: return target.editable && !target.protectedField
+        case .scroll, .click: return true
+        }
+    }
+
+    // Refusal before begin is distinguishable from an uncertain delivery.
+    func submit(_ cmd: WorkspaceCommand, current: () -> Bool) -> ReviewedDispatch.Outcome {
+        let start = clock()
+        guard !locked, pending == nil, released, used.count < 8,
+              lastStart.map({ start - $0 >= 0.5 }) ?? true,
+              cmd.bounds.width > 0, cmd.bounds.height > 0,
+              [cmd.bounds.minX, cmd.bounds.minY, cmd.bounds.maxX, cmd.bounds.maxY].allSatisfy({ $0.isFinite }),
+              cmd.expires > start, cmd.expires <= start + 3, used.insert(cmd.approval).inserted
+        else { return .refused }
+        pending = cmd
+        guard permits(cmd, before: true), current(), port.consumeGrant(for: cmd),
+              current(), permits(cmd, before: true) else { pending = nil; return .refused }
+        lastStart = clock()
+        released = false
+        if case let .shiftRight(ms) = cmd.step { releaseAt = clock() + Double(ms) / 1000 }
+        do { try port.begin(cmd) } catch { stop(); return .uncertain }
+        guard pending == cmd, !locked else { stop(); return .uncertain }
+        if releaseAt == nil && !release(cmd) { stop(); return .uncertain }
+        // Keep release ownership even if the requesting view disappears.
+        // Bound lifetime independently of injected clocks and cancellation.
+        let cutoff = ProcessInfo.processInfo.systemUptime + 3
+        watchdog = Task { @MainActor [self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 10_000_000)
+                guard !Task.isCancelled, pending == cmd else { return }
+                let actuator = self
+                guard ProcessInfo.processInfo.systemUptime < cutoff else { stop(); return }
+                guard actuator.permits(cmd, before: false) else { actuator.stop(); return }
+                if let due = actuator.releaseAt, actuator.clock() >= due {
+                    guard actuator.release(cmd) else { actuator.stop(); return }
+                }
+            }
+        }
+        return .awaitingReceipt
+    }
+
+    private func release(_ cmd: WorkspaceCommand) -> Bool {
+        releaseAt = nil
+        if !released { released = port.release(cmd) }
+        return released
+    }
+
+    func poll(_ cmd: WorkspaceCommand) -> ReviewedDispatch.Outcome {
+        guard permits(cmd, before: false) else { stop(); return .uncertain }
+        guard released, let ack = port.receipt(for: cmd) else { return .awaitingReceipt }
+        guard ack.command == cmd, ack.count == 1, ack.released, pending == cmd, !locked
+        else { stop(); return .uncertain }
+        return .awaitingObservation
+    }
+
+    func verify(_ cmd: WorkspaceCommand, frame: ReviewedDispatch.Observation) -> Bool {
+        guard permits(cmd, before: false), released, let effect = port.effect(for: cmd, observation: frame),
+              effect.frame == frame, effect.nonce == cmd.nonce, effect.verifies(cmd.step),
+              permits(cmd, before: false) else { stop(); return false }
+        watchdog?.cancel()
+        watchdog = nil
+        pending = nil
+        return true
+    }
+
+    func stop() {
+        locked = true
+        watchdog?.cancel()
+        watchdog = nil
+        guard let cmd = pending else { return }
+        pending = nil
+        if !release(cmd) { pending = cmd }
+    }
 }

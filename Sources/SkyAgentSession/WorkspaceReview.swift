@@ -86,6 +86,42 @@ import SkyAgentModels
     // PR 30 is restricted to a different signed fixture. No fallback or post API.
     enum ExecutionRoute { case memory, system }
     private let route: ExecutionRoute
+    private let allowedTools: Set<ReviewedTool>
+    private var available: Set<ReviewedTool> {
+        let backend = route == .memory ? ReviewedTool.memory : ReviewedTool.workspaceSystem
+        return allowedTools.intersection(backend).intersection(provider.capabilities)
+    }
+
+    private func missing(_ program: WorkspaceProgram) -> [ReviewedTool] {
+        let needed = Set(program.goals.dropFirst(receipts.count).flatMap { $0.tools })
+        let absent = needed.subtracting(available)
+        return ReviewedTool.allCases.filter { absent.contains($0) }
+    }
+
+    private func requireTools(_ program: WorkspaceProgram) -> Bool {
+        let absent = missing(program)
+        guard !absent.isEmpty else { return true }
+        message = "缺少" + absent.map { $0.name }.joined(separator: "、") + "能力。请修改剩余任务，未自动执行或省略步骤。"
+        return false
+    }
+
+    var toolSummary: String {
+        guard let program = program else { return "" }
+        let tools = Set(program.goals.dropFirst(receipts.count).flatMap { $0.tools })
+        guard !tools.isEmpty, !requiresReconciliation else { return "" }
+        return (route == .memory ? "剩余模拟范围 · " : "系统投递已锁定 · ") +
+            ReviewedTool.allCases.filter { tools.contains($0) }.map { $0.name }.joined(separator: "、")
+    }
+
+    var confirmationDetail: String {
+        guard let plan = plan, let step = plan.reviewedStep(verified) else { return "" }
+        switch step {
+        case .click: return "核对当前目标位置，只标记一次。"
+        case .scroll: return "仅改变画板偏移，下一步须等待新观察。"
+        case .sample: return "仅输入上方样本，禁止粘贴或提交。"
+        case .shiftRight: return "短按后释放组合键，核验释放后才能继续。"
+        }
+    }
     private struct Dispatch {
         let window: WorkspaceReading.Window?
         let step: BoardTask.ReviewedStep
@@ -101,11 +137,13 @@ import SkyAgentModels
 
     init(_ text: String, feed: @escaping WorkspaceFeed, planner: @escaping Planner = WorkspacePlan.local,
          provider: LayoutProvider = LocalLayoutProvider(), route: ExecutionRoute = .memory,
+         allowedTools: Set<ReviewedTool> = ReviewedTool.memory,
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          date: @escaping () -> Date = Date.init) {
         let parsed = WorkspaceProgram(text)
         program = parsed
         self.route = route
+        self.allowedTools = allowedTools
         self.provider = provider
         self.feed = feed
         self.planner = planner
@@ -117,11 +155,15 @@ import SkyAgentModels
 
     var canBegin: Bool { goal != nil && (phase == .idle || phase == .paused || (phase == .failed && canRecover)) && !draining && released }
 
-    var editable: Bool { phase == .paused && !committed && released && !draining }
+    var editable: Bool {
+        (phase == .paused || (phase == .failed && canRecover)) &&
+            !committed && !requiresReconciliation && released && !draining
+    }
 
     @discardableResult func amend(_ remaining: String) -> Bool {
         guard editable, let updated = WorkspaceProgram(preserving: receipts.map { $0.target }, remaining: remaining)
         else { message = "无法替换。请仅填写尚未完成的目标，最多四项、八步。"; return false }
+        guard requireTools(updated) else { return false }
         program = updated
         steps = []
         token = nil
@@ -132,6 +174,11 @@ import SkyAgentModels
     func begin() {
         guard canBegin else { return }
         guard route == .memory else { end(.stopped, "当前工作台未启用系统控制。"); return }
+        guard let requested = program else { return }
+        guard requireTools(requested) else {
+            if phase == .idle { phase = .paused }
+            return
+        }
         guard let first = feed(), first.sequence > 0, fresh(first) else {
             message = "尚无新鲜观察，请检查合成工作台和本地 OCR，稍后再读取。"
             return
@@ -197,7 +244,7 @@ import SkyAgentModels
     private func continuous(_ frame: WorkspaceReading) -> Bool { discontinuity(frame) == nil }
 
     private func valid(_ suggestion: WorkspacePlan) -> Bool {
-        guard active, plan == suggestion, let frame = feed(), continuous(frame) else { return false }
+        guard active, plan == suggestion, available.isSuperset(of: suggestion.goal.tools), let frame = feed(), continuous(frame) else { return false }
         if let pending = dispatch, phase == .pending {
             guard route == .memory, pending.window == frame.window,
                   pending.execution.observation.generation == frame.source, pending.execution.observation.sequence <= frame.sequence,
@@ -223,15 +270,15 @@ import SkyAgentModels
 
     // Recovery is explicit, once, and only before any action on the current target.
     private func interrupt(_ reason: String) {
-        let retry = !committed && !recovered && !draining && released && clock() < (deadline ?? 0)
+        let retry = !committed && !recovered && !draining && released && !requiresReconciliation &&
+            dispatch == nil && attempts < 8 && clock() < (deadline ?? 0)
         recoverySequence = last?.sequence ?? 0
         end(.failed, retry ? reason + " 可重新定位当前目标，已完成目标不会重放。" : reason)
         canRecover = retry
     }
 
     private func end(_ state: Phase, _ reason: String) {
-        if let flight = dispatch, flight.execution.outcome != .refused &&
-            flight.execution.outcome != .verified {
+        if let flight = dispatch, flight.execution.needsReconciliation {
             requiresReconciliation = true
         }
         pendingRequest = nil
@@ -272,7 +319,8 @@ import SkyAgentModels
             if phase == .review { message = "本次未发送。请核对最新观察、授权与凭证。" }
             return
         }
-        let request = LayoutRequest(reading: frame, program: program, index: receipts.count, prior: receipts)
+        let request = LayoutRequest(reading: frame, program: program, index: receipts.count, prior: receipts,
+                                    capabilities: available.intersection(program.goals.dropFirst(receipts.count).flatMap { $0.tools }))
         guard let input = AdviceInput(request), AdviceAllowance.shared.reserve(input.ticket) else {
             message = "布局或预算校验未通过，本次未发送。仍可本地审核。"
             return
@@ -340,7 +388,8 @@ import SkyAgentModels
     private func requestPlan(_ frame: WorkspaceReading, program: WorkspaceProgram) {
         guard attempts < 8, worker == nil else { end(.failed, "已达到本轮规划上限。"); return }
         attempts += 1
-        let request = LayoutRequest(reading: frame, program: program, index: receipts.count, prior: receipts)
+        let request = LayoutRequest(reading: frame, program: program, index: receipts.count, prior: receipts,
+                                    capabilities: available.intersection(program.goals.dropFirst(receipts.count).flatMap { $0.tools }))
         let provider = self.provider
         if program.goals.count == 1 && provider is LocalLayoutProvider {
             stage(WorkspacePlan.checked(request, provider: provider), request: request)
@@ -369,7 +418,8 @@ import SkyAgentModels
 
     private func stage(_ result: WorkspacePlan?, request: LayoutRequest) {
         let frame = request.reading
-        guard let goal = goal, request.index == receipts.count, let current = feed(),
+        guard request.supported, available.isSuperset(of: request.capabilities),
+              let goal = goal, request.index == receipts.count, let current = feed(),
               fresh(frame), continuous(current), stillFirst(current), let candidate = result,
               candidate == planner(goal, frame), candidate == WorkspacePlan.local(goal, frame),
               candidate.matches(frame), candidate.matches(current) else {
@@ -451,6 +501,10 @@ import SkyAgentModels
             if relocate(frame, reason: cause, gap: true) { return }
             interrupt(cause + "，已停止。"); return
         }
+        guard let remaining = program, missing(remaining).isEmpty else {
+            interrupt("可用动作范围发生变化，旧确认已撤销。请核对已完成步骤后修改任务。")
+            return
+        }
         let advanced = previous.sequence != frame.sequence
         if advanced { last = frame; lastArrival = clock(); anchors = labels(frame) }
         if cooling && clock() >= next { cooling = false }
@@ -494,7 +548,7 @@ import SkyAgentModels
         }
         let execution = pending.execution
         if phase == .pending {
-            execution.pollMemory()
+            execution.pollReceipt()
             if execution.outcome == .awaitingReceipt { return }
             guard execution.outcome == .awaitingObservation, board.verified.count == verified + 1 else {
                 end(.failed, "未能确认执行结果，已停止且不重放。"); return
@@ -547,6 +601,7 @@ import SkyAgentModels
               steps.indices.contains(verified), evidence.count < total,
               dispatch == nil, let frame = last else { return }
         guard route == .memory, let plan = plan, let expected = plan.reviewedStep(verified),
+              expected.allowed(by: available), plan.goal.tools.indices.contains(verified), plan.goal.tools[verified] == expected.tool,
               let box = frame.target(plan.goal.label), let live = feed(), continuous(live),
               live.sequence == frame.sequence, live.timestamp == frame.timestamp,
               live.target(plan.goal.label) == box, plan.matches(live), stillFirst(live),
@@ -567,7 +622,16 @@ import SkyAgentModels
         next = clock() + 0.51
         cooling = true
         message = "仅在内存画板模拟…"
-        guard execution.submitMemory() else { end(.failed, "审核已失效，已停止。"); return }
+        guard execution.submitMemory() else {
+            if execution.outcome == .refused && execution.releaseConfirmed && verified == 0 {
+                dispatch = nil
+                committed = false
+                interrupt("本目标首步在提交前被拒绝。")
+            } else {
+                end(.failed, "当前步骤无法核实，已停止。不会重放已提交的步骤。")
+            }
+            return
+        }
     }
 }
 

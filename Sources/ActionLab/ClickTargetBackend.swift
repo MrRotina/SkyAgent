@@ -79,7 +79,7 @@ import Foundation
     /// Pin before review. Never retrofit a workspace approval or a multi-action plan.
     func stage(_ steps: [BoardTask.ReviewedStep], observed: Snapshot) {
         guard state == .idle else { return }
-        guard supported, observed.eligible(at: Date()), steps == [observed.step],
+        guard supported, observed.eligible(at: Date()), steps == [observed.step], observed.step.allowed(by: ReviewedTool.isolatedFixture),
               case let .click(x,y) = observed.step else { block(); return }
         state = .review
         guard live(observed), board.proposeMarker(board: board.boardID, x: x, y: y, scroll: nil,

@@ -16,7 +16,7 @@ struct AdviceInput {
     let centers: [WorkspaceReading.Label: (Int, Int)]
 
     init?(_ request: LayoutRequest) {
-        guard request.program.goals.indices.contains(request.index) else { return nil }
+        guard request.supported else { return nil }
         ticket = request.ticket
         source = request.reading.source
         frame = request.frame

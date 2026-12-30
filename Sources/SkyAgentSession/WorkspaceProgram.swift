@@ -1,3 +1,6 @@
+#if canImport(SkyAgentActions)
+import SkyAgentActions
+#endif
 import Foundation
 
 /// Parse the entire request before allowing any prefix to be staged.
@@ -104,13 +107,14 @@ struct WorkspaceProgram {
 }
 
 extension WorkspaceGoal {
-    var actionCount: Int {
+    var tools: [ReviewedTool] {
         switch intent {
-        case .click: return 1
-        case .scroll: return 2
-        case .enter(_, let select): return select ? 3 : 2
+        case .click: return [.click]
+        case .scroll: return [.click, .scroll]
+        case .enter(_, let select): return select ? [.click, .type, .shiftRight] : [.click, .type]
         }
     }
+    var actionCount: Int { tools.count }
 
     var summary: String {
         switch intent {
@@ -129,6 +133,21 @@ struct LayoutRequest {
     let program: WorkspaceProgram
     let index: Int
     let prior: [WorkspaceReceipt]
+    let capabilities: Set<ReviewedTool>
+
+    init(reading: WorkspaceReading, program: WorkspaceProgram, index: Int, prior: [WorkspaceReceipt],
+         capabilities: Set<ReviewedTool> = ReviewedTool.memory) {
+        self.reading = reading
+        self.program = program
+        self.index = index
+        self.prior = prior
+        self.capabilities = capabilities.intersection(ReviewedTool.memory)
+    }
+
+    var supported: Bool {
+        guard program.goals.indices.contains(index), index == prior.count else { return false }
+        return program.goals[index...].allSatisfy { capabilities.isSuperset(of: $0.tools) }
+    }
 }
 
 struct WorkspaceReceipt {
@@ -141,11 +160,17 @@ struct WorkspaceReceipt {
 }
 
 protocol LayoutProvider {
+    var capabilities: Set<ReviewedTool> { get }
     func propose(_ request: LayoutRequest) throws -> Data
+}
+
+extension LayoutProvider {
+    var capabilities: Set<ReviewedTool> { ReviewedTool.memory }
 }
 
 struct LocalLayoutProvider: LayoutProvider {
     func propose(_ request: LayoutRequest) throws -> Data {
+        guard request.supported else { throw LayoutError.missing }
         let goal = request.program.goals[request.index]
         guard let candidate = WorkspacePlan.local(goal, request.reading) else { throw LayoutError.missing }
         return try candidate.proposal(request).canonical()
@@ -169,7 +194,7 @@ extension WorkspacePlan {
     }
 
     static func checked(_ request: LayoutRequest, provider: LayoutProvider) -> WorkspacePlan? {
-        guard request.index == request.prior.count, request.program.goals.indices.contains(request.index)
+        guard request.supported, provider.capabilities.isSuperset(of: request.capabilities)
         else { return nil }
         var sequence = 0
         var revision: UInt64 = 0
