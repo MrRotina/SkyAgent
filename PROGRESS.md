@@ -206,3 +206,41 @@ At c324630, `Scripts/run-session.sh replan-test` passed eight injected scenarios
 Release 463821a opened with developer mode off. After the operator-approved permission update and restart, only SkyAgent Synthetic was captured at 960 × 540. The 15 FPS run stopped after 307 received, 9 overwrites and zero conversion failures. The 5 FPS run showed the live scroll goal and first approval control but revoked the plan before two receipts. It stopped at 163 received, 2 overwrites and zero conversion failures. Both returned to idle with no source, preview or FPS. No cloud request. Revocation coincided with preview loss but the precise trigger was not instrumented.
 
 The updated sheet binds only after explicit frame selection. The home-follow injection test passed deferred binding, one local suggestion update, cooldown, stale token rejection, fresh confirmation and manual recovery. Live two-step completion on the updated build remains pending.
+
+### PR 31 — continuous local workbench (draft)
+
+Home now routes bounded Chinese label commands to a dedicated 5 FPS helper capture with 2 Hz OCR and lower-half filtering. Two stable observations establish a plan. Source, sequence, conversion failures, OCR loss, age (2 s) and plan lifetime (10 s) gate approval. Preview mailbox replacement is independent of OCR continuity. Each step requires both a verified simulated board receipt and a later observation of the same target. The later observation checks location only. A moved target can replace an uncommitted plan once. After submission, interruption stops the sequence without replay.
+
+Offline verification on Mac passed. The workspace suite exercised strict proposals, 1/2/3-step receipts, twelve lifecycle cases, and on-device Vision on a generated 960×540 image with three labels and 2/2 checked steps. Session, home-follow, home-short and marker-test regressions passed. Isolated arm64 Release and strict local signature verification passed after fixing a module visibility error. Live GUI, actual continuous ScreenCaptureKit workbench timing and stop cleanup remain pending. No remote inference or system input was tested in this batch. See Docs/TEST_PLAN.md.
+
+### PR 31 — multi-target development checkpoint (local, pending batch acceptance)
+
+The Home composer now accepts ordered sequences and explicit left-to-right selection. Examples are `先搜索 B，再筛选，最后查看详情并滚动 3 行` and `从左到右点击搜索、筛选、详情`. Only the three dedicated labels, sample A/B, bounded scroll and Shift+Right are eligible. The local layout provider emits the existing structured proposal format. No external provider is enabled. The program is capped at four targets, eight actions, eight planning attempts, two automatic relocations overall and 45 seconds. Each target retains its ten-second bound. Only an uncommitted target can recover once on explicit request. Pausing before a target is committed allows editing the remaining suffix. Current-target partial effects stop the workflow on interruption.
+
+The same memory board survives target changes. Every step requires fresh approval, a verified board revision and a newer observation. Completed goals supply the next request with a receipt prefix. Spatial mode reevaluates only unfinished goals. Old planning tickets cannot approve anything after cancellation. The diagram represents eligible region positions, not captured pixels.
+
+Only Swift type checking was performed on the multi-target extension. Prior single-target test and isolated build results do not cover this revision. Next batch should exercise reordered layouts, partial updates and recovery, late proposals after stop, and one end-to-end run on the permitted dedicated helper. Keep PR 31 in draft until GUI acceptance.
+
+### PR 31 — optional Flash layout advice and action correlation (development only)
+
+Home remains offline by default. For a stable, uncommitted target the operator may explicitly request a single DeepSeek comparison of the current synthetic layout. The transport receives only allowlisted tag centers, a bounded action intent, the completed step count and an opaque request ticket. Pixels, raw task strings, OCR transcripts, timestamps and source IDs stay local. The local binding includes source generation, frame ID, observation sequence, timestamp and current approval. An old approval is revoked before dispatch. A successful reply must exactly match the permitted action grammar and coordinates. The returned point is checked again against current observations, then a new manual approval is required. This path is constrained advice, not free-form planning.
+
+The workbench reserves an estimated USD 0.0005 per attempt, up to four slots per process, independent of other tools. Failed or cancelled requests consume the slot and may incur cost. Only accepted replies contribute to the displayed usage estimate. Provider retries are disabled. A stopped request cannot advance the board. Remote cancellation and billing cannot be guaranteed. A fresh operator decision is required for another target. Explicit local recovery remains available once for eligible pre-commit interruptions.
+
+Memory actions now match execution receipts to approval ID, board, revision and step before requiring a newer observation from the same source. An interrupted or unverified dispatch cannot continue. The receipt and later observation must arrive within three seconds.
+
+Incremental Swift module/type checks only. No credentials accessed, cloud call, real input, GUI run, signing or full regression. Deferred batch acceptance should cover injected provider success and mismatches, cancellation during transport, late replies, target movement, exhausted slots, partial-effect interruption and replay of an older same-kind receipt. Keep the branch in draft pending runtime verification.
+
+### Controlled dispatch checkpoint (local only)
+
+The dedicated workspace pins its live child PID, exact window number, window bounds and source epoch. It queries only that window. Missing identity blocks dispatch. A changed binding invalidates the plan. An injected reading without a window stays memory-only. Before consuming approval, compare the typed click, scroll, sample or Shift+Right parameters against the actual lab plan, revision and approval. Recheck the observation sequence, timestamp, label region and one-second dispatch freshness. Correlate the existing release and receipt checks with that dispatch.
+
+The host chooses the executor. Memory is the only enabled route. A system request fails closed. PR 30 pins a signed ClickTarget parent, not the SyntheticPattern helper. Its signature, permission, focus and ownership gates remain separate and unmodified. No native input implementation was imported. Window bounds here are for invalidation only and do not prove foreground ownership or calibrate host clicks.
+
+Incremental action/session module compilation and app type checking passed. Runtime window metadata, interruption and UI verification remain queued for the combined batch. No permissions, GUI, system input, signing or cloud calls in this increment.
+
+### ClickTarget backend seam (development only)
+
+Added an internal one-shot adapter for the separate ClickTarget fixture. It accepts a single reviewed click matching the observed red centroid, double-checks an injected host snapshot, uses the existing BoardTask validator, and matches approval, board, revision and release before accepting a simulated receipt. Stop consumes the session. The system route rejects before staging. SyntheticPattern cannot supply a workspace approval to this adapter.
+
+Only Swift type checking passed. The signed controller must still provide authenticated live snapshots and independent AX/post evidence. No production bridge supplies that evidence yet. No controller launch, event posting, GUI or real feedback verification. A future native result must independently verify the fixture down/up pair and a fresh blue marker, never substitute a memory receipt.

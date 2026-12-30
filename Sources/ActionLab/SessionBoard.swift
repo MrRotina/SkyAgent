@@ -74,8 +74,44 @@ import Foundation
     public private(set) var phase = Phase.idle
     public private(set) var verified = [Step]()
     public var token: UUID? { lab.plan?.id }
+    /// Narrow action vocabulary shared by the reviewed workflow and the lab.
+    /// It cannot address a process, request event posting or inject arbitrary keys.
+    public enum ReviewedStep: Equatable {
+        case click(Int, Int)
+        case scroll(Int, Int, Int)
+        case sample(String)
+        case shiftRight(Int)
+    }
+
+    public func matches(_ expected: ReviewedStep, approval: UUID, revision: UInt64) -> Bool {
+        guard phase == .review, released, !draining, let pending = lab.plan,
+              pending.id == approval, pending.observation.target.window == boardID,
+              pending.observation.revision == revision, boardRevision == revision,
+              actions.indices.contains(verified.count), actions[verified.count] == pending.action else { return false }
+        switch (expected, pending.action) {
+        case let (.click(x,y), .point(a,b)): return x == a && y == b
+        case let (.scroll(x,y,n), .scroll(a,b,m)): return x == a && y == b && n == m
+        case let (.sample(s), .typeText(t)): return ["A","B"].contains(s) && s == t
+        case let (.shiftRight(ms), .chord(.shiftRight,duration)): return ms == 100 && ms == duration
+        default: return false
+        }
+    }
+    private var submitted: UUID?
+    public struct Receipt: Equatable {
+        public let approval: UUID
+        public let board: UUID
+        public let revision: UInt64
+        public let step: Step
+    }
+    public private(set) var lastReceipt: Receipt?
     public var draining: Bool { lab.running }
     public var released: Bool { lab.board.released }
+    public var boardRevision: UInt64 { lab.board.revision }
+    public var memorySummary: String {
+        let b = lab.board
+        let sample = ["A", "B"].contains(b.lastInput) ? b.lastInput : "—"
+        return "标记 \(b.marks) 次 · 累计滚动 \(b.scrollOffset) 行 · 样本 \(sample)"
+    }
 
     public init(current: @escaping @MainActor () -> Bool = { true },
                 clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
@@ -126,6 +162,22 @@ import Foundation
         return true
     }
 
+    /// The verified OCR target supplies only the point. Text is a local sample.
+    public func proposeEntry(board: UUID, x: Int, y: Int, sample: String, select: Bool,
+                             current: @escaping () -> Bool) -> Bool {
+        guard phase == .idle, !lab.running, board == source, current(),
+              (0..<320).contains(x), (0..<160).contains(y), ["A","B"].contains(sample) else { return false }
+        steps = [.click, .typeSample]
+        actions = [.point(x: x, y: y), .typeText(sample)]
+        if select {
+            steps.append(.shiftRight)
+            actions.append(.chord(.shiftRight, milliseconds: 100))
+        }
+        lab.observationValid = current
+        prepare()
+        return true
+    }
+
     private func prepare() {
         revision = lab.board.revision
         lab.propose(actions[verified.count])
@@ -145,6 +197,8 @@ import Foundation
               plan.observation.target.window == source, plan.observation.revision == revision,
               plan.action == actions[verified.count] else { return false }
         guard lab.observationValid() else { stop(); return false }
+        lastReceipt = nil
+        submitted = id
         phase = .pending
         lab.execute()
         poll()
@@ -154,17 +208,22 @@ import Foundation
     public func poll() {
         guard phase == .pending, !lab.running else { return }
         let step = steps[verified.count]
-        guard let receipt = lab.audit.last, receipt.failure == nil, receipt.kind == actions[verified.count].kind,
+        defer { submitted = nil }
+        guard let id = submitted, id == lab.lastVerifiedID,
+              let receipt = lab.audit.last, receipt.failure == nil, receipt.kind == actions[verified.count].kind,
               lab.board.revision == revision + 1, released else {
             phase = .failed
             return
         }
+        lastReceipt = Receipt(approval: id, board: source, revision: lab.board.revision, step: step)
         verified.append(step)
         if verified.count == steps.count { phase = .complete }
         else { prepare() }
     }
 
     public func stop() {
+        submitted = nil
+        lastReceipt = nil
         lab.cancel(emergency: true)
         phase = .stopped
     }

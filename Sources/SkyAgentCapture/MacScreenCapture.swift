@@ -82,6 +82,12 @@ public final class MacScreenCapture {
         session?.output?.takeLatestFrame()
     }
 
+    public var openConversionFailures: UInt64? { session?.output?.openConversionFailures }
+
+    public func reviewLosses(for preview: PreviewFrame) -> UInt64? {
+        session?.output?.reviewLosses(for: preview)
+    }
+
     public func metrics() -> CaptureMetrics {
         session?.output?.metrics() ?? stoppedMetrics
     }
@@ -264,6 +270,8 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
     private var isOpen = true
     private var stopped = false
     var receivedStop: Bool { lock.withLock { stopped } }
+    private var lastPublished: Double?
+    private var lastDelivered: (arrival: Double, losses: UInt64)?
     private var receivedFrames: UInt64 = 0
     private var conversionFailures: UInt64 = 0
     private var arrivals: [TimeInterval] = []
@@ -306,9 +314,11 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
             height = CVPixelBufferGetHeight(pixelBuffer)
 
             guard let image else {
+                lastPublished = nil
                 conversionFailures += 1
                 return
             }
+            lastPublished = arrival
             mailbox.publish(PreviewFrame(receivedUptime: arrival, image: image, capturedAt: capturedAt))
             sink?(image, capturedAt, arrival)
         }
@@ -322,7 +332,23 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
     }
 
     func takeLatestFrame() -> PreviewFrame? {
-        lock.withLock { mailbox.takeLatest() }
+        lock.withLock {
+            guard let frame = mailbox.takeLatest() else { return nil }
+            if lastPublished == frame.receivedUptime {
+                lastDelivered = (frame.receivedUptime, mailbox.droppedFrames + conversionFailures)
+            } else { lastDelivered = nil }
+            return frame
+        }
+    }
+
+    var openConversionFailures: UInt64? { lock.withLock { isOpen ? conversionFailures : nil } }
+
+    func reviewLosses(for preview: PreviewFrame) -> UInt64? {
+        lock.withLock {
+            guard isOpen, let stamp = lastDelivered, stamp.arrival == preview.receivedUptime,
+                  stamp.losses == mailbox.droppedFrames + conversionFailures else { return nil }
+            return stamp.losses
+        }
     }
 
     func metrics() -> CaptureMetrics {

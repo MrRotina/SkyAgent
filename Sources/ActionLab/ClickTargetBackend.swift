@@ -1,0 +1,141 @@
+import Foundation
+
+/// Adapter boundary for the isolated ClickTarget test binary only. Snapshots must
+/// come from a trusted host and its controller, never from OCR or a model reply.
+@MainActor final class ClickTargetSession {
+    enum Route { case memory, system }
+    enum State { case idle, review, pending, simulated, blocked, stopped }
+
+    struct Snapshot: Equatable {
+        let pid: Int32
+        let window: Int
+        let generation: UUID
+        let capturedAt: Date
+        let rect: CGRect
+        let marker: CGPoint // AppKit screen coordinates, red centroid
+        let controllerBundle: String
+        let verifiedTarget: String
+        let pinnedPair, parentAlive, active, foreground, ownsPoint: Bool
+        let axAllowed, postAllowed, singleRetinaDisplay: Bool
+
+        func eligible(at now: Date) -> Bool {
+            pid > 1 && window > 0 && controllerBundle == "com.skyagent.presscontroller" &&
+            verifiedTarget == "ClickTarget" && pinnedPair && parentAlive && active &&
+            foreground && ownsPoint && axAllowed && postAllowed && singleRetinaDisplay &&
+            (0...1).contains(now.timeIntervalSince(capturedAt)) &&
+            rect.size == CGSize(width: 640, height: 360) &&
+            rect.minX.isFinite && rect.minY.isFinite && rect.maxX.isFinite && rect.maxY.isFinite &&
+            marker.x.isFinite && marker.y.isFinite && rect.insetBy(dx: 12, dy: 12).contains(marker)
+        }
+
+        /// Reduce to the memory board only. Never reconstruct host coordinates from this grid.
+        fileprivate var step: BoardTask.ReviewedStep {
+            .click(Int((marker.x - rect.minX) / 2), Int((rect.maxY - marker.y) * 160 / 360))
+        }
+    }
+
+    struct Request: Equatable {
+        let target: Snapshot
+        let approval: UUID
+        let board: UUID
+        let action: BoardTask.ReviewedStep
+    }
+
+    struct Feedback {
+        let request: Request
+        let receipt: BoardTask.Receipt
+    }
+
+    private let board = BoardTask()
+    private let route: Route
+    private let sample: @MainActor () -> Snapshot?
+    private let backend: ClickTargetBackend
+    private var pending: Request?
+    private(set) var state = State.idle
+    private(set) var feedback: Feedback?
+    var preview: Request? { state == .review ? pending : nil }
+
+    init(route: Route = .memory, backend: ClickTargetBackend? = nil,
+         sample: @escaping @MainActor () -> Snapshot?) {
+        self.route = route
+        self.backend = backend ?? MemoryClickTargetBackend()
+        self.sample = sample
+    }
+
+    private func live(_ target: Snapshot) -> Bool {
+        guard route == .memory, state == .review || state == .pending,
+              !Task.isCancelled, let current = sample(), current == target,
+              current.eligible(at: Date()) else { return false }
+        return state == .review || state == .pending
+    }
+
+    /// Pin before review. Never retrofit a workspace approval or a multi-action plan.
+    func stage(_ steps: [BoardTask.ReviewedStep], observed: Snapshot) {
+        guard state == .idle else { return }
+        guard route == .memory, observed.eligible(at: Date()), steps == [observed.step],
+              case let .click(x,y) = observed.step else { block(); return }
+        state = .review
+        guard live(observed), board.proposeMarker(board: board.boardID, x: x, y: y, scroll: nil,
+              current: { [weak self] in self?.live(observed) == true }),
+              let id = board.token else { block(); return }
+        pending = Request(target: observed, approval: id, board: board.boardID, action: observed.step)
+    }
+
+    func confirm(_ request: Request) async {
+        guard state == .review else { return }
+        guard pending == request, live(request.target),
+              board.matches(request.action, approval: request.approval, revision: 0)
+        else { block(); return }
+        pending = nil
+        state = .pending
+        guard live(request.target), let reply = await backend.submit(request, board: board),
+              state == .pending, live(request.target), reply.request == request,
+              reply.receipt == board.lastReceipt, reply.receipt.approval == request.approval,
+              reply.receipt.board == request.board, reply.receipt.step == .click,
+              reply.receipt.revision == 1, board.phase == .complete, board.released
+        else { block(); return }
+        feedback = reply
+        state = .simulated
+    }
+
+    private func block() {
+        if state != .stopped { state = .blocked }
+        pending = nil
+        board.stop()
+        backend.cancel()
+    }
+
+    func stop() {
+        state = .stopped
+        block()
+    }
+}
+
+/// No event sender or controller launcher. Only the memory board can produce
+/// the receipt accepted above. Native feedback requires a separate future gate.
+@MainActor protocol ClickTargetBackend: AnyObject {
+    func submit(_ request: ClickTargetSession.Request, board: BoardTask) async -> ClickTargetSession.Feedback?
+    func cancel()
+}
+
+@MainActor private final class MemoryClickTargetBackend: ClickTargetBackend {
+    private var used = false
+    private var cancelled = false
+    func cancel() { cancelled = true }
+
+    func submit(_ request: ClickTargetSession.Request, board: BoardTask) async -> ClickTargetSession.Feedback? {
+        guard !used, !cancelled, !Task.isCancelled, request.board == board.boardID else { return nil }
+        used = true
+        guard board.matches(request.action, approval: request.approval, revision: 0),
+              board.confirm(request.approval), board.advance(request.approval) else { return nil }
+        while board.draining {
+            guard !cancelled, !Task.isCancelled, request.target.eligible(at: Date()) else {
+                board.stop(); return nil
+            }
+            await Task.yield()
+        }
+        board.poll()
+        guard !cancelled, !Task.isCancelled, let receipt = board.lastReceipt else { return nil }
+        return .init(request: request, receipt: receipt)
+    }
+}

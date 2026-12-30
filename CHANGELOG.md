@@ -49,3 +49,8 @@
 - Toolchain-compatible direct ARM64 app build, ad hoc local signature, five shared automated checks.
 - Verified 10+ minutes live, stop and 30-second stability, five restart cycles, close during capture and reopen. See Docs/M0_VERIFICATION.md for measured results and limits.
 - Research recorded for open real-time desktop architectures and public streaming providers; no provider traffic or action control yet.
+
+### Home workbench (draft)
+
+- Connect continuous label observations to reviewed memory-board actions and per-step feedback. Allow one target relocation before the first step, with fresh approval.
+- Invalidate stale preview approvals on capture loss and isolate the local workbench from marker and model review.

@@ -1,0 +1,534 @@
+#if canImport(SkyAgentActions)
+import SkyAgentActions
+#endif
+import Foundation
+import Combine
+import SkyAgentModels
+
+/// Local review owns one disposable memory board. A receipt requires both
+/// its verified board revision and a newer observation of the approved label.
+@MainActor final class WorkspaceReview: ObservableObject {
+    enum Phase { case idle, locating, planning, review, pending, checking, paused, failed, stopped, complete }
+    typealias Planner = (WorkspaceGoal, WorkspaceReading) -> WorkspacePlan?
+    @Published private(set) var phase = Phase.idle
+    @Published private(set) var message = ""
+    @Published private(set) var steps = [String]()
+    @Published private(set) var verified = 0
+    @Published private(set) var token: UUID?
+    @Published private(set) var cooling = false
+    private(set) var replacements = 0
+    private let feed: WorkspaceFeed
+    @Published private var program: WorkspaceProgram?
+    private let provider: LayoutProvider
+    @Published private(set) var receipts = [WorkspaceReceipt]()
+    @Published private(set) var feedback = ""
+    @Published private(set) var canRecover = false
+    struct Anchor: Identifiable {
+        let id: String
+        let box: CGRect
+    }
+    struct Evidence: Identifiable {
+        let id: UInt64
+        let action: String
+        let frame: Int
+        let summary: String
+    }
+    @Published private(set) var evidence = [Evidence]()
+    @Published private(set) var anchors = [Anchor]()
+    var focus: String? { goal?.label.title }
+    var observationNumber: Int? { last?.sequence }
+    var waiting: Bool { phase == .pending || phase == .checking || (committed && active) }
+    private var goal: WorkspaceGoal? {
+        guard let program = program, program.goals.indices.contains(receipts.count) else { return nil }
+        return program.goals[receipts.count]
+    }
+    var itinerary: [String] { program?.goals.map { $0.summary } ?? [] }
+    var total: Int { program?.actionCount ?? 0 }
+    var completed: Int { evidence.count }
+    private var pendingRequest: LayoutRequest?
+    private var worker: Task<WorkspacePlan?, Never>?
+    private var adviceJob: Task<Void, Never>?
+    @Published private(set) var advising = false
+    @Published private(set) var advised = false
+    @Published private(set) var adviceCount = 0
+    @Published private(set) var adviceTokens = 0
+    @Published private(set) var estimate = 0.0
+    private var attemptedIndex: Int?
+    var slots: Int { AdviceAllowance.shared.remaining }
+    var canAsk: Bool {
+        phase == .review && !committed && !cooling && !advised && !advising &&
+            attemptedIndex != receipts.count && slots > 0 && token != nil && attempts < 8
+    }
+    private var requestedAt = 0.0
+    private var attempts = 0
+    var spatial: Bool { program?.byPosition == true }
+    private var pinnedWindow: WorkspaceReading.Window?
+    private var pinned: UUID?
+    private var deadline: TimeInterval?
+    private var recovered = false
+    private var recoverySequence = 0
+    private var relocations = 0
+    private let planner: Planner
+    private let clock: () -> TimeInterval
+    private let date: () -> Date
+    private var board: BoardTask?
+    private var plan: WorkspacePlan?
+    private var last: WorkspaceReading?
+    private var started = 0.0
+    private var lastArrival = 0.0
+    private var next = 0.0
+    private var after: Date?
+    // Route selected by the host, never by task text or provider output.
+    // PR 30 is restricted to a different signed fixture. No fallback or post API.
+    enum ExecutionRoute { case memory, system }
+    private let route: ExecutionRoute
+    private struct Dispatch {
+        let window: WorkspaceReading.Window?
+        let step: BoardTask.ReviewedStep
+        let position: CGRect
+        let observed: Date
+        let approval: UUID
+        let source: UUID
+        let sequence: Int
+        let board: UUID
+        let revision: UInt64
+        let started: TimeInterval
+    }
+    private var dispatch: Dispatch?
+    private var committed = false
+    var released: Bool { board?.released ?? true }
+    var draining: Bool { board?.draining ?? false }
+    var active: Bool { [.locating, .planning, .review, .pending, .checking].contains(phase) }
+
+    init(_ text: String, feed: @escaping WorkspaceFeed, planner: @escaping Planner = WorkspacePlan.local,
+         provider: LayoutProvider = LocalLayoutProvider(), route: ExecutionRoute = .memory,
+         clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+         date: @escaping () -> Date = Date.init) {
+        let parsed = WorkspaceProgram(text)
+        program = parsed
+        self.route = route
+        self.provider = provider
+        self.feed = feed
+        self.planner = planner
+        self.clock = clock
+        self.date = date
+        message = parsed == nil ? "指令无效，请使用“点击 搜索 输入 A”或“点击 详情 滚动 3”。" :
+            "请确认已启动合成工作台。读取本地 OCR 后，每一步均需确认。"
+    }
+
+    var canBegin: Bool { goal != nil && (phase == .idle || phase == .paused || (phase == .failed && canRecover)) && !draining && released }
+
+    var editable: Bool { phase == .paused && !committed && released && !draining }
+
+    @discardableResult func amend(_ remaining: String) -> Bool {
+        guard editable, let updated = WorkspaceProgram(preserving: receipts.map { $0.target }, remaining: remaining)
+        else { message = "无法替换。请仅填写尚未完成的目标，最多四项、八步。"; return false }
+        program = updated
+        steps = []
+        token = nil
+        message = "剩余目标已更新。请重新定位，完成的目标不会重做。"
+        return true
+    }
+
+    func begin() {
+        guard canBegin else { return }
+        guard route == .memory else { end(.stopped, "当前工作台未启用系统控制。"); return }
+        guard let first = feed(), first.sequence > 0, fresh(first) else {
+            message = "尚无新鲜观察，请检查合成工作台和本地 OCR，稍后再读取。"
+            return
+        }
+        guard pinned == nil || (pinned == first.source && pinnedWindow == first.window),
+              clock() < (deadline ?? .infinity) else {
+            end(.stopped, "来源已变或任务超时，请重新提交。"); return
+        }
+        if phase == .failed {
+            guard first.sequence > recoverySequence else { message = "请等待新观察后再恢复。"; return }
+            recovered = true
+        }
+        canRecover = false
+        if pinned == nil { pinned = first.source; pinnedWindow = first.window; deadline = clock() + 45 }
+        last = first
+        anchors = labels(first)
+        board?.clear()
+        plan = nil
+        steps = []
+        verified = 0
+        after = nil
+        token = nil
+        started = clock()
+        lastArrival = started
+        phase = .locating
+        message = "等待下一帧确认目标位置…"
+    }
+
+    private func fresh(_ frame: WorkspaceReading) -> Bool {
+        (0...2).contains(date().timeIntervalSince(frame.timestamp))
+    }
+
+    private func continuous(_ frame: WorkspaceReading) -> Bool {
+        guard let previous = last, previous.source == frame.source, previous.losses == frame.losses,
+              frame.window == pinnedWindow, frame.window == previous.window,
+              (0...2).contains(clock() - lastArrival), (0..<10).contains(clock() - started),
+              clock() < (deadline ?? 0), fresh(frame) else { return false }
+        if previous.sequence == frame.sequence { return previous.timestamp == frame.timestamp }
+        return previous.sequence < Int.max && previous.sequence + 1 == frame.sequence &&
+            frame.timestamp > previous.timestamp
+    }
+
+    private func valid(_ suggestion: WorkspacePlan) -> Bool {
+        guard active, plan == suggestion, let frame = feed(), continuous(frame) else { return false }
+        if let pending = dispatch, phase == .pending {
+            guard route == .memory, pending.window == frame.window,
+                  pending.source == frame.source, pending.sequence <= frame.sequence,
+                  frame.timestamp >= pending.observed, (0...1).contains(date().timeIntervalSince(pending.observed)),
+                  pending.position == frame.target(suggestion.goal.label),
+                  suggestion.reviewedStep(verified) == pending.step else { return false }
+        }
+        return suggestion.matches(frame) && stillFirst(frame)
+    }
+
+    private func stillFirst(_ reading: WorkspaceReading) -> Bool {
+        guard let program = program, let ordered = program.ordered(from: receipts.count, in: reading)
+        else { return false }
+        return ordered.goals[receipts.count] == goal
+    }
+
+    private func labels(_ reading: WorkspaceReading) -> [Anchor] {
+        [WorkspaceReading.Label.search, .filter, .details].compactMap {
+            guard let box = reading.target($0) else { return nil }
+            return Anchor(id: $0.title, box: box)
+        }
+    }
+
+    // Recovery is explicit, once, and only before any action on the current target.
+    private func interrupt(_ reason: String) {
+        let retry = !committed && !recovered && !draining && released && clock() < (deadline ?? 0)
+        recoverySequence = last?.sequence ?? 0
+        end(.failed, retry ? reason + " 可重新定位当前目标，已完成目标不会重放。" : reason)
+        canRecover = retry
+    }
+
+    private func end(_ state: Phase, _ reason: String) {
+        pendingRequest = nil
+        dispatch = nil
+        adviceJob?.cancel()
+        adviceJob = nil
+        advising = false
+        advised = false
+        worker?.cancel()
+        worker = nil
+        canRecover = false
+        anchors = []
+        phase = state
+        token = nil
+        board?.stop()
+        last = nil
+        plan = nil
+        after = nil
+        message = reason
+    }
+
+    func stop() { end(.stopped, "已停止，旧确认已撤销。") }
+    func pause() {
+        guard active else { return }
+        if committed { end(.stopped, "已有步骤提交，已停止。请核对结果，不会自动重放。") }
+        else { end(.paused, "已暂停。恢复时重新读取目标并审核。") }
+    }
+
+    /// Replace the pending local approval. Only a fresh, operator-triggered
+    /// request may use the advisor, never a timer, relocation or resume.
+    func ask(_ advisor: WorkspaceAdvisor, approval: UUID, observation: Int, credential: String) {
+        poll()
+        guard canAsk, approval == token, let frame = last, frame.sequence == observation, let program = program,
+              let plan = plan, let board = board, board.released, !board.draining,
+              valid(plan), let newest = feed(), newest.sequence == frame.sequence,
+              newest.timestamp == frame.timestamp, (1...512).contains(credential.utf8.count),
+              credential.utf8.allSatisfy({ (33...126).contains($0) }) else { return }
+        let request = LayoutRequest(reading: frame, program: program, index: receipts.count, prior: receipts)
+        guard let input = AdviceInput(request), AdviceAllowance.shared.reserve(input.ticket) else { return }
+        board.stop()
+        token = nil
+        attempts += 1
+        attemptedIndex = request.index
+        adviceCount += 1
+        pendingRequest = request
+        requestedAt = clock()
+        advising = true
+        phase = .planning
+        message = "正在核对合成布局 #\(frame.sequence)，可随时停止。"
+        adviceJob = Task { @MainActor [weak self] in
+            do {
+                try Task.checkCancellation()
+                guard self?.pendingRequest?.ticket == input.ticket,
+                      self?.valid(plan) == true else { throw ModelError.cancelled }
+                let result = try await advisor.propose(input, credential: credential)
+                try Task.checkCancellation()
+                self?.accept(result, request: request)
+            } catch {
+                guard let self = self, self.pendingRequest?.ticket == input.ticket else { return }
+                let reason: String
+                switch error as? ModelError {
+                case .authentication, .missingCredential: reason = "凭证不可用"
+                case .budget: reason = "超出估算预算"
+                case .timeout: reason = "云端规划超时"
+                case .rateLimited: reason = "请求受限"
+                case .invalidResponse: reason = "动作建议未通过校验"
+                default: reason = "未取得有效建议"
+                }
+                self.interrupt(reason + "，不会自动重试。")
+            }
+        }
+    }
+
+    private func accept(_ reply: AdviceResult, request: LayoutRequest) {
+        guard advising, pendingRequest?.ticket == request.ticket else { return }
+        poll()
+        guard advising, pendingRequest?.ticket == request.ticket, phase == .planning else { return }
+        guard reply.ticket == request.ticket, reply.source == request.reading.source,
+              reply.frame == request.frame, reply.sequence == request.reading.sequence,
+              reply.estimatedUSD.isFinite, (0...AdviceAllowance.reserve).contains(reply.estimatedUSD),
+              (1...1152).contains(reply.tokens), let plan = plan, valid(plan) else {
+            end(.failed, "云端建议与当前任务或预算不符。"); return
+        }
+        estimate += reply.estimatedUSD
+        adviceTokens += reply.tokens
+        pendingRequest = nil
+        adviceJob = nil
+        advising = false
+        advised = true
+        next = clock() + 0.51
+        let proposed = WorkspacePlan(source: reply.source, sequence: reply.sequence,
+                                     goal: plan.goal, x: reply.x, y: reply.y)
+        guard proposed == WorkspacePlan.checked(request, provider: LocalLayoutProvider()) else {
+            end(.failed, "云建议坐标与当前目标不一致。"); return
+        }
+        stage(proposed, request: request)
+        if phase == .review { message = "云建议已通过本地校验，请重新确认模拟步骤。" }
+    }
+
+    private func requestPlan(_ frame: WorkspaceReading, program: WorkspaceProgram) {
+        guard attempts < 8, worker == nil else { end(.failed, "已达到本轮规划上限。"); return }
+        attempts += 1
+        let request = LayoutRequest(reading: frame, program: program, index: receipts.count, prior: receipts)
+        let provider = self.provider
+        if program.goals.count == 1 && provider is LocalLayoutProvider {
+            stage(WorkspacePlan.checked(request, provider: provider), request: request)
+            return
+        }
+        requestedAt = clock()
+        pendingRequest = request
+        phase = .planning
+        message = "根据当前画面和已核验步骤生成建议…"
+        let job = Task.detached(priority: .userInitiated) { () -> WorkspacePlan? in
+            guard !Task.isCancelled else { return nil }
+            return WorkspacePlan.checked(request, provider: provider)
+        }
+        worker = job
+        Task { @MainActor [weak self] in
+            let result = await job.value
+            guard let self = self, self.pendingRequest?.ticket == request.ticket,
+                  self.phase == .planning, !job.isCancelled else { return }
+            self.worker = nil
+            self.poll()
+            guard self.phase == .planning, self.pendingRequest?.ticket == request.ticket else { return }
+            self.pendingRequest = nil
+            self.stage(result, request: request)
+        }
+    }
+
+    private func stage(_ result: WorkspacePlan?, request: LayoutRequest) {
+        let frame = request.reading
+        guard let goal = goal, request.index == receipts.count, let current = feed(),
+              fresh(frame), continuous(current), stillFirst(current), let candidate = result,
+              candidate == planner(goal, frame), candidate == WorkspacePlan.local(goal, frame),
+              candidate.matches(frame), candidate.matches(current) else {
+            end(.failed, "建议与目标、来源或坐标不符。"); return
+        }
+        plan = candidate
+        let guardNow = { [weak self] in self?.valid(candidate) == true }
+        let task = board ?? BoardTask(clock: clock)
+        guard task.released, !task.draining, task.boardRevision == (receipts.last?.revision ?? 0),
+              receipts.last.map({ $0.board == task.boardID }) ?? true else {
+            end(.failed, "画板状态与回执不一致。"); return
+        }
+        if task.phase != .idle { task.clear() }
+        let ok: Bool
+        switch goal.intent {
+        case .click, .scroll:
+            let lines: Int?
+            if case let .scroll(n) = goal.intent { lines = n } else { lines = nil }
+            ok = task.proposeMarker(board: task.boardID, x: candidate.x, y: candidate.y,
+                                    scroll: lines, current: guardNow)
+        case .enter(let sample, let select):
+            ok = task.proposeEntry(board: task.boardID, x: candidate.x, y: candidate.y,
+                                   sample: sample, select: select, current: guardNow)
+        }
+        guard ok, let id = task.token else { end(.failed, "目标在规划时发生变化。"); return }
+        board = task
+        steps = candidate.steps
+        token = id
+        phase = .review
+        cooling = clock() < next
+        message = replacements == 0 ? "本地计划已定位，请逐步审核。" : "目标已移动，旧确认已撤销，请重新核对坐标。"
+    }
+
+    func poll() {
+        guard active, let goal = goal else { return }
+        let live = feed()
+        if let live = live, live.window != pinnedWindow || live.source != pinned {
+            end(.failed, "来源或窗口位置已变化，请重新提交任务。"); return
+        }
+        guard let frame = live, continuous(frame), let previous = last else {
+            interrupt("来源中断、观察缺失或计划过期，已停止。"); return
+        }
+        let advanced = previous.sequence != frame.sequence
+        if advanced { last = frame; lastArrival = clock(); anchors = labels(frame) }
+        if cooling && clock() >= next { cooling = false }
+        if phase == .locating {
+            guard advanced else { return }
+            guard let ordered = program?.ordered(from: receipts.count, in: frame),
+                  let earlier = program?.ordered(from: receipts.count, in: previous),
+                  ordered.goals == earlier.goals,
+                  let candidate = WorkspacePlan.local(ordered.goals[receipts.count], frame),
+                  candidate.matches(previous) else {
+                if clock() - started > 3 { interrupt("目标缺失、重复或定位不稳定。") }
+                return
+            }
+            program = ordered
+            requestPlan(frame, program: ordered)
+            return
+        }
+        if phase == .planning {
+            guard let request = pendingRequest, clock() - requestedAt < 1.5,
+                  fresh(request.reading) else { interrupt("等待规划超时，已丢弃旧建议。"); return }
+            if !stillFirst(frame) || WorkspacePlan.local(goal, request.reading)?.matches(frame) != true {
+                if advising { interrupt("规划期间目标移动，云建议已撤销。"); return }
+                guard advanced, replacements == 0, relocations < 2 else {
+                    end(.failed, "规划期间布局再次变化。"); return
+                }
+                pendingRequest = nil
+                worker?.cancel()
+                worker = nil
+                replacements += 1
+                relocations += 1
+                next = clock() + 0.75
+                phase = .locating
+                message = "已撤销过时建议，等待新布局稳定…"
+            }
+            return
+        }
+        guard let plan = plan, let board = board else { end(.failed, "审核状态失效。"); return }
+        guard plan.matches(frame), stillFirst(frame) else {
+            if advised { end(.failed, "目标已变化，云建议已失效。"); return }
+            guard advanced, !committed, phase == .review, replacements == 0, relocations < 2,
+                  frame.target(goal.label) != nil else {
+                end(.failed, "目标已变化，停止后续步骤。"); return
+            }
+            board.stop()
+            token = nil
+            replacements += 1
+            relocations += 1
+            next = clock() + 0.75
+            phase = .locating
+            message = "位置已变化，等待新帧复核…"
+            return
+        }
+        if phase == .pending || phase == .checking {
+            guard let pending = dispatch, pending.source == frame.source, pending.board == board.boardID,
+                  pending.window == frame.window, pending.step == plan.reviewedStep(verified),
+                  frame.sequence >= pending.sequence, (0...3).contains(clock() - pending.started) else {
+                end(.failed, "执行回执超时或来源已变，停止且不重放。"); return
+            }
+        }
+        if phase == .pending {
+            board.poll()
+            if board.draining { return }
+            guard let pending = dispatch, let receipt = board.lastReceipt,
+                  receipt.approval == pending.approval, receipt.board == pending.board,
+                  receipt.revision == pending.revision + 1, receipt.step == board.verified.last,
+                  board.verified.count == verified + 1, board.released,
+                  [.review, .complete].contains(board.phase) else {
+                end(.failed, "模拟执行失败，不会重放。"); return
+            }
+            after = date()
+            phase = .checking
+            message = "模拟回执已到，等待操作后的新帧核对目标…"
+            return
+        }
+        guard phase == .checking, let stamp = after, advanced, frame.timestamp > stamp else { return }
+        guard let pending = dispatch, pending.sequence < frame.sequence,
+              board.lastReceipt?.approval == pending.approval,
+              board.boardRevision == (receipts.last?.revision ?? 0) + UInt64(verified + 1),
+              board.released else { end(.failed, "画板回执序号异常，已停止。"); return }
+        guard steps.indices.contains(verified), board.boardRevision == UInt64(evidence.count + 1) else {
+            end(.failed, "步骤与回执不一致。"); return
+        }
+        dispatch = nil
+        feedback = board.memorySummary
+        evidence.append(Evidence(id: board.boardRevision, action: steps[verified], frame: frame.sequence, summary: feedback))
+        verified += 1
+        after = nil
+        if board.phase == .complete {
+            receipts.append(WorkspaceReceipt(target: goal, source: frame.source, sequence: frame.sequence,
+                board: board.boardID, revision: board.boardRevision, feedback: feedback))
+            if receipts.count == program?.goals.count {
+                end(.complete, "模拟回执与新帧目标均已核对，按键已释放。")
+                return
+            }
+            // The receipt frame is only the first sample for the next goal.
+            // Drop all prior approvals and bind the next plan to a newer observation.
+            board.clear()
+            self.plan = nil
+            token = nil
+            steps = []
+            verified = 0
+            committed = false
+            advised = false
+            replacements = 0
+            started = clock()
+            phase = .locating
+            message = "上个目标已核验，等待新帧在本地规划下一目标…"
+        } else {
+            token = board.token
+            phase = .review
+            message = "新帧中目标仍在，请审核下一步。"
+        }
+    }
+
+    func approve(_ id: UUID) {
+        poll()
+        guard phase == .review, token == id, !cooling, let board = board,
+              steps.indices.contains(verified), evidence.count < total,
+              dispatch == nil, let frame = last else { return }
+        guard route == .memory, let plan = plan, let expected = plan.reviewedStep(verified),
+              let box = frame.target(plan.goal.label), let live = feed(), continuous(live),
+              live.sequence == frame.sequence, live.timestamp == frame.timestamp,
+              live.target(plan.goal.label) == box, plan.matches(live), stillFirst(live),
+              (0...1).contains(date().timeIntervalSince(live.timestamp)),
+              board.matches(expected, approval: id, revision: UInt64(evidence.count)) else {
+            interrupt("执行前目标、位置或审核步骤已失效。"); return
+        }
+        dispatch = Dispatch(window: live.window, step: expected, position: box, observed: live.timestamp,
+                            approval: id, source: frame.source, sequence: frame.sequence,
+                            board: board.boardID, revision: board.boardRevision, started: clock())
+        token = nil
+        committed = true
+        phase = .pending
+        next = clock() + 0.51
+        cooling = true
+        message = "仅在内存画板模拟…"
+        guard board.confirm(id), board.advance(id) else { end(.failed, "审核已失效，已停止。"); return }
+    }
+}
+
+private extension WorkspacePlan {
+    func reviewedStep(_ index: Int) -> BoardTask.ReviewedStep? {
+        if index == 0 { return .click(x, y) }
+        switch (index, goal.intent) {
+        case (1, .scroll(let lines)): return .scroll(x, y, lines)
+        case (1, .enter(let sample, _)): return .sample(sample)
+        case (2, .enter(_, true)): return .shiftRight(100)
+        default: return nil
+        }
+    }
+}

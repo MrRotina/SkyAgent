@@ -61,3 +61,14 @@ Remaining checks after [single-display calibration](M4_LAB.md), with no event di
 Separate gaps remain for release task-sheet polling, physical emergency shortcut routing and cross-device cancellation. No live mapping or general application control is certified here.
 
 Single-display follow-up in [M4 lab](M4_LAB.md) covers settled borderless placements with real window-only capture, center occlusion, retained-frame expiry and stop. Still open are continuous geometry changes during a live stream, cropped or padded content, mixed display scaling and an independently authorized input test.
+
+### Home workbench batch
+
+Run `bash Scripts/run-session.sh workspace` for generated pixels, local Vision and injected lifecycle faults. Companion modes are `test`, `home-follow` and `home-short`, plus `bash Scripts/run-flash.sh marker-test`.
+
+Pending single GUI pass on a permitted build, cloud off, dedicated synthetic helper only.
+
+1. Start the workbench with a typed draft and check it survives. Confirm only SkyAgent Synthetic is selected, local OCR is active and the model sender is unavailable.
+2. Generate `点击 搜索 输入 A`, read observations and approve each step. Check stable preview refresh, 2/2 receipts, released state and no external effects.
+3. Wait for a label rotation before first approval. Require new coordinates and fresh approval. After a partial commit, movement must stop without replay. Pause before a step, resume with fresh review, then cancel.
+4. Stop capture during review. Check invalidated approval, cleared preview and source, zero FPS, helper exit and no late actions. Do not fall back to another window if permission or the helper is missing.

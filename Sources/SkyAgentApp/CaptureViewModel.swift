@@ -61,7 +61,7 @@ final class CaptureViewModel: ObservableObject {
     private let markerStream = MarkerStream()
 
     private func dedicatedPreview() -> SyntheticPairFeed.Snapshot? {
-        guard !exiting, state == .running, let frame = frame else { return nil }
+        guard !synthetic.workspace, !exiting, state == .running, let frame = frame else { return nil }
         return SyntheticPairFeed.Snapshot(running: canStop, helperActive: synthetic.active,
             helperID: synthetic.id, selectedID: selectedID, epoch: epoch,
             image: frame.image, timestamp: frame.capturedAt, arrival: frame.receivedUptime)
@@ -69,7 +69,10 @@ final class CaptureViewModel: ObservableObject {
 
     func bindMarker() -> MarkerLease? {
         markerStream.bind(read: { [weak self] in self?.dedicatedPreview() },
-                          losses: { [weak self] in self?.capture.metrics().droppedFrames })
+                          losses: { [weak self] in
+            guard let self = self, let preview = self.frame else { return nil }
+            return self.capture.reviewLosses(for: preview)
+        })
     }
 
     func makeSyntheticPairFeed() -> SyntheticPairFeed? {
@@ -77,19 +80,33 @@ final class CaptureViewModel: ObservableObject {
     }
 
     func taskReading() -> SyntheticReading? {
-        guard canStop, synthetic.active, synthetic.id == selectedID, selectedID.hasPrefix("window:"),
+        guard !synthetic.workspace, canStop, synthetic.active, synthetic.id == selectedID, selectedID.hasPrefix("window:"),
               let reading = pipeline?.snapshot().observation else { return nil }
         return SyntheticReading(epoch: epoch, timestamp: reading.timestamp, changes: reading.changedRegions.count)
     }
 
-    func startSynthetic() {
+    var workspaceActive: Bool { synthetic.workspace && synthetic.active && canStop }
+
+    func workspaceReading() -> WorkspaceReading? {
+        guard workspaceActive, selectedID.hasPrefix("window:"), synthetic.id == selectedID,
+              let window = synthetic.workbenchWindow(),
+              let snapshot = pipeline?.snapshot(), let reading = snapshot.observation,
+              let failures = capture.openConversionFailures, reading.elements.count <= 64 else { return nil }
+        return WorkspaceReading(source: epoch, sequence: snapshot.completed, timestamp: reading.timestamp,
+            losses: failures + UInt64(snapshot.failures + snapshot.replaced), window: window,
+            regions: reading.elements.compactMap {
+                WorkspaceReading.Region(text: $0.text, bounds: $0.bounds, confidence: $0.confidence)
+            })
+    }
+
+    func startSynthetic(workspace: Bool = false) {
         guard canConfigure else { return }
         refreshing = true
         selectedID = ""
         sources = []
         Task {
             do {
-                try synthetic.launch()
+                try synthetic.launch(workspace: workspace)
                 for _ in 0..<20 {
                     try await Task.sleep(nanoseconds: 100_000_000)
                     guard !exiting, synthetic.active else { break }
@@ -121,6 +138,7 @@ final class CaptureViewModel: ObservableObject {
     }
 
     func prepareFrame() {
+        guard !synthetic.workspace else { return }
         if canConfigure { testing.resetSource(capturing: false); return }
         let generation = epoch
         guard canStop, selectedID.hasPrefix("window:"),
@@ -205,16 +223,17 @@ final class CaptureViewModel: ObservableObject {
     func start() {
         guard canStart, let source = sources.first(where: { $0.id == selectedID }) else { return }
         revokeFrame()
-        let config = CaptureConfiguration(framesPerSecond: fps, maximumWidth: maximumWidth)
+        let local = synthetic.workspace && synthetic.id == selectedID
+        let config = CaptureConfiguration(framesPerSecond: local ? 5 : fps, maximumWidth: local ? 960 : maximumWidth)
         latency = PreviewLatency()
         frame = nil
         metrics = CaptureMetrics()
         lastMetricsUpdate = 0
         startupError = nil
         clearPerception()
-        if ocrRate > 0 {
-            let mask = CGRect(x: 0, y: maskTop ? 0 : 0.5, width: 1, height: 0.5)
-            let worker = PerceptionPipeline(rate: ocrRate, masked: [mask])
+        if local || ocrRate > 0 {
+            let mask = CGRect(x: 0, y: !local && maskTop ? 0 : 0.5, width: 1, height: 0.5)
+            let worker = PerceptionPipeline(rate: local ? 2 : ocrRate, masked: [mask])
             pipeline = worker
             capture.frameSink = { [weak worker] image, date, arrival in
                 worker?.offer(image, timestamp: date, arrival: arrival)

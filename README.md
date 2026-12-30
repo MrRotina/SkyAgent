@@ -88,3 +88,9 @@ Use an unlocked Mac and the release build from this branch. This checklist remai
 With no capture, `visual live click red` must refuse to plan. In developer mode start only 专用合成采集 at 640 or 960 width. Enter `visual live scroll blue 3`. Verify the preview side agrees with the blue half, then review each step on the in-memory board. Expect two receipts if the colors stay stable. Repeat without approving and wait for the next color reversal or use 停止采集. The old review must become unusable. A reversal between sampled preview frames may go unseen. Only the red/blue ordering is mapped to synthetic markers. These coordinates cannot target a desktop window.
 
 For live reviews choose 读取新帧并审核 after the sheet opens. This avoids binding during presentation. On lost continuity, discard and explicitly replan. The optional `visual follow click blue` allows one automatic pre-approval position change within the original ten seconds. Verify that a new location needs fresh confirmation. A second change or any change after approval must stop the plan.
+
+### Local visual workbench (preview)
+
+Choose **启动合成工作台** on Home to start the dedicated synthetic window. With screen recording already authorized, enter `点击 搜索 输入 A`, `点击 搜索 输入 B 选中`, `点击 详情 滚动 3` or `点击 筛选`. Choose **生成计划**, then **读取新观察**. Review the target and confirm each simulated step separately. **停止** cancels the plan. **停止采集** also ends capture.
+
+Only SEARCH, FILTER and DETAILS in the dedicated fixture are eligible. The local planner uses Vision observations and a bounded command grammar. It permits scroll counts 1–8 and sample text A or B in SEARCH. The optional selection step simulates Shift+Right. All effects stay on a disposable memory board. No cloud call or system input is involved in this path.

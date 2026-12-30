@@ -13,6 +13,10 @@ public struct TaskHome {
 
     public init() {}
 
+    public mutating func suggestWorkspaceGoal() {
+        if input.isEmpty { input = "先搜索 A，再筛选，最后查看详情" }
+    }
+
     var canSubmit: Bool {
         request == nil && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -33,15 +37,17 @@ public struct TaskHome {
 @MainActor public struct TaskComposer: View {
     @State private var reviewingBoard = false
     @Binding private var home: TaskHome
+    let workspace: WorkspaceFeed
     let marker: MarkerSource
     let feed: SyntheticFeed
     let claim: @MainActor () -> SyntheticFeed?
     let stopCapture: (@MainActor () -> Void)?
 
-    public init(home: Binding<TaskHome>, marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
+    public init(home: Binding<TaskHome>, workspace: @escaping WorkspaceFeed, marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
                 claim: @escaping @MainActor () -> SyntheticFeed?,
                 stopCapture: (@MainActor () -> Void)?) {
         self._home = home
+        self.workspace = workspace
         self.marker = marker
         self.feed = feed
         self.claim = claim
@@ -54,12 +60,16 @@ public struct TaskHome {
                 Label("离线任务", systemImage: "checklist").font(.title3.bold())
                 Spacer()
                 if home.diagnostics { Button("合成窗口四步模拟") { reviewingBoard = true } }
-                Button("视觉示例") { home.input = "visual blue 3 B" }
+                Menu("视觉示例") {
+                    Button("搜索、筛选并查看详情") { home.input = "先搜索 B，再筛选，最后查看详情并滚动 3 行" }
+                    Button("按画面位置选择") { home.input = "从左到右点击搜索、筛选、详情" }
+                    Button("色块画板") { home.input = "visual blue 3 B" }
+                }
                     .disabled(!home.input.isEmpty)
                 Button("任务与存档") { home.openArchive() }
             }
             HStack {
-                TextField("检查 2、比较 3 或标记中心", text: $home.input)
+                TextField("搜索 A，然后筛选，最后查看详情", text: $home.input)
                     .accessibilityLabel("离线任务指令")
                     .onSubmit { home.submit() }
                 Button("生成计划") { home.submit() }
@@ -73,7 +83,9 @@ public struct TaskHome {
             BoardReviewPanel(feed: feed, stopCapture: stopCapture)
         }
         .sheet(item: $home.request) { item in
-            if item.visual {
+            if WorkspaceProgram.handles(item.text) {
+                WorkspacePanel(goal: item.text, feed: workspace, stopCapture: stopCapture)
+            } else if item.visual {
                 HomeProposalPanel(goal: item.text, marker: marker, stopCapture: stopCapture)
             } else {
                 TaskPanel(feed: feed, claim: claim, initial: item.text,

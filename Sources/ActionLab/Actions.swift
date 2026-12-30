@@ -180,6 +180,8 @@ struct Audit {
     private let clock: () -> TimeInterval
     private var task: Task<Void, Never>?
     private var lastStart: TimeInterval?
+    // Volatile correlation only. Never include plan identifiers in the audit log.
+    private(set) var lastVerifiedID: UUID?
     private var generation = UUID()
 
     init(executor: ActionExecutor, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
@@ -209,6 +211,7 @@ struct Audit {
 
     func execute() {
         guard let pending = plan, !running, !stopped else { return }
+        lastVerifiedID = nil
         let start = clock()
         let approval = consent
         plan = nil
@@ -274,6 +277,9 @@ struct Audit {
             }
             if !board.released { failure = .verification }
             if failure == .verification || failure == .execution { stopped = true }
+            if failure == nil && ticket == generation && !stopped && !Task.isCancelled {
+                lastVerifiedID = pending.id
+            }
             record(action, failure, from: start)
             running = false
             task = nil
@@ -283,6 +289,7 @@ struct Audit {
     func cancel(emergency: Bool) {
         if emergency { stopped = true }
         generation = UUID()
+        lastVerifiedID = nil
         plan = nil
         consent = nil
         task?.cancel()

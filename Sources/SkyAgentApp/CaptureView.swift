@@ -16,7 +16,8 @@ struct CaptureView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TaskComposer(home: $home, marker: { [weak model] in model?.bindMarker() }, feed: { [weak model] in model?.taskReading() },
+            TaskComposer(home: $home, workspace: { [weak model] in model?.workspaceReading() },
+                         marker: { [weak model] in model?.bindMarker() }, feed: { [weak model] in model?.taskReading() },
                          claim: { [weak model] in model?.claimSyntheticMatch() },
                          stopCapture: model.canStop ? { [weak model] in model?.stop() } : nil)
             Divider()
@@ -28,6 +29,10 @@ struct CaptureView: View {
                     Button("停止采集") { model.stop() }.tint(.red)
                         .buttonStyle(.borderedProminent).disabled(!model.canStop)
                 } else {
+                    Button("启动合成工作台") {
+                        home.suggestWorkspaceGoal()
+                        model.startSynthetic(workspace: true)
+                    }.disabled(!model.canConfigure)
                     Button("开始采集") { model.start() }.disabled(!model.canStart)
                 }
             }
@@ -42,7 +47,7 @@ struct CaptureView: View {
                 }
                 .disabled(model.sources.isEmpty || !(model.canConfigure || model.canStop))
             }
-            if home.diagnostics {
+            if home.diagnostics && !model.workspaceActive {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
@@ -65,7 +70,10 @@ struct CaptureView: View {
                     }
                 }.frame(maxHeight: 195)
             }
-            if model.ocrRate > 0 {
+            if model.workspaceActive {
+                Text("合成工作台 · 5 FPS · 本地 OCR 2 Hz · 仅模拟操作 · 下半屏已过滤")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else if model.ocrRate > 0 {
                 Text("本地 OCR 已启用 · 感知遮罩仅用于识别，预览和选帧保留原图。")
                     .font(.callout).foregroundStyle(.orange)
             }
@@ -83,7 +91,7 @@ struct CaptureView: View {
                 Label("默认本地处理。发送原图需另行确认。切换来源会停止采集。", systemImage: "lock.shield")
                     .font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                if model.canStop && model.selectedID.hasPrefix("window:") { modelButton }
+                if model.canStop && !model.workspaceActive && model.selectedID.hasPrefix("window:") { modelButton }
             }
         }
         .sheet(item: $pair.sheet) { review in
