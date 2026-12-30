@@ -12,6 +12,7 @@ visual-test) entry=Tests/Session/VisualChecks.swift ;;
 live-marker) entry=Tests/Session/LiveMarker.swift ;;
 home-short) entry=Tests/Session/HomeShort.swift ;;
 
+rotation) entry=Tests/Session/Rotation.swift; extra=(Sources/SkyAgentPerception/*.swift Tests/Benchmark/WorkspacePattern.swift) ;;
 workspace) entry=Tests/Session/WorkspaceChecks.swift; extra=(Sources/SkyAgentPerception/*.swift) ;;
 home-follow) entry=Tests/Session/HomeFollow.swift ;;
 replan-test) entry=Tests/Session/Replan.swift ;;

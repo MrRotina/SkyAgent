@@ -68,7 +68,7 @@ fi
   -emit-module-path "$BUILD/SkyAgentActions.swiftmodule" Sources/ActionLab/*.swift -o "$BUILD/libSkyAgentActions.a"
 "$SWIFT" "${FLAGS[@]}" -parse-as-library -emit-module -emit-library -static -I "$BUILD" -module-name SkyAgentSessionKit \
   -emit-module-path "$BUILD/SkyAgentSessionKit.swiftmodule" Sources/SkyAgentSession/*.swift -o "$BUILD/libSkyAgentSessionKit.a"
-"$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/Pattern.swift -o "$BUILD/SyntheticPattern"
+"$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/Pattern.swift Tests/Benchmark/WorkspacePattern.swift -o "$BUILD/SyntheticPattern"
 APP="$PWD/build/SkyAgent.app"
 if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then
   APP="$PWD/build/Benchmark/SkyAgent.app"
