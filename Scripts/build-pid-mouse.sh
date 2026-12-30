@@ -7,8 +7,8 @@ b=build/direct/pid-mouse
 app=build/Benchmark/SkyAgentPressController.app
 fixture=build/Benchmark/SkyAgent.app/Contents/MacOS/ClickTarget
 case "$#:${1-}" in
-  0:|1:--verify-only|1:--prepare-host) ;;
-  *) echo "Usage: $0 [--verify-only]" >&2; exit 2 ;;
+  0:|1:--verify-only|1:--prepare-host|1:--verify-host|1:--preflight-only) ;;
+  *) echo "Usage: $0 [--verify-only|--verify-host|--preflight-only|--prepare-host]" >&2; exit 2 ;;
 esac
 
 # Static packaging checks cannot establish OS permission.
@@ -29,10 +29,47 @@ verify_pair() {
 codesign --verify --strict -R='identifier "ClickTarget"' "$fixture"
 hash=$(codesign -dv --verbose=4 "$fixture" 2>&1 | sed -n 's/^CDHash=//p')
 [[ "$hash" =~ ^[0-9a-f]{40}$ ]]
-if [[ "${1:-}" == --verify-only ]]; then
+host=build/Benchmark/SkyAgent.app
+pins="$host/Contents/Resources/ControllerPair.txt"
+verify_host() {
   verify_pair
-  exit 0
-fi
+  [[ ! -L "$host/Contents/Resources" && ! -L "$pins" && -f "$pins" ]]
+  codesign --verify --strict -R='identifier "com.skyagent.local"' "$host"
+  controller=$(codesign -dv --verbose=4 "$binary" 2>&1 | sed -n 's/^CDHash=//p')
+  [[ "$controller" =~ ^[0-9a-f]{40}$ ]]
+  printf '%s\n%s\n' "$hash" "$controller" | cmp -s - "$pins" || {
+    echo "Host pin mismatch. Refusing this pair." >&2
+    exit 1
+  }
+}
+case "${1:-}" in
+  --verify-only) verify_pair; exit 0 ;;
+  --verify-host) verify_host; exit 0 ;;
+  --preflight-only)
+    verify_host
+    # Use LaunchServices, never the invoking terminal's inherited trust.
+    umask 077
+    folder=$(mktemp -d)
+    statusfile="$folder/status"
+    trap 'unlink "$statusfile" 2>/dev/null || :; rmdir "$folder" 2>/dev/null || :' EXIT
+    : > "$statusfile"
+    /usr/bin/open -n -W --stdout "$statusfile" "$PWD/$app" --args --preflight || {
+      echo "Independent controller failed to launch" >&2
+      exit 4
+    }
+    verify_host
+    for ax in true false; do
+      for post in true false; do
+        if printf 'AX %s post %s\n' "$ax" "$post" | cmp -s - "$statusfile"; then
+          echo "Independent preflight AX $ax post $post"
+          if [[ "$ax" == true && "$post" == true ]]; then exit 0; fi
+          exit 3
+        fi
+      done
+    done
+    echo "Missing or malformed independent result" >&2
+    exit 5 ;;
+esac
 mkdir -p "$b/ModuleCache" "$app/Contents/MacOS"
 printf 'let fixtureHash = "%s"\n' "$hash" > "$b/FixtureHash.swift"
 cat > "$app/Contents/Info.plist" <<'PLIST'

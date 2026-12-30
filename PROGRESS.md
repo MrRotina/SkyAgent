@@ -266,3 +266,7 @@ After af3cf7d, Home checks remaining actions against the operator scope, planner
 ### PR 31 — Home and local workbench GUI accepted
 
 Release 86980a6 passed the grouped Home checks with dedicated live capture, two 2/2 reviewed memory tasks, movement invalidation, pause, explicit recovery, stop during verification, cleanup and an idle 4/4 example. Intermittent label loss may require fresh review. See Docs/TEST_PLAN.md for measurements and remaining cases. The separately signed controller lacks independent AX and posting access. Real system delivery stays disabled and unverified. This milestone covers local review only.
+
+### Paired controller build stability
+
+A separate Release build and a host-only rebuild both passed strict pair verification. The controller and ClickTarget retained identical SHA-256 digests, file identities and modification times. A build-mode change and a controller source change each invalidated reuse. The new read-only independent preflight on the prior acceptance pair reported AX false and post false (exit 3). This result blocks input. No permissions were changed and no events were sent. Permission persistence after a future grant remains unverified. See Docs/M4_LAB.md.
