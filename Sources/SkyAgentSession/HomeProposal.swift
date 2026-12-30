@@ -26,6 +26,15 @@ import SwiftUI
         retired = nil
         let board = BoardTask(clock: clock)
         let frame = VisualFixture(source: board.boardID, time: clock())
+        if let short = ProposalReview(goal: goal, frame: frame, board: board, clock: clock,
+                                      preview: { x, y, lines in
+            steps = ["点击 (\(x), \(y))"]
+            if let n = lines { steps.append("在该点滚动 \(n) 行") }
+        }) {
+            message = ""
+            review = short
+            return
+        }
         guard goal.utf8.count <= 32, let request = VisualRequest(goal, frame: frame),
               let data = try? RasterPlanner().propose(request),
               let staged = ProposalReview(data, request: request, board: board,
@@ -33,7 +42,7 @@ import SwiftUI
               let plan = try? JSONDecoder().decode(VisualProposal.self, from: data),
               let x = plan.commands[0].x, let y = plan.commands[0].y, let ms = plan.commands[3].ms
         else {
-            message = "任务格式错误。请使用 visual blue 3 B，颜色限 blue 或 red，滚动 1–8 行，样本限 A 或 B。"
+            message = "任务格式错误。可用 visual click red、visual scroll blue 3 或 visual blue 3 B，颜色限 blue 或 red，滚动 1–8 行，样本限 A 或 B。"
             return
         }
         steps = ["点击 (\(x), \(y))", "在该点滚动 \(request.lines) 行",
@@ -120,7 +129,7 @@ import SwiftUI
                     }
                 }
             case .pending, .ready: Text("正在核验本步结果…")
-            case .complete: Text("已核验 4/4 步，模拟按键已释放。").foregroundStyle(.green)
+            case .complete: Text("已核验 \(item.receipts.count)/\(model.steps.count) 步，模拟按键已释放。").foregroundStyle(.green)
             case .failed: Text("步骤验证失败，已中止。请关闭并重新规划。").foregroundStyle(.red)
             default: Text("计划过期或已撤销。请关闭并重新规划。").foregroundStyle(.orange)
             }

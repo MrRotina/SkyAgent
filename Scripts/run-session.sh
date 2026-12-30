@@ -9,6 +9,8 @@ case "${1:-demo}" in
 demo|interactive) entry=Sources/SessionCLI/Entry.swift ;;
 test) entry=Tests/Session/Checks.swift ;;
 visual-test) entry=Tests/Session/VisualChecks.swift ;;
+home-short) entry=Tests/Session/HomeShort.swift ;;
+short-test) entry=Tests/Session/ShortGoals.swift ;;
 loopback) entry=Tests/Session/Loopback.swift ;;
 peer) entry=Tests/Session/Peer.swift; extra=(Tests/Session/Wire.swift) ;;
 flow) entry=Tests/Session/Flow.swift; extra=(Tests/Session/Wire.swift) ;;

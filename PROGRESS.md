@@ -176,3 +176,11 @@ The observable four-step review state is wired to the synthetic plan CLI. Seven 
 ## Draft home · proposal review through PR #42
 
 The main task field routes constrained visual goals to ProposalReview using the offline RasterPlanner and a new synthetic board. Pause discards the grant and requires fresh planning. No capture feed or cloud credential is connected to this path. On the target Mac 19 session groups, 3 visual groups, 4 capture-pair groups and isolated release compilation with strict signature verification passed. The [GUI checklist](README.md#home-visual-review--draft-gui-checklist) remains pending. No GUI launch or live model call in this batch.
+
+## Short visual goals · offline console
+
+In `Scripts/run-session.sh interactive`, use `visual click red` for one click or `visual scroll blue 3` for a click followed by scrolling at that marker. Both colors are available and line counts are 1–8. Confirm and advance each token separately within ten seconds. The synthetic board uses no system input. `Scripts/run-session.sh short-test` passed 1/1 and 2/2 receipts, syntax, source, frame, age, stop and replay checks. The existing four-step model contract is unchanged. No GUI or live model trial.
+
+## Draft home · variable-length visual review
+
+The home field now accepts the same offline short goals as the console. The reviewed total follows the accepted plan. `Scripts/run-session.sh home-short` verified one and two receipts, coordinate previews, pause and fresh tokens, approval gating, expiry, invalid count and four-step routing. Actual presentation and a release build of this increment remain pending. Add `visual click red` and `visual scroll blue 3` to the GUI checklist and verify totals 1/1 and 2/2.
