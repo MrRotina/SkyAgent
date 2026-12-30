@@ -37,6 +37,19 @@ import Foundation
         sync()
     }
 
+    init?(goal: String, frame image: VisualFixture, board: BoardTask,
+          clock: @escaping () -> TimeInterval, attached: @escaping () -> Bool, preview: (Int, Int, Int?) -> Void) {
+        source = image.source
+        frame = image.id
+        captured = image.time
+        ticket = UUID()
+        self.board = board
+        valid = { attached() && (0...10).contains(clock() - image.time) }
+        guard VisualAdapter.shortGoal(goal, frame: image, board: board, clock: clock,
+                                      preview: preview, current: { attached() ? image.id : nil }) else { return nil }
+        sync()
+    }
+
     private func sync() {
         receipts = board.verified
         token = [.review, .ready].contains(board.phase) ? board.token : nil

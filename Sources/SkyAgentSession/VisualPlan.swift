@@ -100,6 +100,8 @@ struct RasterPlanner: VisualPlanProvider {
 @MainActor enum VisualAdapter {
     // Operator-only local grammar. No provider reply can select this route.
     static func shortGoal(_ task: String, frame: VisualFixture, board: BoardTask,
+                          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+                          preview: (Int, Int, Int?) -> Void = { _, _, _ in },
                           current: @escaping () -> UUID?) -> Bool {
         guard task.utf8.count <= 32 else { return false }
         let words = task.components(separatedBy: " ")
@@ -115,9 +117,11 @@ struct RasterPlanner: VisualPlanProvider {
         let color: UInt8 = words[2] == "red" ? 1 : 2
         guard let (x, y) = try? RasterPlanner.center(frame, color: color),
               frame.pixels[y * 320 + x] == color else { return false }
-        return board.proposeMarker(board: frame.source, x: x, y: y, scroll: lines) {
-            current() == frame.id && (0...10).contains(ProcessInfo.processInfo.systemUptime - frame.time)
+        let accepted = board.proposeMarker(board: frame.source, x: x, y: y, scroll: lines) {
+            current() == frame.id && (0...10).contains(clock() - frame.time)
         }
+        if accepted { preview(x, y, lines) }
+        return accepted
     }
 
     static func stage(_ task: String, frame: VisualFixture, board: BoardTask,
