@@ -270,3 +270,7 @@ Release 86980a6 passed the grouped Home checks with dedicated live capture, two 
 ### Paired controller build stability
 
 A separate Release build and a host-only rebuild both passed strict pair verification. The controller and ClickTarget retained identical SHA-256 digests, file identities and modification times. A build-mode change and a controller source change each invalidated reuse. The new read-only independent preflight on the prior acceptance pair reported AX false and post false (exit 3). This result blocks input. No permissions were changed and no events were sent. Permission persistence after a future grant remains unverified. See Docs/M4_LAB.md.
+
+### Rotating workspace labels
+
+Reproduced SEARCH at confidence 0.5 in the middle column at both backing scales using the original AppKit renderer. Kept the 0.75 acceptance threshold and changed only the dedicated fixture typography. `bash Scripts/run-session.sh rotation` passed 18/18 target placements across three rotations and 1×/2× offscreen rendering at 960×540 output, using the workspace half-frame mask, Vision and the production target gate. This does not verify live ScreenCaptureKit resampling. Independent controller preflight still returned AX=false and post=false, with no system delivery.

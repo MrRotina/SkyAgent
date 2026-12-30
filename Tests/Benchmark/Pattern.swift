@@ -4,16 +4,7 @@ final class Pattern: NSView {
     var tick = 0
     override func draw(_ dirtyRect: NSRect) {
         if CommandLine.arguments.contains("--workspace") {
-            NSColor.white.setFill()
-            bounds.fill()
-            let shift = (tick / 2400) % 3
-            for (i, title) in ["SEARCH", "FILTER", "DETAILS"].enumerated() {
-                let x = 36 + 310 * ((i + shift) % 3)
-                (title as NSString).draw(at: NSPoint(x: x, y: 370),
-                    withAttributes: [.font: NSFont.boldSystemFont(ofSize: 48), .foregroundColor: NSColor.black])
-            }
-            NSColor.systemBlue.setFill()
-            NSRect(x: tick % 850, y: 12, width: 80, height: 18).fill()
+            WorkspacePattern.draw(in: bounds, tick: tick)
             return
         }
         if CommandLine.arguments.contains("--bridge") {
