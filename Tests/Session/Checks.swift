@@ -35,7 +35,36 @@ import Foundation
         fatalError("test timed out")
     }
     static func main() async throws {
+        await homeProposal()
+        var home = TaskHome()
+        precondition(!home.diagnostics && !home.canSubmit)
+        home.input = "  "
+        home.submit()
+        precondition(home.request == nil)
+        home.input = "检查 2"
+        home.submit()
+        let first = home.request!
+        precondition(home.input.isEmpty && !home.canSubmit)
+        home.diagnostics = true
+        home.input = "标记中心"
+        home.submit()
+        home.openArchive()
+        precondition(home.request?.id == first.id && first.text == "检查 2")
+        let review = Session(provider: Fixture(fault: 0))
+        precondition(review.submit(first.text))
+        await review.awaitPlan()
+        precondition(review.phase == .review && !review.next() && review.completed == 0)
+        home.request = nil
+        home.openArchive()
+        precondition(home.request?.text == "" && home.input == "标记中心")
+        home.request = nil
+        home.input = "检查\n执行"
+        home.submit()
+        precondition(!review.submit(home.request!.text) && review.phase == .review)
+        print("PASS home defaults, single submission, manual review, archive and invalid input")
+
         await boardChecks()
+        await reviewChecks()
         await dynamicChecks()
         await windowChecks()
         await channelChecks()
@@ -589,5 +618,118 @@ extension Checks {
         precondition(send("board").hasPrefix("board review") && task.verified.isEmpty)
         task.stop()
         print("PASS stale and rate failure consumed, pause/stop/disconnect release, fresh reconnect review")
+    }
+}
+
+extension Checks {
+    static func reviewChecks() async {
+        let epoch = UUID()
+        func reading(_ delta: Double = 0) -> SyntheticReading {
+            SyntheticReading(epoch: epoch, timestamp: Date().addingTimeInterval(delta), changes: 1)
+        }
+        var source: SyntheticReading?
+        let review = BoardReview { source }
+        review.begin()
+        precondition(review.token == nil)
+        for bad in [reading(-3), reading(1)] {
+            source = bad
+            review.begin()
+            precondition(review.token == nil)
+        }
+        source = reading()
+        review.begin()
+        let old = review.token!
+        review.advance(old)
+        precondition(review.phase == .review)
+        review.confirm(old)
+        source = SyntheticReading(epoch: UUID(), timestamp: Date(), changes: 1)
+        review.advance(old)
+        precondition(review.phase == .stopped && review.completed == 0)
+        source = reading()
+        review.begin()
+        precondition(review.token == nil)
+        for bad in [nil, reading(-3), reading(-0.5)] {
+            source = reading()
+            let stale = BoardReview { source }
+            stale.begin()
+            source = bad
+            stale.confirm(stale.token!)
+            precondition(stale.phase == .stopped && stale.token == nil)
+        }
+        print("PASS view model missing, stale, future, rollback, changed source and latched stop")
+        for drop in [true, false] {
+            var active = true
+            let vm = BoardReview { active ? reading() : nil }
+            vm.begin()
+            for i in 0..<4 {
+                let id = vm.token!
+                vm.confirm(old)
+                precondition(vm.phase == .review)
+                vm.confirm(id)
+                await wait { vm.canAdvance }
+                vm.advance(id)
+                vm.advance(id)
+                if drop && i == 3 {
+                    await wait { vm.task?.released == false }
+                    active = false
+                }
+                await wait { vm.task?.draining == false }
+                vm.refresh()
+                precondition(vm.task?.released == true && vm.token != id)
+            }
+            precondition(vm.completed == (drop ? 3 : 4))
+            precondition(vm.phase == (drop ? .stopped : .complete))
+        }
+        print("PASS view model four fresh receipts, duplicate refusal and mid-chord source loss")
+    }
+}
+
+extension Checks {
+    static func homeProposal() async {
+        var home = TaskHome()
+        home.input = "visual blue 3 B"
+        home.submit()
+        precondition(home.request?.visual == true && !home.diagnostics)
+        let bad = HomeProposal("visual green 3 B")
+        precondition(bad.review == nil && !bad.message.isEmpty)
+        var now = 100.0
+        let model = HomeProposal(home.request!.text, clock: { now })
+        let first = model.review!
+        let old = first.token!
+        precondition(model.steps.count == 4 && model.steps[0].contains("239, 79"))
+        precondition(!first.advance(old))
+        model.revoke(paused: true)
+        precondition(model.paused && first.phase == .stopped && first.released)
+        model.rebuild()
+        let active = model.review!
+        model.approve(old)
+        precondition(active.frame != first.frame && active.source != first.source &&
+                     active.phase == .review && active.receipts.isEmpty)
+        for i in 1...4 {
+            model.approve(active.token!)
+            await wait { !active.draining }
+            active.refresh()
+            precondition(active.receipts.count == i && active.released)
+            if i < 4 {
+                model.approve(active.token!)
+                precondition(active.phase == .review)
+            }
+            now += 0.6
+        }
+        precondition(active.phase == .complete)
+        print("PASS visual home route, strict syntax, preview, pause, fresh identities, rate and 4 receipts")
+        let red = HomeProposal("visual red 1 A", clock: { now })
+        let item = red.review!
+        precondition(red.steps[0].contains("79, 79"))
+        now += 11
+        red.approve(item.token!)
+        precondition(item.phase == .stopped && item.receipts.isEmpty)
+        let queued = HomeProposal("visual red 1 A")
+        let pending = queued.review!
+        queued.approve(pending.token!)
+        queued.revoke(paused: false)
+        await wait { !pending.draining }
+        precondition(queued.review == nil && !queued.paused && pending.released && pending.receipts.isEmpty)
+        print("PASS visual home expiry and queued stop")
     }
 }

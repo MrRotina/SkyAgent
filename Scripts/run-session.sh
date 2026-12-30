@@ -9,6 +9,11 @@ case "${1:-demo}" in
 demo|interactive) entry=Sources/SessionCLI/Entry.swift ;;
 test) entry=Tests/Session/Checks.swift ;;
 visual-test) entry=Tests/Session/VisualChecks.swift ;;
+live-marker) entry=Tests/Session/LiveMarker.swift ;;
+home-short) entry=Tests/Session/HomeShort.swift ;;
+
+workspace) entry=Tests/Session/WorkspaceChecks.swift; extra=(Sources/SkyAgentPerception/*.swift) ;;
+home-follow) entry=Tests/Session/HomeFollow.swift ;;
 replan-test) entry=Tests/Session/Replan.swift ;;
 short-test) entry=Tests/Session/ShortGoals.swift ;;
 loopback) entry=Tests/Session/Loopback.swift ;;

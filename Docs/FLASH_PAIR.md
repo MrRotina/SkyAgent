@@ -61,8 +61,14 @@ No UI button, automatic upload or live camera/screen access was added. The relea
 
 ## Standalone offline review component
 
-`PairReviewPanel` and `PairReview` compile in the app target. The panel shows the full frozen preview, synthetic window ID, time, remaining validity, local attempts, accepted count and simulated cost. It has no online mode. Only the test target supplies a driver. The home screen does not present this panel yet.
+`PairReviewPanel` and `PairReview` compile in the app target. The panel shows the full frozen preview, synthetic window ID, time, remaining validity, local attempts, accepted count and zero cloud usage. It has no online mode. The draft home presents this panel in developer mode with a local color sampler. Only the test target supplies the mock Flash transport.
 
 The capture owner invalidates its single active review synchronously through `revokeFrame()` or when a replacement asks for a feed. Approval is tied to one frozen UUID. The panel refreshes freshness every 100 ms and checks again on confirmation and completion. Admission still uses both the monotonic and wall clocks. A newer image cannot extend the frozen frame lifetime.
 
 `Scripts/run-flash.sh capture-pair-test` passed all three groups with injected frames. Replacement and immediate revocation produced zero sends. An over-budget response consumed one attempt without acceptance. Two verified synthetic frames produced a simulated total estimate of USD 0.000204. Mid-response revocation cleared the preview before the held reply was released. An isolated release build passed. Actual layout, live capture callbacks and remote behavior remain unverified.
+
+## Draft home integration
+
+The sheet is mounted in CaptureView. The app checks the upper synthetic color blocks locally through SyntheticPatternCheck, without PNG upload, OCR or model calls. This checks two separately approved frames, which may have the same color order if frozen before the pattern swaps. It does not verify the desktop cloud transport. Closing or replacing the sheet stops its review. Stopping capture also revokes the bound feed. The four-step board review remains a separate workflow.
+
+Four injected test groups passed including the presentation model, opposite colors, stale approval and immediate clearing on dismissal or capture revocation. The 17 session groups passed. Release compilation and linking passed. No UI was launched. Pending operator checks include layout, sheet transitions, real timestamps and capture stop.

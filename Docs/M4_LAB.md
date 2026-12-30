@@ -141,3 +141,36 @@ Run `Scripts/run-session.sh visual-test` for deterministic checks. The interacti
 VisualPlanProvider is independent of the existing description API. Only mock providers are admitted. RasterPlanner computes the centroid from a 320 × 160 indexed synthetic image. Commands are decoded from at most 1024 bytes of canonical sorted-key JSON. The memory-v1 envelope binds the ticket, board source UUID and frame UUID. Exact round-trip encoding excludes extra or duplicate fields and noncanonical representations. The adapter checks the ordered four-action grammar, pixel bounds and color, matching scroll target, requested sample and line count, and a 20–500 ms Shift+Right duration. No raw command text reaches an executor. A changed or expired observation is checked before approval, dispatch, during holds and before commit. Only the existing memory board receives validated values.
 
 The same blue instruction produced x=239 and x=79 on mirrored fixtures. The CLI test harness supplied separate simulated operator confirmations and verified four receipts and released state. Tests cover unknown commands, malformed fields, scope mismatch, withdrawal and stale approvals. This is a limited synthetic task grammar and deterministic mock, with no general language planning, live provider, screen, system input or network.
+
+### Home execution and ClickTarget integration — development branch
+
+The normal Home path keeps its memory board. ReviewedDispatch binds a single reviewed click, scroll, sample input or timed chord to a source generation and observation. It checks board identity, revision, exact action, age and release. The board ACK advances only to awaitingObservation. A later matching observation is required before the workspace can advance. This proves an internal effect and continued target presence only.
+
+The benchmark host can hand a previously prepared PR 30 fixture to CaptureViewModel.start(attached:). The host must supply the private child pipes, exact READY record, trusted build pins and the controller's own recent preflight. The receiver checks the selected source against the child PID and window, the benchmark bundle location, code requirements, an independent AX/post receipt tied to the controller hash (15 seconds), single 2× screen, frontmost owner, geometry, visibility, freshness and marker stability. The fixture must have been launched for zero-event simulation. The only accepted pipe command is simulate. A matching SIMULATED 0 0 receipt cannot count as a native click. The regular app does not construct an attachment. There is no automatic discovery, preflight launch or native send switch.
+
+ClickTargetProofGate separates a tagged local-window or native MARK 1 1 receipt from the subsequent visual check. Native proof requires a later post-ACK frame from the same generation with the blue centroid within one point and no matching red marker. Only the existing local AppKit harness uses the marked path in this branch. Its synchronous draw may precede its ACK, so it requires capture after submission. Never treat either a memory receipt or a simulated controller response as native evidence.
+
+Remaining acceptance in one batch
+- Verify all four reviewed memory actions, missing or duplicate ACKs, stale observations, target movement, interruption and release. Require a new token after an eligible pre-submit replan. Never replay a submitted action with an uncertain outcome.
+- With a separately prepared signed benchmark pair, exercise the private handoff and zero-event reply. Check pin mismatch, stale trust, wrong source, overlay, focus loss, timeout, cancellation and helper exit. A foreground-changing confirmation must fail closed. Confirm whether a non-activating operator control is needed before enabling the handoff for operators.
+- Actual controller launch integration, system posting, native post-ACK frame timing and cross-process release are still unverified. No system route is enabled in Home.
+
+### Paired Home candidate (development only)
+
+The benchmark host now owns the fixture launch and the independent controller preflight. For the deferred acceptance pass use one clean checkout and the same artifact throughout.
+
+```sh
+SYNTHETIC_TEST=1 PAIRED_HOME=1 bash Scripts/build-app.sh release
+bash Scripts/build-pid-mouse.sh --verify-only
+open -n build/Benchmark/SkyAgent.app --args --controller-home
+```
+
+The build pins the fixture and controller before sealing the host. Rebuild the complete set together. Local ad hoc signatures do not guarantee retained macOS permission. A successful static check does not prove runtime trust. Normal Home has no such launch path. The paired path uses preflight only and keeps native posting locked in ClickTargetPolicy. No launch flag unlocks it.
+
+A nonactivating operator panel leaves the dedicated target in focus. Only one approved point is eligible. The fixture must echo the generation and approval with ARMED before the host rechecks and commits. Stop closes the channel. An uncertain commit forbids retry. SIMULATED requires zero events. Future native acceptance requires independent AX and post access, one matching down/up receipt and a newer captured blue marker at the same point within one host point. A neutral corner refresh keeps static frames changing independently of the marker. No scroll, typing or chord is delegated to this target. SyntheticPattern consent is never reused.
+
+### Single-click candidate handoff revision
+
+Build host, fixture and controller together for the deferred pass. The fixture verifies the running host against its sealed bundle and checks the launched controller against the embedded hash. The controller now requires separate PREPARE and COMMIT messages for one matching generation, approval, target, point, time and event token. The fixture rejects host EOF or extra data before forwarding commit. Both replies echo the generation and approval. After commit, cancellation cannot recall a posted event. Missing receipt or missing post-receipt vision means unknown delivery and forbids replay.
+
+The host button for one native click is compiled behind the shared false policy. A separate reviewed source change and rebuild are required for native acceptance. No preference or runtime flag grants this. Local ad hoc signature checks establish consistency of this pair only. Verify real signatures, identity, existing screen capture access and independent controller AX and post permission on the exact build. Confirm focus, the 1-second frame deadline, unobstructed point, one display at 2×, cancellation and zero delivery before any separately enabled native attempt. No new permission is implied.

@@ -2,6 +2,10 @@
 
 ## M5 offline tasks (partial)
 
+- Added a local synthetic workbench with live Vision, per-step memory receipts, target-change cancellation and explicit recovery. The separate system controller remains locked.
+
+- Put offline task entry on the home screen. Group lab shortcuts and diagnostics under 开发者模式 while retaining explicit plan review and stop controls.
+
 - Connect the dedicated synthetic change detector to reviewed mock plans. Add an optional one-use verified synthetic color match gate verified in the release GUI.
 
 - Route a fixed observation through the offline model before reviewing a typed task plan. Reject stale, malformed or expanded plans.
@@ -47,3 +51,8 @@
 - Toolchain-compatible direct ARM64 app build, ad hoc local signature, five shared automated checks.
 - Verified 10+ minutes live, stop and 30-second stability, five restart cycles, close during capture and reopen. See Docs/M0_VERIFICATION.md for measured results and limits.
 - Research recorded for open real-time desktop architectures and public streaming providers; no provider traffic or action control yet.
+
+### Home workbench (draft)
+
+- Connect continuous label observations to reviewed memory-board actions and per-step feedback. Allow one target relocation before the first step, with fresh approval.
+- Invalidate stale preview approvals on capture loss and isolate the local workbench from marker and model review.

@@ -61,6 +61,47 @@ private actor MockPeer: OfflinePairReceiver {
         precondition(feed() == nil)
         live = snapshot()
         let slot = PairReviewSlot()
+        let presentation = PairPresentation()
+        presentation.open(diagnostics: false) { fatalError("default home requested a source") }
+        precondition(presentation.sheet == nil && !presentation.unavailable)
+        presentation.open(diagnostics: true) { nil }
+        precondition(presentation.sheet == nil && presentation.unavailable)
+        func openReview() -> PairReview {
+            presentation.open(diagnostics: true) { slot.replace { live } }
+            return presentation.sheet!
+        }
+        let replaced = openReview()
+        replaced.freeze()
+        guard case let .review(replacedID) = replaced.state else { fatalError() }
+        let local = openReview()
+        precondition(!presentation.unavailable && !local.cloudEnabled && local.source == target)
+        precondition(replaced.preview == nil && replaced.state == .stopped)
+        local.freeze()
+        guard case let .review(firstID) = local.state else { fatalError() }
+        await local.confirm(replacedID)
+        precondition(local.state == .review(firstID) && local.attempts == 0)
+        live = snapshot(false)
+        await local.confirm(firstID)
+        precondition(local.feedback == ["第1帧 · 左红右蓝"] && local.preview == nil)
+        precondition(!local.canFreeze && local.state == .waiting)
+        try await Task.sleep(nanoseconds: 2_020_000_000)
+        live = snapshot(false)
+        local.freeze()
+        guard case let .review(secondID) = local.state else { fatalError() }
+        await local.confirm(secondID)
+        precondition(local.state == .complete && local.verified == 2 && local.attempts == 2)
+        precondition(local.feedback.last == "第2帧 · 左蓝右红" && local.estimate == 0)
+        let closed = openReview()
+        closed.freeze()
+        presentation.sheet = nil
+        precondition(closed.state == .stopped && closed.preview == nil)
+        let interrupted = openReview()
+        interrupted.freeze()
+        slot.revoke()
+        precondition(interrupted.state == .stopped && interrupted.preview == nil)
+        presentation.close()
+        print("PASS diagnostics-only sheet, unavailable source, local frozen colors 2/2, replacement, dismiss and capture revoke")
+        live = snapshot()
         let denied = MockPeer()
         let previous = PairReview(feed: slot.replace { live }!, peer: denied)
         previous.freeze()

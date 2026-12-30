@@ -1,6 +1,9 @@
 import SwiftUI
+#if canImport(SkyAgentFlashKit) && !CAPTURE_PAIR_CHECK
+import SkyAgentFlashKit
+#endif
 
-/// Only the offline test adapter conforms. No API credential or online mode.
+/// Local diagnostic and offline test drivers only.
 @MainActor protocol OfflinePairDriver: AnyObject {
     var readyAt: TimeInterval { get }
     var estimate: Double { get }
@@ -9,7 +12,7 @@ import SwiftUI
     func cancel()
 }
 
-@MainActor final class PairReview: ObservableObject {
+@MainActor final class PairReview: ObservableObject, Identifiable {
     enum State: Equatable { case idle, review(UUID), pending, waiting, complete, stopped }
     @Published private(set) var state = State.idle
     @Published private(set) var preview: SyntheticPairFeed.Snapshot?
@@ -22,6 +25,7 @@ import SwiftUI
     private let driver: OfflinePairDriver
     let cloudEnabled = false
     let ceiling = 0.0008
+    @Published private(set) var feedback: [String] = []
     var source: String { feed.window }
     var canFreeze: Bool {
         (state == .idle || state == .waiting) && attempts < 2 &&
@@ -75,6 +79,9 @@ import SwiftUI
               driver.estimate <= ceiling else { stop("验证失败或超过预算"); return }
         estimate = driver.estimate
         verified += 1
+        if let local = driver as? LocalColorDriver, let result = local.result {
+            feedback.append("第\(verified)帧 · " + result)
+        }
         preview = nil
         remaining = 0
         state = verified == 2 ? .complete : .waiting
@@ -98,12 +105,12 @@ import SwiftUI
 
 @MainActor struct PairReviewPanel: View {
     @ObservedObject var model: PairReview
-    let stopCapture: () -> Void
+    let stopCapture: @MainActor () -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("SkyAgent Synthetic · 双帧离线验证").font(.headline)
-            Text("云端关闭 · 仅本地模拟 · 来源 \(model.source)")
+            Text("云端关闭 · 本地色块校验 · 来源 \(model.source)")
             if let frame = model.preview {
                 Image(decorative: frame.image, scale: 1).resizable().scaledToFit()
                     .frame(width: 512, height: 288)
@@ -112,7 +119,8 @@ import SwiftUI
                 Text("尚无待确认帧").frame(width: 512, height: 288)
             }
             Text("\(model.message) · 剩余 \(model.remaining, specifier: "%.1f") 秒")
-            Text("已验证 \(model.verified)/2 · 尝试 \(model.attempts)/2 · 模拟估算 USD \(model.estimate, specifier: "%.7f") / 0.0008")
+            Text("已验证 \(model.verified)/2 · 尝试 \(model.attempts)/2 · 不联网，不产生云费用")
+            if !model.feedback.isEmpty { Text(model.feedback.joined(separator: "   ")) }
             HStack {
                 Button("冻结当前帧") { model.freeze() }.disabled(!model.canFreeze)
                 if case let .review(id) = model.state {
@@ -131,5 +139,57 @@ import SwiftUI
             }
         }
         .onDisappear { model.stop() }
+    }
+}
+
+/// A single retained, immutable preview. Credentials and remote transports are absent.
+@MainActor private final class LocalColorDriver: OfflinePairDriver {
+    private var pending: (UUID, SyntheticPairFeed.Snapshot)?
+    private var last: Date?
+    private var cancelled = false
+    private(set) var readyAt: TimeInterval = 0
+    private(set) var result: String?
+    let estimate = 0.0
+
+    func stage(_ snapshot: SyntheticPairFeed.Snapshot) -> UUID? {
+        guard !cancelled, pending == nil, snapshot.fresh,
+              last.map({ snapshot.timestamp > $0 }) ?? true else { return nil }
+        let id = UUID()
+        last = snapshot.timestamp
+        pending = (id, snapshot)
+        return id
+    }
+
+    func verify(_ id: UUID) async -> Bool {
+        guard !cancelled, let (token, frame) = pending, token == id else { return false }
+        pending = nil
+        guard frame.fresh, let red = try? SyntheticPatternCheck.redOnLeft(frame.image) else { return false }
+        result = red ? "左红右蓝" : "左蓝右红"
+        readyAt = ProcessInfo.processInfo.systemUptime + 2
+        return true
+    }
+
+    func cancel() {
+        cancelled = true
+        pending = nil
+    }
+}
+
+@MainActor final class PairPresentation: ObservableObject {
+    @Published var sheet: PairReview? {
+        willSet { if sheet !== newValue { sheet?.stop() } }
+    }
+    @Published private(set) var unavailable = false
+
+    func open(diagnostics: Bool, makeFeed: @MainActor () -> SyntheticPairFeed?) {
+        close()
+        guard diagnostics else { return }
+        guard let feed = makeFeed() else { unavailable = true; return }
+        sheet = PairReview(feed: feed, driver: LocalColorDriver())
+    }
+
+    func close() {
+        sheet = nil
+        unavailable = false
     }
 }

@@ -52,7 +52,21 @@ public final class MacScreenCapture {
         return content.displays.map { CaptureSource($0) } + content.windows.compactMap { CaptureSource($0) }
     }
 
+    /// Limit the host handoff to a single known source. Never materialize
+    /// display choices or unrelated window descriptions in the home model.
+    public func clickTargetSource(_ expectedID: String) async throws -> CaptureSource? {
+        guard expectedID.hasPrefix("window:") else { return nil }
+        let content = try await shareableContent()
+        guard let match = content.windows.first(where: { item in
+            guard let owner = item.owningApplication else { return false }
+            return "window:\(owner.processID):\(item.windowID)" == expectedID
+        }), match.title == "SkyAgent Synthetic Click", match.frame.size == CGSize(width: 640, height: 360)
+        else { return nil }
+        return CaptureSource(match)
+    }
+
     public func start(configuration: CaptureConfiguration, source: CaptureSource) async throws {
+        try Task.checkCancellation()
         guard session == nil else { throw CaptureError.sessionBusy }
 
         let candidate = Session()
@@ -65,11 +79,19 @@ public final class MacScreenCapture {
         do {
             try await startTask.value
             try Task.checkCancellation()
-            guard candidate.stopTask == nil else { throw CancellationError() }
+            guard !candidate.startRevoked, candidate.stopTask == nil else { throw CancellationError() }
         } catch {
             try await stop(candidate)
             throw error
         }
+    }
+
+    /// A start already inside SCStream must settle before detach. Close the
+    /// consumer immediately and prevent source discovery from starting a stream.
+    public func cancelPendingStart() {
+        guard let candidate = session else { return }
+        candidate.startRevoked = true
+        candidate.output?.close()
     }
 
     public func stop() async throws {
@@ -82,15 +104,21 @@ public final class MacScreenCapture {
         session?.output?.takeLatestFrame()
     }
 
+    public var openConversionFailures: UInt64? { session?.output?.openConversionFailures }
+
+    public func reviewLosses(for preview: PreviewFrame) -> UInt64? {
+        session?.output?.reviewLosses(for: preview)
+    }
+
     public func metrics() -> CaptureMetrics {
         session?.output?.metrics() ?? stoppedMetrics
     }
 
     private func configureAndStart(_ session: Session, configuration: CaptureConfiguration,
                                    source: CaptureSource) async throws {
-        guard session.stopTask == nil else { throw CancellationError() }
+        guard !session.startRevoked, session.stopTask == nil else { throw CancellationError() }
         let content = try await shareableContent()
-        guard session.stopTask == nil else { throw CancellationError() }
+        guard !session.startRevoked, session.stopTask == nil else { throw CancellationError() }
         let filter: SCContentFilter
         let nativeWidth: Int
         let nativeHeight: Int
@@ -101,7 +129,7 @@ public final class MacScreenCapture {
             filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
             nativeWidth = max(1, CGDisplayPixelsWide(display.displayID))
             nativeHeight = max(1, CGDisplayPixelsHigh(display.displayID))
-        } else if let window = content.windows.first(where: { CaptureSource($0)?.id == source.id }) {
+        } else if let window = content.windows.first(where: { CaptureSource($0) == source }) {
             filter = SCContentFilter(desktopIndependentWindow: window)
             nativeWidth = Int(window.frame.width)
             nativeHeight = Int(window.frame.height)
@@ -227,6 +255,7 @@ public final class MacScreenCapture {
         var stream: SCStream?
         var output: FrameOutput?
         var didStart = false
+        var startRevoked = false
     }
 }
 
@@ -264,6 +293,8 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
     private var isOpen = true
     private var stopped = false
     var receivedStop: Bool { lock.withLock { stopped } }
+    private var lastPublished: Double?
+    private var lastDelivered: (arrival: Double, losses: UInt64)?
     private var receivedFrames: UInt64 = 0
     private var conversionFailures: UInt64 = 0
     private var arrivals: [TimeInterval] = []
@@ -306,9 +337,11 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
             height = CVPixelBufferGetHeight(pixelBuffer)
 
             guard let image else {
+                lastPublished = nil
                 conversionFailures += 1
                 return
             }
+            lastPublished = arrival
             mailbox.publish(PreviewFrame(receivedUptime: arrival, image: image, capturedAt: capturedAt))
             sink?(image, capturedAt, arrival)
         }
@@ -322,7 +355,23 @@ private final class FrameOutput: NSObject, SCStreamOutput, SCStreamDelegate, @un
     }
 
     func takeLatestFrame() -> PreviewFrame? {
-        lock.withLock { mailbox.takeLatest() }
+        lock.withLock {
+            guard let frame = mailbox.takeLatest() else { return nil }
+            if lastPublished == frame.receivedUptime {
+                lastDelivered = (frame.receivedUptime, mailbox.droppedFrames + conversionFailures)
+            } else { lastDelivered = nil }
+            return frame
+        }
+    }
+
+    var openConversionFailures: UInt64? { lock.withLock { isOpen ? conversionFailures : nil } }
+
+    func reviewLosses(for preview: PreviewFrame) -> UInt64? {
+        lock.withLock {
+            guard isOpen, let stamp = lastDelivered, stamp.arrival == preview.receivedUptime,
+                  stamp.losses == mailbox.droppedFrames + conversionFailures else { return nil }
+            return stamp.losses
+        }
     }
 
     func metrics() -> CaptureMetrics {

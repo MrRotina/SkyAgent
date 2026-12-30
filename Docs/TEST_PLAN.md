@@ -61,3 +61,59 @@ Remaining checks after [single-display calibration](M4_LAB.md), with no event di
 Separate gaps remain for release task-sheet polling, physical emergency shortcut routing and cross-device cancellation. No live mapping or general application control is certified here.
 
 Single-display follow-up in [M4 lab](M4_LAB.md) covers settled borderless placements with real window-only capture, center occlusion, retained-frame expiry and stop. Still open are continuous geometry changes during a live stream, cropped or padded content, mixed display scaling and an independently authorized input test.
+
+### Home workbench batch
+
+Run `bash Scripts/run-session.sh workspace` for generated pixels, local Vision and injected lifecycle faults. Companion modes are `test`, `home-follow` and `home-short`, plus `bash Scripts/run-flash.sh marker-test`.
+
+Pending single GUI pass on a permitted build, cloud off, dedicated synthetic helper only.
+
+1. Start the workbench with a typed draft and check it survives. Confirm only SkyAgent Synthetic is selected, local OCR is active and the model sender is unavailable.
+2. Generate `点击 搜索 输入 A`, read observations and approve each step. Check stable preview refresh, 2/2 receipts, released state and no external effects.
+3. Wait for a label rotation before first approval. Require new coordinates and fresh approval. After a partial commit, movement must stop without replay. Pause before a step, resume with fresh review, then cancel.
+4. Stop capture during review. Check invalidated approval, cleared preview and source, zero FPS, helper exit and no late actions. Do not fall back to another window if permission or the helper is missing.
+
+### Deferred integrated Home acceptance
+
+- Record a single candidate commit and artifact identity. Earlier 5 FPS observation saw 163 frames, two preview overwrites, zero conversion failures and an initial scroll approval. The reason for revocation before two receipts was not recorded. No causal attribution is established.
+- First obtain both memory receipts on the dedicated synthetic source. Record approval age, preview overwrites, conversion failures, OCR sequence, replacements, failures and first interruption reason separately. A preview overwrite alone does not prove an OCR gap.
+- Then move the target, change source and stop during planning and after dispatch. Check stale results, release, expiry, reapproval, and no replay of completed or uncertain actions. Check layout consent against the exact latest observation and default cloud off without sending a request.
+- Use the separate paired candidate described in M4_LAB for zero-event acceptance only. Verify focus, occlusion, stale ticket refusal, cancellation and cleanup. No system mouse success can be inferred. Native delivery remains locked and requires separate review and acceptance.
+
+### Workspace tool negotiation and recovery (deferred)
+
+- Use a restricted provider and a multi-goal request whose final goal needs a missing tool. Require rejection before generating a plan, reserving budget or committing the first click. Remove the unsupported suffix while paused and require fresh positioning and approval. Repeat on a capability change during planning.
+- Keep the board's sample A/B and Shift + Right limits. Confirm each step separately. A first-step precommit refusal may allow one explicit recovery on a newer observation. A partial target, uncertain delivery or unconfirmed release must never restart automatically.
+- Verify that the workspace system tool set stays empty and the isolated fixture stays click-only. No system endpoint is installed. Future acceptance requires a separately scoped signed implementation of WorkspacePort, its own per-step grants, target and geometry attestations, and controller-side release deadlines. Do not redirect this to ClickTarget.
+- Future proof requires a matching single receipt plus a later observation with a measured change. Reject a wrong click count, mismatched scroll delta, wrong sample or selection, stuck modifiers, stale focus or replayed nonce. Exercise stop before and after commit. No real delivery or effect measurement was exercised in this batch.
+
+### Home candidate after 100da89
+
+Use one pinned build for the deferred GUI batch. Check cancelling startup during source discovery and while the stream starts, teardown errors, pause with a cleared preview, explicit restart of the same window, title/identity mismatch refusal, changing source and shutdown. Use only dedicated synthetic windows. In the synthetic workbench verify local-only default, optional per-task DeepSeek layout review, separate one-use consent and clearing on task or source change. No network call is needed for these checks. Follow the existing two-step and controller checks separately.
+
+### PR 31 grouped acceptance — offline pass
+
+Local candidate `86980a6` and GitHub candidate `69b7f6f` share tree `3de4f61fb9b2ebb05f170e0c4e5c8dd5eb2de9bf`. All five offline runs exited 0.
+
+- `run-session.sh workspace` exercised on-device Vision with a generated 960×540 image, three targets and 2/2 verified memory steps. Separate injected cases covered one-, two- and three-step receipts and twelve interruptions.
+- `run-session.sh home-follow` and `home-short` passed plan replacement, stale approval refusal, cooldown, recovery and one- and two-step review.
+- `run-flash.sh marker-test` passed ten preview updates, two memory receipts and nine lifecycle faults.
+- An untracked local harness passed fourteen checks using injected observations and a controlled clock. Three targets produced four unique verified actions. Missing tools blocked the prefix. System execution was locked and fixture scope limited to click. Two preview overwrites preserved OCR approval. OCR replacement revoked it and explicit recovery created a fresh review.
+
+Live capture, release GUI and system delivery remain unverified for this candidate. The cause of the earlier live revocation is unresolved.
+
+1. Build and sign one pinned Release candidate for the GUI pass. Keep cloud off. Capture only the dedicated synthetic window and obtain two reviewed memory receipts. Record the first revocation reason, approval age, preview overwrites, conversion failures and OCR continuity separately.
+2. Check stop, release, source cleanup and target movement before and after approval. Require fresh review and no replay.
+3. Separately verify the paired signed host, fixture and controller, existing permissions, focus, ownership, freshness and zero-event cancellation per M4_LAB. Native posting is locked in this candidate. Only after separate reviewed enablement and a verified rebuild may the operator approve one ClickTarget click. Require one down/up receipt, subsequent visual confirmation and cleanup. Stop on uncertain delivery without retry.
+
+### PR 31 Release GUI results — dedicated synthetic source
+
+Verified the ad hoc signed macOS Release built from local 86980a6 (GitHub 69b7f6f). After the initial capture preflight failed, the operator-approved recording entry was renewed for this exact app. The relaunched app captured only its own SkyAgent Synthetic window. Developer mode started off and planning remained local throughout.
+
+- Live ScreenCaptureKit, 960 × 540, configured for 5 FPS with local OCR at 2 Hz. Filter click and scroll completed 2/2 with one mark and three lines (observations 107–110). Search click and sample A completed 2/2 after explicit relocalization (147–150). Both reported release. All effects were in memory.
+- Intermittent SEARCH detection remains a limitation. During one earlier run the label was missing or unstable at observation 27. After recovery one mark was verified, then a changed target stopped step two at 53. A separate attempt showed only two eligible labels before recovery. No OCR worker failure was reported. These results do not establish why the older build stopped.
+- Details review paused at x=43. Resume required new approval at x=147. Movement to x=250 revoked the old approval and regenerated the plan. Stop at observation 199 while awaiting post-receipt vision left 0/2 verified and a visible reconciliation warning. No subsequent advance occurred before capture shutdown. An artificially delayed controller response was not injected.
+- Final metrics showed 628 received frames, six preview overwrites, zero conversion failures and preview P50/P95 of 21.5/34.7 ms. Sampled diagnostic rows showed zero OCR replacements and failures. Two post-stop reads showed 0 FPS and frozen counts. Source and preview cleared, helper exited, developer mode was turned off.
+- With capture idle the visual example prefilled the task without submission. Four operator confirmations completed the memory click at (239,79), scroll, sample B and 100 ms Shift+Right. The UI confirmed 4/4 and released keys.
+
+The separate benchmark host, controller and ClickTarget passed signature and pairing checks. The controller's independent LaunchServices preflight returned AX false and post false. A direct shell process reported true for both, which cannot establish independent trust. Native delivery remains source-locked. No controller click, controller focus or post-delivery visual proof was accepted. No user window, cloud service or system input was used for the task. Ordinary-window restart, startup cancellation and remaining extended GUI checklist items are still pending.

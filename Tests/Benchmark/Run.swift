@@ -5,6 +5,10 @@ import CoreGraphics
 func benchmark(_ model: CaptureViewModel) async {
     func log(_ message: String) { print(message); fflush(stdout) }
     func pause(_ ms: UInt64) async { try? await Task.sleep(nanoseconds: ms * 1_000_000) }
+    if CommandLine.arguments.dropFirst().elementsEqual(["--controller-home"]) {
+        model.showControllerHome()
+        return
+    }
     guard CGPreflightScreenCaptureAccess() else { log("BLOCKED preflight"); exit(2) }
     if CommandLine.arguments.contains("--visual-click") { await visualClick() }
     if CommandLine.arguments.contains("--alignment") { await alignment() }
