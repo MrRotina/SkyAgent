@@ -56,11 +56,11 @@ struct WorkspaceProgram {
         ["当", "从左到右点击", "点击", "先", "搜索", "筛选", "查看", "打开", "详情", "查找", "在搜索框", "选择"].contains { text.hasPrefix($0) }
     }
 
-    init?(windowGoals: [WorkspaceGoal]) {
+    init?(windowGoals: [WorkspaceGoal], spatial: Bool = false) {
         guard (1...4).contains(windowGoals.count), windowGoals.allSatisfy({ $0.label.isSlot }) else { return nil }
         goals = windowGoals
         conditions = Array(repeating: nil, count: goals.count)
-        byPosition = false
+        byPosition = spatial
         actionCount = goals.reduce(0) { $0 + $1.actionCount }
         guard actionCount <= 8 else { return nil }
     }

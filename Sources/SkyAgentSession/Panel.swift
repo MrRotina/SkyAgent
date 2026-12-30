@@ -5,6 +5,7 @@ public struct TaskHome {
         let id = UUID()
         let text: String
         var allowsLayoutAdvice = false
+        var instruction: WindowInstruction?
         var visual: Bool { text == "visual" || text.hasPrefix("visual ") }
     }
 
@@ -12,6 +13,7 @@ public struct TaskHome {
     var offerAdvisor = false
     var input = ""
     var request: Request?
+    var interpretationError: String?
 
     public init() {}
 
@@ -31,6 +33,21 @@ public struct TaskHome {
         input = ""
     }
 
+    @MainActor mutating func plan(using resolve: WindowInstruction.Resolver?, workbench: Bool) {
+        guard canSubmit else { return }
+        interpretationError = nil
+        guard let resolve = resolve, !WindowQuery.handles(input), !workbench || WorkspaceProgram(input) == nil,
+              input != "visual", !input.hasPrefix("visual ") else { submit(); return }
+        do {
+            let result = try resolve(input)
+            request = Request(text: result.canonical, instruction: result)
+            offerAdvisor = false
+            input = ""
+        } catch {
+            interpretationError = (error as? WindowInstruction.Failure ?? .unsupported).hint
+        }
+    }
+
     mutating func openArchive() {
         guard request == nil else { return }
         request = Request(text: "")
@@ -43,18 +60,20 @@ public struct TaskHome {
     let workbenchActive: Bool
     let workspace: WorkspaceFeed
     let windowFeed: WindowQuery.Feed?
+    let resolver: WindowInstruction.Resolver?
     let marker: MarkerSource
     let feed: SyntheticFeed
     let claim: @MainActor () -> SyntheticFeed?
     let stopCapture: (@MainActor () -> Void)?
 
-    public init(home: Binding<TaskHome>, workbenchActive: Bool = false, workspace: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
+    public init(home: Binding<TaskHome>, workbenchActive: Bool = false, workspace: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, resolver: WindowInstruction.Resolver? = nil, marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
                 claim: @escaping @MainActor () -> SyntheticFeed?,
                 stopCapture: (@MainActor () -> Void)?) {
         self._home = home
         self.workbenchActive = workbenchActive
         self.workspace = workspace
         self.windowFeed = windowFeed
+        self.resolver = resolver
         self.marker = marker
         self.feed = feed
         self.claim = claim
@@ -76,6 +95,9 @@ public struct TaskHome {
                 Spacer()
                 if home.diagnostics { Button("合成窗口四步模拟") { reviewingBoard = true } }
                 Menu("视觉示例") {
+                    if workbenchActive && resolver != nil {
+                        Button("按当前画面理解") { home.input = "请先在 SEARCH 输入 B 并选中，然后到 FILTER 向下翻三行，最后查看 DETAILS" }
+                    }
                     if windowFeed != nil {
                         Button("按窗口文字定位") { home.input = "点击「SEARCH」；点击「FILTER」滚动2行" }
                     }
@@ -88,13 +110,16 @@ public struct TaskHome {
                 Button("任务与存档") { home.openArchive() }
             }
             HStack {
-                TextField(windowFeed != nil && !workbenchActive ? "点击「完整文字」；点击右侧「列表」滚动2行" : "搜索 A，然后筛选，最后查看详情", text: $home.input)
+                TextField(windowFeed != nil && !workbenchActive ? "请在列表向下翻三行，最后查看详情" : "搜索 A，然后筛选，最后查看详情", text: $home.input)
                     .accessibilityLabel("离线任务指令")
-                    .onSubmit { home.submit() }
-                Button("生成计划") { home.submit() }
+                    .onSubmit { home.plan(using: resolver, workbench: workbenchActive) }
+                Button("生成计划") { home.plan(using: resolver, workbench: workbenchActive) }
                     .buttonStyle(.borderedProminent)
                     .disabled(!home.canSubmit)
             }.controlSize(.large)
+            if let issue = home.interpretationError {
+                Text(issue).font(.callout).foregroundStyle(.orange)
+            }
             Text(WindowQuery.handles(home.input) || (windowFeed != nil && !workbenchActive)
                  ? "按完整文字本地定位。只模拟，不发送窗口内容或系统输入。"
                  : workbenchActive && home.offerAdvisor
@@ -102,13 +127,14 @@ public struct TaskHome {
                  : "仅使用合成样本和模拟画板。生成计划后需确认，再逐步执行。")
                 .font(.callout).foregroundStyle(.secondary)
         }
+        .onChange(of: home.input) { _ in home.interpretationError = nil }
         .onChange(of: workbenchActive) { _ in home.offerAdvisor = false }
         .sheet(isPresented: $reviewingBoard) {
             BoardReviewPanel(feed: feed, stopCapture: stopCapture)
         }
         .sheet(item: $home.request) { item in
             if WindowQuery.handles(item.text) || WorkspaceProgram.handles(item.text) {
-                WorkspacePanel(goal: item.text, feed: workspace, windowFeed: windowFeed, stopCapture: stopCapture,
+                WorkspacePanel(goal: item.text, feed: workspace, windowFeed: item.instruction?.bind(windowFeed) ?? windowFeed, stopCapture: stopCapture,
                                allowsLayoutAdvice: workbenchActive && item.allowsLayoutAdvice)
             } else if item.visual {
                 HomeProposalPanel(goal: item.text, marker: marker, stopCapture: stopCapture)

@@ -61,7 +61,7 @@ import SkyAgentModels
     }
     var itinerary: [String] {
         guard let query = query else { return program?.itinerary ?? [] }
-        return query.program.goals.map { query.title($0.label) + " · " + $0.summary }
+        return (program ?? query.program).goals.map { query.title($0.label) + " · " + $0.summary }
     }
     private var condition: WorkspaceProgram.Condition? { program?.condition(at: receipts.count) }
     private var locatingMessage: String {

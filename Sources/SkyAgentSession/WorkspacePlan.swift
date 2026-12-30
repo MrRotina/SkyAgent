@@ -76,6 +76,10 @@ public struct WorkspaceReading {
         self.regions = regions
     }
 
+    public func matches(sequence: Int, timestamp: Date) -> Bool {
+        self.sequence == sequence && self.timestamp == timestamp
+    }
+
     func target(_ label: Label) -> CGRect? {
         guard regions.count <= 12 else { return nil }
         let matches = regions.filter { $0.label == label }
