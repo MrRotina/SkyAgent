@@ -58,13 +58,22 @@ final class CaptureViewModel: ObservableObject {
 
     // Pull only on explicit review. Never attach a cloud worker to the capture callback.
     private let pairReview = PairReviewSlot()
+    private let markerStream = MarkerStream()
+
+    private func dedicatedPreview() -> SyntheticPairFeed.Snapshot? {
+        guard !exiting, state == .running, let frame = frame else { return nil }
+        return SyntheticPairFeed.Snapshot(running: canStop, helperActive: synthetic.active,
+            helperID: synthetic.id, selectedID: selectedID, epoch: epoch,
+            image: frame.image, timestamp: frame.capturedAt, arrival: frame.receivedUptime)
+    }
+
+    func bindMarker() -> MarkerLease? {
+        markerStream.bind(read: { [weak self] in self?.dedicatedPreview() },
+                          losses: { [weak self] in self?.capture.metrics().droppedFrames })
+    }
+
     func makeSyntheticPairFeed() -> SyntheticPairFeed? {
-        pairReview.replace { [weak self] in
-            guard let self = self, let frame = self.frame else { return nil }
-            return SyntheticPairFeed.Snapshot(running: self.canStop, helperActive: self.synthetic.active,
-                helperID: self.synthetic.id, selectedID: self.selectedID, epoch: self.epoch,
-                image: frame.image, timestamp: frame.capturedAt, arrival: frame.receivedUptime)
-        }
+        pairReview.replace { [weak self] in self?.dedicatedPreview() }
     }
 
     func taskReading() -> SyntheticReading? {
@@ -104,6 +113,7 @@ final class CaptureViewModel: ObservableObject {
     }
 
     private func revokeFrame() {
+        markerStream.stop()
         pairReview.revoke()
         matchedFrame = nil
         epoch = UUID()
@@ -236,6 +246,7 @@ final class CaptureViewModel: ObservableObject {
         if let latest = capture.takeLatestFrame() {
             latency.record(milliseconds: max(0, Date().timeIntervalSince(latest.capturedAt)) * 1000)
             frame = latest
+            markerStream.poll()
         }
         let now = ProcessInfo.processInfo.systemUptime
         if now - lastMetricsUpdate >= 0.25 {

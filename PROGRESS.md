@@ -160,3 +160,9 @@ The observable four-step review state is wired to the synthetic plan CLI. Seven 
 ## Short visual goals · offline console
 
 In `Scripts/run-session.sh interactive`, use `visual click red` for one click or `visual scroll blue 3` for a click followed by scrolling at that marker. Both colors are available and line counts are 1–8. Confirm and advance each token separately within ten seconds. The synthetic board uses no system input. `Scripts/run-session.sh short-test` passed 1/1 and 2/2 receipts, syntax, source, frame, age, stop and replay checks. The existing four-step model contract is unchanged. No GUI or live model trial.
+
+## Dedicated preview receipt guard
+
+The capture view model exposes a one-use local marker lease on explicit request. Only the running app-owned helper at 640 or 960 width can supply a snapshot. The color ordering maps to a generated memory board. The capture callback does no planning. The lease checks the reviewed epoch, window, width, two-second freshness, ordered arrivals and the cumulative count of preview overwrites and conversion failures. A new counted loss invalidates review even if the next color looks unchanged. No claim is made about frames the OS never reported. A ten-second plan lifetime starts at the observed arrival. A stopped or invalidated plan cannot accept a pending receipt. Discarding a receipt does not undo an already completed memory action.
+
+At 0a9a3bb, `Scripts/run-flash.sh marker-test` passed with generated 640 × 360 images, ten preview updates, two explicit memory approvals and nine lifecycle faults, including loss after worker completion. Isolated release build and strict signature verification passed. No live capture, cloud inference, GUI interaction or system input was tested. Home presentation remains in draft PR #31.
