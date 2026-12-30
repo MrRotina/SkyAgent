@@ -8,9 +8,9 @@ import SwiftUI
     private let allowsLayoutAdvice: Bool
     private let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
-    init(goal: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, stopCapture: (@MainActor () -> Void)?, allowsLayoutAdvice: Bool = false) {
+    init(goal: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, stepProvider: WindowStepProvider, stopCapture: (@MainActor () -> Void)?, allowsLayoutAdvice: Bool = false) {
         self.allowsLayoutAdvice = allowsLayoutAdvice && !WindowQuery.handles(goal)
-        _review = StateObject(wrappedValue: WorkspaceReview(goal, feed: feed, windowFeed: windowFeed))
+        _review = StateObject(wrappedValue: WorkspaceReview(goal, feed: feed, windowFeed: windowFeed, stepProvider: stepProvider))
         self.stopCapture = stopCapture
     }
 
@@ -68,7 +68,7 @@ import SwiftUI
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(height: 320)
-            if review.phase == .review, review.steps.indices.contains(review.verified) {
+            if review.phase == .review, review.token != nil, review.steps.indices.contains(review.verified) {
                 Label((review.advised ? "云建议 · " : "本地 · ") + (review.focus ?? "") + " · " + review.steps[review.verified],
                       systemImage: "scope").font(.headline)
                 Text(review.confirmationDetail).font(.caption).foregroundStyle(.secondary)

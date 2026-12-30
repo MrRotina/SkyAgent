@@ -61,12 +61,13 @@ public struct TaskHome {
     let workspace: WorkspaceFeed
     let windowFeed: WindowQuery.Feed?
     let resolver: WindowInstruction.Resolver?
+    let stepProvider: WindowStepProvider
     let marker: MarkerSource
     let feed: SyntheticFeed
     let claim: @MainActor () -> SyntheticFeed?
     let stopCapture: (@MainActor () -> Void)?
 
-    public init(home: Binding<TaskHome>, workbenchActive: Bool = false, workspace: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, resolver: WindowInstruction.Resolver? = nil, marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
+    public init(home: Binding<TaskHome>, workbenchActive: Bool = false, workspace: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, resolver: WindowInstruction.Resolver? = nil, stepProvider: WindowStepProvider = LocalWindowStepProvider(), marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
                 claim: @escaping @MainActor () -> SyntheticFeed?,
                 stopCapture: (@MainActor () -> Void)?) {
         self._home = home
@@ -74,6 +75,7 @@ public struct TaskHome {
         self.workspace = workspace
         self.windowFeed = windowFeed
         self.resolver = resolver
+        self.stepProvider = stepProvider
         self.marker = marker
         self.feed = feed
         self.claim = claim
@@ -134,7 +136,7 @@ public struct TaskHome {
         }
         .sheet(item: $home.request) { item in
             if WindowQuery.handles(item.text) || WorkspaceProgram.handles(item.text) {
-                WorkspacePanel(goal: item.text, feed: workspace, windowFeed: item.instruction?.bind(windowFeed) ?? windowFeed, stopCapture: stopCapture,
+                WorkspacePanel(goal: item.text, feed: workspace, windowFeed: item.instruction?.bind(windowFeed) ?? windowFeed, stepProvider: stepProvider, stopCapture: stopCapture,
                                allowsLayoutAdvice: workbenchActive && item.allowsLayoutAdvice)
             } else if item.visual {
                 HomeProposalPanel(goal: item.text, marker: marker, stopCapture: stopCapture)

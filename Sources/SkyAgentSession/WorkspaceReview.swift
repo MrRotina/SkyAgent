@@ -23,6 +23,15 @@ import SkyAgentModels
     let namedWindow: Bool
     @Published private var program: WorkspaceProgram?
     private let provider: LayoutProvider
+    private let stepProvider: WindowStepProvider
+    private let stepSlot = WindowStepSlot()
+    private var stepJob: Task<Void, Never>?
+    private var stepTicket: UUID?
+    private var stepStarted = 0.0
+    private var waitAfter: Int?
+    private var waitCount = 0
+    private var verifiedSteps = [WindowStepOffer.Verified]()
+    @Published private(set) var stepRequests = 0
     @Published private(set) var receipts = [WorkspaceReceipt]()
     @Published private(set) var feedback = ""
     @Published private(set) var canRecover = false
@@ -52,7 +61,7 @@ import SkyAgentModels
     }
     private var suspended: Suspended?
     var canPause: Bool {
-        active && (!committed || (phase == .review && verified > 0 && !advised &&
+        active && (!committed || (phase == .review && token != nil && verified > 0 && !advised &&
             dispatch == nil && released && !draining && !requiresReconciliation))
     }
     private var goal: WorkspaceGoal? {
@@ -160,7 +169,7 @@ import SkyAgentModels
     var active: Bool { [.locating, .planning, .review, .pending, .checking].contains(phase) }
 
     init(_ text: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, planner: @escaping Planner = WorkspacePlan.local,
-         provider: LayoutProvider = LocalLayoutProvider(), route: ExecutionRoute = .memory,
+         provider: LayoutProvider = LocalLayoutProvider(), stepProvider: WindowStepProvider = LocalWindowStepProvider(), route: ExecutionRoute = .memory,
          allowedTools: Set<ReviewedTool> = ReviewedTool.memory,
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          date: @escaping () -> Date = Date.init) {
@@ -173,6 +182,7 @@ import SkyAgentModels
         self.route = route
         self.allowedTools = allowedTools
         self.provider = provider
+        self.stepProvider = stepProvider
         if named {
             self.feed = {
                 guard let binding = binding, let reading = windowFeed?(binding), reading.window != nil else { return nil }
@@ -344,6 +354,7 @@ import SkyAgentModels
         if let flight = dispatch, flight.execution.needsReconciliation {
             requiresReconciliation = true
         }
+        revokeStep()
         pendingRequest = nil
         suspended = nil
         dispatch?.execution.stop()
@@ -523,10 +534,10 @@ import SkyAgentModels
         guard ok, let id = task.token else { end(.failed, "目标在规划时发生变化。"); return }
         board = task
         steps = candidate.steps
-        token = id
         phase = .review
         cooling = clock() < next
         message = replacements == 0 ? "本地计划已定位，请逐步审核。" : "已重新生成本地计划，旧确认已撤销，请重新核对坐标。"
+        reviewStep(id, frame: current)
     }
 
     /// Only observation-only work may be retried. Preserve the approved prefix,
@@ -544,6 +555,7 @@ import SkyAgentModels
                   (frame.losses != previous.losses || frame.sequence - previous.sequence > 1) else { return false }
             gapRecoveryUsed = true
         }
+        revokeStep()
         pendingRequest = nil
         worker?.cancel()
         worker = nil
@@ -594,9 +606,9 @@ import SkyAgentModels
                     return
                 }
                 suspended = nil
-                token = approval
                 phase = .review
                 message = "原目标与回执已复核，请重新确认剩余步骤。"
+                reviewStep(approval, frame: frame)
                 return
             }
             if condition != nil && clock() - locatingSince >= 8 {
@@ -643,6 +655,15 @@ import SkyAgentModels
             }
             return
         }
+        if phase == .review {
+            if stepTicket != nil && !(0..<1.5).contains(clock() - stepStarted) {
+                end(.failed, "逐步规划超时，未发出新动作。")
+            } else if let boundary = waitAfter, frame.sequence > boundary, let approval = board.token {
+                waitAfter = nil
+                reviewStep(approval, frame: frame)
+            }
+            return
+        }
         guard phase == .pending || phase == .checking else { return }
         guard let pending = dispatch, pending.window == frame.window,
               pending.step == plan.reviewedStep(verified) else {
@@ -667,6 +688,8 @@ import SkyAgentModels
         }
         dispatch = nil
         feedback = board.memorySummary
+        verifiedSteps.append(.init(revision: board.boardRevision, observation: frame.sequence,
+                                   target: goal.label.rawValue, tool: pending.step.tool.rawValue))
         evidence.append(Evidence(id: board.boardRevision, action: steps[verified], frame: frame.sequence, summary: feedback))
         verified += 1
         if board.phase == .complete {
@@ -691,9 +714,75 @@ import SkyAgentModels
             phase = .locating
             message = "上个目标已核验。" + locatingMessage
         } else {
-            token = board.token
+            guard let approval = board.token else { end(.failed, "缺少下一步审核凭据。"); return }
             phase = .review
             message = "新帧中目标仍在，请审核下一步。"
+            reviewStep(approval, frame: frame)
+        }
+    }
+
+    private func revokeStep() {
+        stepTicket = nil
+        waitAfter = nil
+        stepJob?.cancel()
+        stepJob = nil
+    }
+
+    /// No approval is exposed while a model is resolving the next action.
+    /// The downstream board still has to pass its own fresh-frame checks.
+    private func reviewStep(_ approval: UUID, frame: WorkspaceReading) {
+        guard namedWindow else { token = approval; return }
+        token = nil
+        guard route == .memory, phase == .review, stepJob == nil, stepTicket == nil,
+              stepRequests < 12, !requiresReconciliation, released, !draining,
+              let plan = plan, let step = plan.reviewedStep(verified), let board = board,
+              board.matches(step, approval: approval, revision: UInt64(completed)),
+              verifiedSteps.count == completed, continuous(frame), stillFirst(frame),
+              let offer = WindowStepOffer(plan: plan, reading: frame, step: step,
+                allowed: available.intersection(plan.goal.tools.dropFirst(verified)), verified: verifiedSteps)
+        else { end(.failed, "下一步的目标、动作范围、回执或请求限额不符。"); return }
+        stepRequests += 1
+        stepStarted = clock()
+        stepTicket = offer.ticket
+        if let local = stepProvider as? LocalWindowStepProvider {
+            let decision = (try? local.evaluate(offer)).flatMap { offer.validate($0) }
+            acceptStep(decision, offer: offer, approval: approval)
+            return
+        }
+        message = "根据最新画面与已核验回执评估下一步…"
+        let provider = stepProvider, slot = stepSlot
+        stepJob = Task { @MainActor [weak self] in
+            let result = await slot.resolve(offer, using: provider)
+            guard !Task.isCancelled, let self = self, self.stepTicket == offer.ticket else { return }
+            self.stepJob = nil
+            self.poll()
+            self.acceptStep(result, offer: offer, approval: approval)
+        }
+    }
+
+    private func acceptStep(_ decision: WindowStepOffer.Decision?, offer: WindowStepOffer, approval: UUID) {
+        guard stepTicket == offer.ticket, phase == .review else { return }
+        stepTicket = nil
+        guard let decision = decision, (0..<1.5).contains(clock() - stepStarted),
+              let frame = feed(), continuous(frame), frame.source == offer.source,
+              frame.sequence >= offer.observation, frame.timestamp >= offer.captured,
+              (0...2).contains(date().timeIntervalSince(offer.captured)),
+              let plan = plan, plan.matches(frame), stillFirst(frame), verifiedSteps == offer.verified,
+              let step = plan.reviewedStep(verified), available.contains(step.tool),
+              board?.matches(step, approval: approval, revision: UInt64(completed)) == true else {
+            end(.failed, "逐步建议无效或过期，未授权新动作。"); return
+        }
+        switch decision {
+        case .propose:
+            token = approval
+            message = "建议已核对观察 #\(offer.observation) 与 \(completed) 步回执，请确认下一步。"
+        case .observe:
+            guard waitCount < 2 else { end(.failed, "已达到补充观察上限，不再发出请求。"); return }
+            waitCount += 1
+            waitAfter = frame.sequence
+            message = "等待更新的观察（\(waitCount)/2），未授权动作。"
+        case .stop:
+            end(.stopped, "规划器建议停止，没有继续执行。")
         }
     }
 

@@ -108,6 +108,18 @@ import Security
         return !closed
     }
 
+    // Last completed protocol milestone survives teardown. Never retain raw replies.
+    enum Milestone: String {
+        case bound = "已绑定目标，未提交"
+        case preparing = "已请求准备，未提交"
+        case armed = "准备已确认，未提交"
+        case commitAttempt = "已尝试提交，未核实回执"
+        case acknowledged = "回执已匹配，等待视觉证据"
+        case firstFrame = "回执已匹配，视觉证据 1/2"
+        case bothFrames = "回执已匹配，视觉证据 2/2"
+        case simulated = "模拟通道已确认，零系统投递"
+    }
+    private(set) var milestone = Milestone.bound
     private(set) var committed = false
     private var proof: ClickTargetProofGate?
     var awaitingVision: Bool { proof?.state == .visual }
@@ -119,6 +131,8 @@ import Security
         proof?.observe(image, source: source, generation: identity.generation,
                        sequence: capturedAt.timeIntervalSinceReferenceDate.bitPattern,
                        captured: capturedAt, now: Date(), rect: identity.rect)
+        if verifiedNative { milestone = .bothFrames }
+        else if awaitingVision && proofCount == 1 { milestone = .firstFrame }
     }
 
     private func line(until deadline: TimeInterval) async throws -> Data {
@@ -152,11 +166,13 @@ import Security
         let deadline = ProcessInfo.processInfo.systemUptime + 1
         do {
             try output.write(contentsOf: Data(start.utf8))
+            milestone = .preparing
             guard try await line(until: deadline) == Data("\(tag) \(token) ARMED\n".utf8),
                   live(), pinned(), live(),
                   board.matches(request.action, approval: request.approval, revision: 0),
                   !native || (ClickTargetPolicy.nativeEnabled && board.confirm(request.approval))
             else { cancel(); return nil }
+            milestone = .armed
             // Only this second message permits the child to finish its independent
             // handshake. From this point, a lost ACK must never permit a retry.
             guard live(), !closed, !Task.isCancelled else { cancel(); return nil }
@@ -165,14 +181,18 @@ import Security
                 sourceID: "window:\(identity.pid):\(identity.window)", rect: identity.rect,
                 point: p, submitted: Date(), sequence: identity.capturedAt.timeIntervalSinceReferenceDate.bitPattern)
             committed = true
+            milestone = .commitAttempt
             try output.write(contentsOf: Data("\(tag) \(token) CONFIRM\n".utf8))
             let reply = try await line(until: deadline)
             guard live() else { cancel(); return nil }
             proof?.receive(reply, for: request.approval, at: Date())
             if !native {
                 guard proof?.state == .simulated else { cancel(); return nil }
+                milestone = .simulated
                 return await memory.submit(request, board: board)
             }
+            guard awaitingVision else { cancel(); return nil }
+            milestone = .acknowledged
             let until = ProcessInfo.processInfo.systemUptime + 1.25
             while awaitingVision && live() && ProcessInfo.processInfo.systemUptime < until {
                 try await Task.sleep(nanoseconds: 10_000_000)
