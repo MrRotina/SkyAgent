@@ -86,9 +86,11 @@ import SwiftUI
     @Environment(\.dismiss) private var dismiss
     @StateObject private var review: ReadOnlyWindowReview
     private let stopCapture: (@MainActor () -> Void)?
-    init(instruction: WindowInstruction, feed: WindowQuery.Feed?, stopCapture: (@MainActor () -> Void)?) {
+    private let edit: @MainActor () -> Void
+    init(instruction: WindowInstruction, feed: WindowQuery.Feed?, stopCapture: (@MainActor () -> Void)?, edit: @escaping @MainActor () -> Void) {
         _review = StateObject(wrappedValue: ReadOnlyWindowReview(instruction, feed: feed))
         self.stopCapture = stopCapture
+        self.edit = edit
     }
 
     var body: some View {
@@ -105,6 +107,7 @@ import SwiftUI
                 if review.state == .ready {
                     Button("标记已审阅") { review.acknowledge() }
                 }
+                Button("修改任务") { review.stop(); edit(); dismiss() }
                 Spacer()
                 if let stopCapture = stopCapture {
                     Button("停止采集") { review.stop("已请求停止采集。"); stopCapture(); dismiss() }

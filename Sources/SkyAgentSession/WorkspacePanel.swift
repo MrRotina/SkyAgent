@@ -7,9 +7,11 @@ import SkyAgentModels
     @StateObject private var review: WorkspaceReview
     private let stopCapture: (@MainActor () -> Void)?
     private let allowsLayoutAdvice: Bool
+    private let edit: (@MainActor () -> Void)?
     private let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
-    init(taskID: UUID, goal: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, stepProvider: ModelProvider, stepImage: WorkbenchImage? = nil, stopCapture: (@MainActor () -> Void)?, allowsLayoutAdvice: Bool = false) {
+    init(taskID: UUID, goal: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, stepProvider: ModelProvider, stepImage: WorkbenchImage? = nil, stopCapture: (@MainActor () -> Void)?, allowsLayoutAdvice: Bool = false, edit: (@MainActor () -> Void)? = nil) {
+        self.edit = edit
         self.allowsLayoutAdvice = allowsLayoutAdvice && !WindowQuery.handles(goal)
         _review = StateObject(wrappedValue: WorkspaceReview(goal, feed: feed, windowFeed: windowFeed, stepProvider: stepProvider, stepImage: stepImage, taskID: taskID))
         self.stopCapture = stopCapture
@@ -117,6 +119,7 @@ import SkyAgentModels
                         .buttonStyle(.borderedProminent).disabled(review.cooling)
                 }
                 if review.canPause { Button("暂停") { review.pause() } }
+                if let edit = edit { Button("修改任务") { review.stop(); edit(); dismiss() } }
                 Button("停止", role: .destructive) { review.stop() }
                 Spacer()
                 if let stop = stopCapture { Button("停止采集") { review.stop(); stop() } }

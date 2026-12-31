@@ -2,8 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${1:-debug}"
-case "$CONFIG" in debug|release) ;; *) echo "Usage: $0 [debug|release] [--check-pair]" >&2; exit 2;; esac
-if [[ $# -gt 1 ]]; then
+case "$CONFIG" in debug|release) ;; *) echo "Usage: $0 [debug|release] [--check-pair|--check-build|--stage|--stage-check]" >&2; exit 2;; esac
+check_build=0
+stage=0
+case "${2:-}" in
+  --check-build) check_build=1 ;;
+  --stage) stage=1 ;;
+  --stage-check) stage=1; check_build=1 ;;
+esac
+if [[ $# -gt 1 && "$check_build" == 0 && "$stage" == 0 ]]; then
   [[ $# == 2 && "$2" == --check-pair ]] || exit 2
   PAIRED_HOME=1
   SYNTHETIC_TEST=1
@@ -14,12 +21,46 @@ if [[ "${SYNTHETIC_TEST:-0}" == 1 && "${PAIRED_HOME:-0}" != 1 &&
   exit 2
 fi
 
+if [[ "$stage" == 1 || "$check_build" == 1 ]]; then
+  [[ $# == 2 && "${SYNTHETIC_TEST:-0}" == 0 && "${PAIRED_HOME:-0}" == 0 ]] || exit 2
+  [[ "$stage" == 0 || "$CONFIG" == release ]] || exit 2
+fi
+
 # Use the installed Xcode toolchain, without changing global developer settings.
 # Direct swiftc builds avoid SwiftPM's nested manifest sandbox in managed workspaces.
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 SWIFT="$(xcrun --find swiftc)"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
 BUILD="$PWD/build/direct/$CONFIG"
+APP="$PWD/build/SkyAgent.app"
+if [[ "$stage" == 1 ]]; then
+  BUILD="$PWD/build/direct/release-candidate"
+  APP="$PWD/build/ReleaseCandidate/SkyAgent.app"
+fi
+stamp_release="$APP/Contents/Resources/ReleaseInputs.txt"
+release_inputs=""
+if [[ "${SYNTHETIC_TEST:-0}" == 0 && "${PAIRED_HOME:-0}" == 0 ]]; then
+  # Input hashes include untracked source files. Only the digest enters the bundle.
+  release_inputs=$(
+    {
+      printf '%s\n' "$CONFIG" "$SDK" "$SWIFT"
+      "$SWIFT" --version
+      xcrun --sdk macosx --show-sdk-build-version
+      LC_ALL=C find Sources Scripts Tests/Benchmark -type f -print | LC_ALL=C sort |
+        while IFS= read -r path; do shasum -a 256 "$path"; done
+    } | shasum -a 256 | awk '{print $1}'
+  )
+  [[ "$release_inputs" =~ ^[0-9a-f]{64}$ ]]
+  if [[ -f "$stamp_release" ]] && printf '%s\n' "$release_inputs" | cmp -s - "$stamp_release"; then
+    codesign --verify --strict "$APP"
+    echo "Verified unchanged signed build."
+    exit 0
+  fi
+  if [[ "$check_build" == 1 ]]; then
+    echo "No matching signed build. Rebuild required."
+    exit 3
+  fi
+fi
 if [[ "${2:-}" != --check-pair ]]; then mkdir -p "$BUILD/ModuleCache"; fi
 FLAGS=(-sdk "$SDK" -target arm64-apple-macos13.0 -swift-version 5 -module-cache-path "$BUILD/ModuleCache")
 if [[ "$CONFIG" == release ]]; then FLAGS+=(-O); else FLAGS+=(-Onone -g -enable-testing); fi
@@ -69,7 +110,6 @@ fi
 "$SWIFT" "${FLAGS[@]}" -parse-as-library -emit-module -emit-library -static -I "$BUILD" -module-name SkyAgentSessionKit \
   -emit-module-path "$BUILD/SkyAgentSessionKit.swiftmodule" Sources/SkyAgentSession/*.swift -o "$BUILD/libSkyAgentSessionKit.a"
 "$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/Pattern.swift Tests/Benchmark/WorkspacePattern.swift -o "$BUILD/SyntheticPattern"
-APP="$PWD/build/SkyAgent.app"
 if [[ "${SYNTHETIC_TEST:-0}" == 1 ]]; then
   APP="$PWD/build/Benchmark/SkyAgent.app"
   "$SWIFT" "${FLAGS[@]}" -parse-as-library Tests/Benchmark/Markers.swift -o "$BUILD/Markers"
@@ -98,6 +138,7 @@ if [[ "${PAIRED_HOME:-0}" == 1 ]]; then
   fi
 
 fi
+if [[ -n "$release_inputs" ]]; then printf '%s\n' "$release_inputs" > "$stamp_release"; fi
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
 if [[ "${PAIRED_HOME:-0}" == 1 ]]; then bash Scripts/build-pid-mouse.sh --verify-host; fi

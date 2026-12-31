@@ -91,6 +91,20 @@ import AppKit
         let count = reads
         advance(stopped)
         precondition(stopped.rows.isEmpty && stopped.observation.isEmpty && count == reads)
+        var home = TaskHome()
+        let originalTask = "请先查看 SEARCH"
+        home.input = originalTask
+        home.selectedWindow(using: resolver, readOnly: true)
+        guard let old = home.request else { fatalError("missing task") }
+        home.edit(UUID())
+        precondition(home.request?.id == old.id)
+        home.edit(old.id)
+        precondition(home.input == originalTask && home.request == nil && !home.offerAdvisor)
+        home.selectedWindow(using: nil, readOnly: true)
+        precondition(home.request == nil && home.input == originalTask)
+        home.selectedWindow(using: resolver, readOnly: true)
+        precondition(home.request?.id != old.id && home.request?.readOnly == true)
+        print("PASS edit restores original text, rejects stale callbacks and requires new observation")
         print("PASS offscreen Vision → Home read-only review, 3 targets, movement, epoch, expiry, gap, stop")
     }
 }

@@ -305,3 +305,26 @@ Home type check and offline flash-steps passed with two distinct images and two 
 ### Ordinary selected windows · read-only Home
 
 Home type check and window-readonly passed with offscreen Vision and synthetic window metadata. Read-only review is the default for an active opt-in window task. Simulation remains separate. No live GUI, personal capture, cloud, or native event delivery tested.
+
+### Isolated release preparation
+
+Added an ordinary release candidate output and sealed-build reuse check.
+Build inputs include source files, build scripts, compiler, SDK and configuration.
+Only the input digest is bundled. A matching ordinary build is signature-verified
+and reused without another signing operation. Changed inputs require rebuilding.
+Ad hoc signing still does not guarantee permission continuity across code changes.
+Operator acceptance remains pending and the dedicated controller candidate is
+unchanged.
+Verified full staged Release build, unchanged signature reuse, input mismatch and
+signed-code corruption rejection, restoration and invalid-argument rejection.
+No live GUI, permission changes, capture or controller posting. Candidate is
+available at the documented release-candidate location for later acceptance.
+
+### Home task revision
+
+Selected-window read-only and simulation panels now return the original typed
+task to Home through an explicit edit action. The current review stops first.
+Stale panel callbacks cannot replace another task. Resubmission requires a new
+observation binding and creates a new task identity. No task text is archived by
+this edit path. Final combined GUI and Release acceptance remain pending; the
+staged Release above predates this Home edit increment.

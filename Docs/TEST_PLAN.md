@@ -173,3 +173,27 @@ Pending GUI check on the dedicated workbench only. Select a short window-label t
 ### Selected-window read-only Home
 
 Run `Scripts/run-session.sh window-readonly`. Offscreen generated images exercise local Vision, a three-target instruction and review invalidation after rearrangement. Synthetic metadata isolates high-confidence position change during acknowledgement, missing selection, changed epoch, stale observation, delayed/omitted frames and terminal stop. No external window or input. Live GUI still pending on a dedicated non-private test window: explicitly enable local text recognition, start capture, submit via Enter, verify coordinates, mark reviewed, move a target and verify clearance, then stop capture.
+
+### Release candidate reuse
+
+Build the ordinary application with `Scripts/build-app.sh release --stage`.
+Before operator acceptance, run `release --stage-check`, then run `release --stage`
+again. A matching build must report reuse, retain its CDHash and executable
+modification time, and pass strict signature verification. Changed input returns
+3 on the check command. A matching input stamp with an invalid seal must fail.
+Checks never start the app or alter system permissions. Benchmark pair checks
+remain independent. Live GUI and recording permission validity are not implied
+by a successful code signature check.
+
+Verified on the target Mac for this change: full staged Release compilation and
+strict signature verification passed. Both stage check and repeated stage build
+reused the bundle with the same CDHash and executable modification time.
+Mismatched input digest returned 3. Altered signed executable content failed the
+check. The candidate was restored and its original signature verified. Debug
+staging and extra arguments were rejected. No app was launched.
+
+Home task revision is covered by the selected-window regression: editing restores
+the exact original instruction, rejects another task's callback, preserves the
+draft when observation is unavailable, and creates a new identity after binding
+again. At the next operator acceptance, verify Modify Task from read-only and
+memory simulation sheets returns to Home without restarting capture or execution.
