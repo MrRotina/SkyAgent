@@ -33,6 +33,31 @@ private actor Planner: WindowStepProvider {
     }
 }
 
+/// Uses the M3 entry directly, without conforming to WindowStepProvider.
+private actor SessionModel: ModelProvider {
+    enum Mode { case normal, replay, transient, hang }
+    nonisolated let location = Location.mock
+    nonisolated let capabilities: Set<Capability> = [.observation, .structured]
+    private(set) var offers = [WindowStepOffer]()
+    let mode: Mode
+    init(_ mode: Mode) { self.mode = mode }
+    func send(_ request: ModelRequest) async throws -> Data {
+        guard request.goal == .reviewStep, case .localReview(let task) = request.scope, let bytes = request.localOffer else {
+            fatalError("wrong model scope")
+        }
+        let offer = try JSONDecoder().decode(WindowStepOffer.self, from: bytes)
+        precondition(task == offer.task && !String(decoding: bytes, as: UTF8.self).contains("REPORT"))
+        offers.append(offer)
+        switch mode {
+        case .transient: throw ModelError.transient
+        case .hang: try? await Task.sleep(nanoseconds: 3_000_000_000)
+        case .replay: return try offers[0].reply(.propose)
+        case .normal: break
+        }
+        return try offer.reply(.propose)
+    }
+}
+
 @main @MainActor enum StepFeedback {
     static func main() async throws {
         var now = 1.0, sequence = 1, source = UUID(), duplicate = false
@@ -55,10 +80,15 @@ private actor Planner: WindowStepProvider {
             }
             fatalError(r.message)
         }
-        func start(_ p: Planner) async throws -> WorkspaceReview {
-            let task = try WindowInstruction(text: "请在 REPORT 输入 B 并选中", labels: ["REPORT"], feed: feed, now: date())
-            let r = WorkspaceReview(task.canonical, feed: { nil }, windowFeed: task.bind(feed),
-                                    stepProvider: p, clock: { now }, date: date)
+        func start(_ p: ModelProvider, budget: Int = 12) async throws -> WorkspaceReview {
+            var home = TaskHome()
+            home.input = "请在 REPORT 输入 B 并选中"
+            home.plan(using: { try WindowInstruction(text: $0, labels: ["REPORT"], feed: feed, now: date()) },
+                      workbench: false)
+            guard let request = home.request, let task = request.instruction else { throw ModelError.unsupported }
+            let r = WorkspaceReview(request.text, feed: { nil }, windowFeed: task.bind(feed),
+                                    stepProvider: p, taskID: request.id, stepBudget: budget, clock: { now }, date: date)
+            precondition(r.planning.task == request.id)
             r.begin(); advance(r)
             for _ in 0..<400 where r.phase == .planning { try await Task.sleep(nanoseconds: 1_000_000); r.poll() }
             return r
@@ -77,7 +107,7 @@ private actor Planner: WindowStepProvider {
         }
         precondition(r.phase == .complete && r.completed == 3 && r.released)
         print("PASS three distinct approvals with new-frame evidence and verified prefixes 0/1/2")
-        for key in ["tool","x","target","source","frame","verified","allowed","extra"] {
+        for key in ["task","generation","tool","x","target","source","frame","verified","allowed","extra"] {
             let bad = try await start(Planner(.malformed(key)))
             try await settle(bad)
             precondition(bad.phase == .failed && bad.completed == 0 && bad.token == nil)
@@ -90,7 +120,7 @@ private actor Planner: WindowStepProvider {
         duplicate = true
         do { _ = try await start(Planner(.normal)); fatalError("ambiguous") } catch {}
         duplicate = false
-        print("PASS ambiguous target, eight altered payloads, cloud exclusion and provider stop")
+        print("PASS ambiguous target, ten altered payloads, cloud exclusion and provider stop")
         let wait = try await start(Planner(.wait))
         for i in 1...3 {
             try await Task.sleep(nanoseconds: 15_000_000)
@@ -111,6 +141,45 @@ private actor Planner: WindowStepProvider {
             try await Task.sleep(nanoseconds: 100_000_000)
             precondition(!late.active && late.token == nil && late.completed == 0)
         }
+        let short = try await start(SessionModel(.normal), budget: 2)
+        try await settle(short)
+        precondition(!short.active && short.stepRequests == 0 && short.token == nil)
+        let retry = try await start(SessionModel(.transient))
+        try await settle(retry)
+        let failed = await retry.planning.router.usage()
+        precondition(failed.attempts == 1 && failed.remaining == 11 && failed.retries == 0 && !retry.active)
+        for replay in [false, true] {
+            let model = SessionModel(replay ? .replay : .normal)
+            let flow = try await start(model, budget: 4)
+            try await settle(flow)
+            let first = flow.token!
+            flow.pause()
+            advance(flow)
+            flow.begin()
+            advance(flow)
+            try await settle(flow)
+            let offers = await model.offers
+            precondition(offers.count == 2 && offers[0].task == offers[1].task &&
+                         offers[0].generation != offers[1].generation && offers[0].observation < offers[1].observation)
+            flow.approve(first)
+            let usage = await flow.planning.router.usage()
+            precondition(usage.remaining == 2 && flow.completed == 0 && flow.stepRequests == 2)
+            if replay { precondition(flow.phase == .failed && flow.token == nil && usage.successes == 1) }
+            else { precondition(flow.phase == .review && flow.token != nil && flow.token != first) }
+            flow.stop()
+        }
+        let mismatch = ModelRequest(reviewing: Data([1]), task: UUID())
+        do {
+            _ = try await r.planning.router.review(mismatch) { _ in true }
+            fatalError("foreign task accepted")
+        } catch ModelError.forbidden {}
+        let prior = await p.history[0]
+        let timer = WindowPlanningSession(task: prior.task, provider: SessionModel(.hang), budget: 1, timeoutMS: 20)
+        do { _ = try await timer.resolve(prior); fatalError("slow model accepted") }
+        catch ModelError.timeout {}
+        let timed = await timer.router.usage()
+        precondition(timed.remaining == 0 && timed.successes == 0)
+        print("PASS Home task scope, resume generation, replay rejection, budget lock, no retries and independent timeout")
         let unknown = try await start(Planner(.normal))
         try await settle(unknown)
         unknown.approve(unknown.token!); try await settle(unknown)

@@ -1,4 +1,5 @@
 import SkyAgentFlashKit
+import SkyAgentModels
 import SkyAgentActions
 import SkyAgentSessionKit
 import SwiftUI
@@ -8,6 +9,12 @@ import SkyAgentCore
 @MainActor
 struct CaptureView: View {
     @ObservedObject var model: CaptureViewModel
+    private let windowPlanner: ModelProvider
+
+    init(model: CaptureViewModel, windowPlanner: ModelProvider = LocalWindowStepProvider()) {
+        self.model = model
+        self.windowPlanner = windowPlanner
+    }
 
     @State private var clock = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
 
@@ -54,7 +61,8 @@ struct CaptureView: View {
                 FixtureStatus(review: fixture)
             } else {
                 TaskComposer(home: $home, workbenchActive: model.workspaceActive, workspace: { [weak model] in model?.workspaceReading() },
-                             windowFeed: model.windowQueryFeed, resolver: model.instructionResolver, marker: { [weak model] in model?.bindMarker() }, feed: { [weak model] in model?.taskReading() },
+                             windowFeed: model.windowQueryFeed, resolver: model.instructionResolver, stepProvider: windowPlanner,
+                             marker: { [weak model] in model?.bindMarker() }, feed: { [weak model] in model?.taskReading() },
                              claim: { [weak model] in model?.claimSyntheticMatch() },
                              stopCapture: model.canStop ? { [weak model] in model?.stop() } : nil)
             }

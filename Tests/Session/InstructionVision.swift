@@ -57,10 +57,11 @@ import AppKit
             switch task.phase {
             case .locating, .checking: try await observation()
             case .planning, .pending:
-                for _ in 0..<300 where task.phase == .planning || task.draining {
+                for _ in 0..<300 where task.phase == .planning || task.draining || task.deciding {
                     try await Task.sleep(nanoseconds: 5_000_000)
                 }
             case .review:
+                for _ in 0..<300 where task.deciding { try await Task.sleep(nanoseconds: 5_000_000) }
                 guard let ticket = task.token, !task.canAsk, !task.cooling else { fatalError("approval unavailable") }
                 task.approve(ticket)
             default: fatalError("unexpected state")

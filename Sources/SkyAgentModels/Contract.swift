@@ -4,8 +4,8 @@ public enum Capability: String, Codable, Sendable, CaseIterable {
     case text, image, observation, structured, video
 }
 public enum Location: String, Sendable { case mock, local, cloud }
-public enum Scope: Sendable, Equatable { case syntheticOnly, denied, confirmedWindow(UUID) }
-public enum Goal: String, Sendable { case describe, detectChange }
+public enum Scope: Sendable, Equatable { case syntheticOnly, denied, confirmedWindow(UUID), localReview(UUID) }
+public enum Goal: String, Sendable { case describe, detectChange, reviewStep }
 public enum Fixture: Sendable {
     case text, image, observation
     public var capability: Capability {
@@ -23,9 +23,20 @@ public struct ModelRequest: Sendable {
     public let context: Fixture
     public let scope: Scope
     public let required: Set<Capability>
+    /// Only present on the local review route. Never a cloud fixture or a grant.
+    public let localOffer: Data?
     public let cancelled: Bool
+    public init(reviewing offer: Data, task: UUID) {
+        self.localOffer = offer
+        self.scope = .localReview(task)
+        self.goal = .reviewStep
+        self.context = .observation
+        self.required = [.observation, .structured]
+        self.cancelled = false
+    }
     public init(goal: Goal = .describe, context: Fixture = .text,
                 scope: Scope = .syntheticOnly, required: Set<Capability> = [], cancelled: Bool = false) {
+        self.localOffer = nil
         self.goal = goal
         self.context = context
         self.scope = scope

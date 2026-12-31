@@ -92,7 +92,7 @@ private struct InvalidProvider: LayoutProvider {
             fatalError("worker timeout")
         }
         func settle(_ r: WorkspaceReview) async throws {
-            for _ in 0..<400 where r.phase == .planning || r.draining { try await Task.sleep(nanoseconds: 5_000_000) }
+            for _ in 0..<400 where r.phase == .planning || r.draining || r.deciding { try await Task.sleep(nanoseconds: 5_000_000) }
             r.poll()
         }
         for swap in [false,true] {
@@ -113,6 +113,7 @@ private struct InvalidProvider: LayoutProvider {
                 precondition(model.phase == .checking)
                 try await observe(swap)
                 model.poll()
+                try await settle(model)
                 precondition(model.completed == i && model.released)
                 if i == 1 {
                     try await observe(swap)
@@ -133,6 +134,7 @@ private struct InvalidProvider: LayoutProvider {
             let r = review("点击「REPORT」输入A选中")
             r.begin()
             advance(r)
+            try await settle(r)
             let ticket = r.token!
             if mode == "uncertain" { r.approve(ticket); try await settle(r); r.stop() }
             if mode == "replace" { source = UUID() }

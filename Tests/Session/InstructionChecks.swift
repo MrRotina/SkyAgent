@@ -62,7 +62,7 @@ private struct Provider: LayoutProvider {
             review.poll()
         }
         func settle(_ review: WorkspaceReview) async throws {
-            for _ in 0..<300 where review.phase == .planning || review.draining {
+            for _ in 0..<300 where review.phase == .planning || review.draining || review.deciding {
                 try await Task.sleep(nanoseconds: 5_000_000)
             }
             review.poll()
@@ -73,7 +73,8 @@ private struct Provider: LayoutProvider {
             try await settle(review)
             precondition(review.phase == .checking)
             advance(review)
-            if review.phase == .locating { advance(review); try await settle(review) }
+            if review.phase == .locating { advance(review) }
+            try await settle(review)
         }
         let flow = make(text)
         advance(flow)
