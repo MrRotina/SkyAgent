@@ -175,7 +175,9 @@ import Security
             milestone = .armed
             // Only this second message permits the child to finish its independent
             // handshake. From this point, a lost ACK must never permit a retry.
-            guard live(), !closed, !Task.isCancelled else { cancel(); return nil }
+            guard live(), !closed, !Task.isCancelled,
+                  !native || ClickTargetHost.consumeNativeAttempt(for: child)
+            else { cancel(); return nil }
             proof = ClickTargetProofGate(mode: native ? .native : .simulate,
                 generation: identity.generation, approval: request.approval,
                 sourceID: "window:\(identity.pid):\(identity.window)", rect: identity.rect,

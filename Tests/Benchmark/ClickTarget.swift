@@ -246,6 +246,13 @@ private final class TargetView: NSView {
                             view.token = token
                             view.stillValid = valid
                         }
+                        // Validate both live peers again after waiting for operator consent.
+                        // Then check cancellation and geometry last, before COMMIT.
+                        guard getppid() == parent,
+                              authorizedPeer(parent, bundle: bundle, expected: "com.skyagent.local"),
+                              authorizedPeer(controller.processIdentifier, bundle: peer,
+                                             expected: "com.skyagent.presscontroller", digest: pins[1])
+                        else { exit(12) }
                         // Reject EOF (host cancelled) and extra bytes before consuming consent.
                         var extra: UInt8 = 0
                         guard read(STDIN_FILENO, &extra, 1) < 0, errno == EAGAIN,

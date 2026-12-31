@@ -297,6 +297,8 @@ final class CaptureViewModel: ObservableObject {
                     controllerNotice = "无法确认专用目标身份或窗口，未投递。"
                 case ClickTargetHost.Failure.unavailable:
                     controllerNotice = "专用控制器不可用，未投递。"
+                case ClickTargetHost.Failure.exhausted:
+                    controllerNotice = "本次专用系统单击名额已用完，未重试。"
                 case ClickTargetHost.Failure.permission:
                     controllerNotice = "控制器未通过独立辅助功能及事件权限检查，未尝试更改权限。"
                 default:
