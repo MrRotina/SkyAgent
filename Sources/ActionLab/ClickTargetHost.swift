@@ -3,7 +3,22 @@ import Security
 
 /// Only an explicitly paired benchmark bundle can supply the signed host.
 @MainActor public final class ClickTargetHost {
-    public enum Failure: Error { case pair, permission, target, timeout, unavailable }
+    public enum Failure: Error { case pair, permission, target, timeout, unavailable, exhausted }
+
+    // Scope is the entire operator host, including replacement windows and
+    // concurrent preparations. Never replenish after failure, stop or lost ACK.
+    private static var reserved = false
+    private static weak var reservedChild: Process?
+    public static var nativeAttemptAvailable: Bool {
+        ClickTargetPolicy.nativeEnabled && !reserved
+    }
+
+    static func consumeNativeAttempt(for child: Process) -> Bool {
+        guard ClickTargetPolicy.nativeEnabled, reserved, reservedChild === child,
+              child.isRunning else { return false }
+        reservedChild = nil
+        return true
+    }
     private let fixture: URL
     private let controller: URL
     private let fixtureHash: String
@@ -80,11 +95,20 @@ import Security
 
     public func prepare(native: Bool = false) async throws -> ClickTargetReview.Attachment {
         guard !used, !cancelled, !native || ClickTargetPolicy.nativeEnabled else { throw Failure.unavailable }
+        if native && !Self.nativeAttemptAvailable { throw Failure.exhausted }
         used = true
         do {
             try checkPair()
             let receipt = try await preflight()
             let process = Process(), request = Pipe(), response = Pipe()
+            // Recheck after suspension. Bind to the actual Process, never a reusable PID.
+            try Task.checkCancellation()
+            guard !cancelled else { throw Failure.unavailable }
+            if native {
+                guard Self.nativeAttemptAvailable else { throw Failure.exhausted }
+                Self.reserved = true
+                Self.reservedChild = process
+            }
             child = process
             input = request
             output = response
@@ -123,6 +147,7 @@ import Security
 
     public func cancel() {
         cancelled = true
+        if let process = child, Self.reservedChild === process { Self.reservedChild = nil }
         try? input?.fileHandleForWriting.close()
         try? output?.fileHandleForReading.close()
         input = nil

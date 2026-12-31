@@ -338,3 +338,21 @@ review acknowledgement, draft editing and fresh resubmission, and stop/reset.
 Detailed evidence is in TEST_PLAN. No cloud or native events. Home is idle with
 no source; the dedicated fixture is stopped. Live providers, global hardware
 stop and PR53 native posting still need their separate acceptance.
+
+### Controller handoff guard alignment
+
+Source comparison found that the frozen PR53 candidate already contained three
+guards absent from main. Restored those guards on an independent main-based
+branch: cancellation recheck after permission-preflight suspension, a
+process-wide native-attempt reservation consumed only by its exact child
+Process, and fresh host/controller signature verification before fixture COMMIT.
+The ordinary app now explains an exhausted attempt explicitly. Native posting
+remains false and the frozen candidate's files and binaries are unchanged.
+
+The dedicated click chain has PREPARE/COMMIT, target/focus/point checks, matching
+receipt and two subsequent visual frames. This is separate from ordinary Home.
+Home's workspaceSystem tool set is empty and WorkspacePort has no production
+implementation. Ordinary task click/scroll/type/chord system execution is not
+implemented or accepted by this change.
+Verified incremental type checking for the action module, ordinary Home, paired
+Home and dedicated target. No runtime native behavior is claimed.

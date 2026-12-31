@@ -230,3 +230,24 @@ permission type was involved. Native system delivery remains zero. PR53 is
 unchanged. Actual Ollama and Flash per-step GUI calls, hardware global stop and
 native controller posting remain outside this acceptance. No screen images or
 OCR transcripts were saved. The fixture labels above are program-generated.
+
+### Remaining native acceptance boundary
+
+PR53 remains a locked, fixed candidate. Its source already supplies cancellation,
+host-wide single-attempt and pre-COMMIT peer checks. Main now carries those guards
+too. This change is source-only; no controller launch, permission request, native
+event or release signing was performed.
+
+The next native acceptance requires a separately reviewed, dedicated candidate
+with native posting explicitly enabled for ClickTarget only. Ordinary release
+must remain disabled. Then, during an agreed idle slot, require matching host,
+fixture and controller; independent controller AX/post access; one single 2x
+display; fresh unobstructed visual marker and explicit confirmation. One matched
+down/up receipt and two newer blue-marker frames must verify delivery. Stop and
+do not retry any uncertain submission. The existing locked candidate cannot
+perform this positive test merely by renewing permissions.
+
+Generic Home system tasks require an independently scoped production
+WorkspacePort and grants for each supported tool. The dedicated mouse-only pipe
+cannot be reused as that port. No authorization for new ordinary application
+targets or further real tools is inferred from the ClickTarget trial.
