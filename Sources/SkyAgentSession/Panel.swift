@@ -6,6 +6,7 @@ public struct TaskHome {
         let id = UUID()
         let text: String
         var allowsLayoutAdvice = false
+        var readOnly = false
         var instruction: WindowInstruction?
         var ollama: OllamaWindow?
         var stepImage: WorkbenchImage?
@@ -44,6 +45,20 @@ public struct TaskHome {
         do {
             let result = try resolve(input)
             request = Request(text: result.canonical, instruction: result)
+            offerAdvisor = false
+            input = ""
+        } catch {
+            interpretationError = (error as? WindowInstruction.Failure ?? .unsupported).hint
+        }
+    }
+
+    @MainActor mutating func selectedWindow(using resolve: WindowInstruction.Resolver?, readOnly: Bool) {
+        guard canSubmit else { return }
+        do {
+            guard let resolve = resolve else { throw WindowInstruction.Failure.stale }
+            let instruction = try resolve(input)
+            request = Request(text: instruction.canonical, readOnly: readOnly, instruction: instruction)
+            interpretationError = nil
             offerAdvisor = false
             input = ""
         } catch {
@@ -127,6 +142,12 @@ public struct TaskHome {
         self.stopCapture = stopCapture
     }
 
+    private var selectedWindow: Bool { windowFeed != nil && !workbenchActive }
+    private func suggest() {
+        if selectedWindow { home.selectedWindow(using: resolver, readOnly: true) }
+        else { home.plan(using: resolver, workbench: workbenchActive) }
+    }
+
     private var localModelOptions: some View {
         DisclosureGroup("可选模型审核 · 仅合成工作台") {
             #if canImport(SkyAgentFlashKit)
@@ -150,7 +171,7 @@ public struct TaskHome {
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label(workbenchActive ? "工作台任务" : windowFeed != nil ? "窗口任务 · 仅模拟" : "离线任务", systemImage: "checklist").font(.title3.bold())
+                Label(workbenchActive ? "工作台任务" : windowFeed != nil ? "窗口任务 · 本地只读" : "离线任务", systemImage: "checklist").font(.title3.bold())
                 #if canImport(SkyAgentFlashKit)
                 if workbenchActive && !WindowQuery.handles(home.input) {
                     Picker("建议", selection: $home.offerAdvisor) {
@@ -179,8 +200,12 @@ public struct TaskHome {
             HStack {
                 TextField(windowFeed != nil && !workbenchActive ? "请在列表向下翻三行，最后查看详情" : "搜索 A，然后筛选，最后查看详情", text: $home.input)
                     .accessibilityLabel("离线任务指令")
-                    .onSubmit { home.plan(using: resolver, workbench: workbenchActive) }
-                Button("生成计划") { home.plan(using: resolver, workbench: workbenchActive) }
+                    .onSubmit { suggest() }
+                if selectedWindow {
+                    Button("仅模拟") { home.selectedWindow(using: resolver, readOnly: false) }
+                        .disabled(!home.canSubmit)
+                }
+                Button(selectedWindow ? "只读建议" : "生成计划") { suggest() }
                     .buttonStyle(.borderedProminent)
                     .disabled(!home.canSubmit)
             }.controlSize(.large)
@@ -190,7 +215,8 @@ public struct TaskHome {
             if let issue = home.interpretationError {
                 Text(issue).font(.callout).foregroundStyle(.orange)
             }
-            Text(WindowQuery.handles(home.input) || (windowFeed != nil && !workbenchActive)
+            Text(selectedWindow ? "只读建议仅显示目标和位置，不执行动作。仅模拟只改变内存画板。两者均不上传。"
+                 : WindowQuery.handles(home.input)
                  ? "默认本地定位，仅模拟。只有合成工作台可另选模型，云审核逐帧授权。"
                  : workbenchActive && home.offerAdvisor
                  ? "仍由本地规划。核对仅限合成布局，每次发送需另行确认，不发送原图。"
@@ -203,7 +229,12 @@ public struct TaskHome {
             BoardReviewPanel(feed: feed, stopCapture: stopCapture)
         }
         .sheet(item: $home.request) { item in
-            if WindowQuery.handles(item.text) || WorkspaceProgram.handles(item.text) {
+            if item.readOnly {
+                if let instruction = item.instruction {
+                    ReadOnlyWindowPanel(instruction: instruction, feed: windowFeed, stopCapture: stopCapture)
+                        .id(item.id)
+                }
+            } else if WindowQuery.handles(item.text) || WorkspaceProgram.handles(item.text) {
                 WorkspacePanel(taskID: item.id, goal: item.text, feed: workspace, windowFeed: item.instruction?.bind(windowFeed) ?? windowFeed, stepProvider: item.ollama ?? stepProvider, stepImage: item.stepImage, stopCapture: stopCapture,
                                allowsLayoutAdvice: workbenchActive && item.allowsLayoutAdvice)
             } else if item.visual {

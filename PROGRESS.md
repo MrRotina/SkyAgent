@@ -301,3 +301,7 @@ Candidate 00bda18 binds a bounded local Chinese request to the currently observe
 
 ### Home · optional DeepSeek step review
 Home type check and offline flash-steps passed with two distinct images and two confirmed memory receipts, invalidation and shared request accounting. Explicit synthetic workbench grants only. No real cloud, credentials, live capture, GUI or native input tested here. The dedicated controller candidate remains separate.
+
+### Ordinary selected windows · read-only Home
+
+Home type check and window-readonly passed with offscreen Vision and synthetic window metadata. Read-only review is the default for an active opt-in window task. Simulation remains separate. No live GUI, personal capture, cloud, or native event delivery tested.

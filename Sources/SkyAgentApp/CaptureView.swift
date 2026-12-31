@@ -141,7 +141,7 @@ struct CaptureView: View {
                 Text("合成工作台 · 5 FPS · 本地 OCR 2 Hz · 仅模拟操作 · 下半屏已过滤")
                     .font(.callout).foregroundStyle(.secondary)
             } else if model.localQueryActive {
-                Text("本地文字定位 · " + (model.maskTop ? "下半窗" : "上半窗") + " · 2 Hz · 仅内存模拟，已禁用选帧发送")
+                Text("本地文字定位 · " + (model.maskTop ? "下半窗" : "上半窗") + " · 2 Hz · 默认只读，可选内存模拟，已禁用选帧发送")
                     .font(.callout).foregroundStyle(.secondary)
             } else if model.ocrRate > 0 {
                 Text("本地 OCR 已启用 · 感知遮罩仅用于识别，预览和选帧保留原图。")

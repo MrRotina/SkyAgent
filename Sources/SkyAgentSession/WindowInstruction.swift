@@ -21,6 +21,8 @@ public struct WindowInstruction {
     let sequence: Int
     let timestamp: Date
     private let window: WorkspaceReading.Window
+    // Only aliases, geometry and counters survive local interpretation.
+    let baseline: WorkspaceReading
 
     /// Never let the sheet retarget a newly selected source or an earlier frame.
     func bind(_ feed: WindowQuery.Feed?) -> WindowQuery.Feed {
@@ -34,7 +36,7 @@ public struct WindowInstruction {
 
     @MainActor public init(text: String, labels: [String], feed: WindowQuery.Feed,
                            now: Date = Date()) throws {
-        let interpreted = try Self.interpret(text, labels: labels)
+        let interpreted = WindowQuery.handles(text) ? text : try Self.interpret(text, labels: labels)
         guard let query = WindowQuery(interpreted) else { throw Failure.unsupported }
         guard let frame = feed(query), let window = frame.window, frame.sequence > 0,
               (0...1).contains(now.timeIntervalSince(frame.timestamp)) else { throw Failure.stale }
@@ -44,6 +46,7 @@ public struct WindowInstruction {
             guard frame.target(goal.label) != nil else { throw Failure.missing }
         }
         guard query.program.ordered(from: 0, in: frame) != nil else { throw Failure.ambiguous }
+        baseline = frame
         canonical = interpreted
         source = frame.source
         sequence = frame.sequence
