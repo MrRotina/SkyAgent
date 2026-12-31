@@ -197,3 +197,36 @@ the exact original instruction, rejects another task's callback, preserves the
 draft when observation is unavailable, and creates a new identity after binding
 again. At the next operator acceptance, verify Modify Task from read-only and
 memory simulation sheets returns to Home without restarting capture or execution.
+
+### Installed Home operator acceptance, 2026-12-31
+
+The ordinary Release built from f4ef4a8 was installed at the fixed user
+Applications location. After normal system UI renewal of its existing recording
+access and the system-requested restart, the installed app captured only its
+synthetic workbench at 5 FPS with local OCR at 2 Hz. Developer mode was off and
+model advice remained local.
+
+A quoted SEARCH scroll task completed 2/2 separately confirmed memory steps.
+Observation 151 proposed the click, observation 153 verified the prefix before
+the scroll, and the final UI showed one mark, two scrolled lines and released
+keys. An earlier attempt encountered the fixture's layout change after 1/2;
+the UI revoked the old approval and stopped further steps rather than replaying.
+Stopping returned Home to an uncaptured state.
+
+For the ordinary selected-window route, an independent bundle of the existing
+SyntheticPattern executable provided the only target. Local text recognition
+was explicitly enabled for the upper half of that synthetic window. Read-only
+review matched SKY ALPHA, displayed the window identity and center at 17% from
+the left and 16% from the top. The moving fixture caused a visible invalidation.
+Modify Task returned the original quoted instruction to Home. Resubmission bound
+a new observation, and a subsequent review showed observation 104 then 105 and
+accepted the operator acknowledgement with the status reviewed, not executed.
+Stop capture dismissed the review, reset local text opt-in and cleared its
+observation. The selected source was explicitly cleared afterward. Home was
+left idle with no source and the independent fixture was terminated.
+
+No real user window, cloud request, Ollama load, native input or additional
+permission type was involved. Native system delivery remains zero. PR53 is
+unchanged. Actual Ollama and Flash per-step GUI calls, hardware global stop and
+native controller posting remain outside this acceptance. No screen images or
+OCR transcripts were saved. The fixture labels above are program-generated.

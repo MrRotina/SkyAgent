@@ -328,3 +328,13 @@ Stale panel callbacks cannot replace another task. Resubmission requires a new
 observation binding and creates a new task identity. No task text is archived by
 this edit path. Final combined GUI and Release acceptance remain pending; the
 staged Release above predates this Home edit increment.
+
+### Installed Home GUI accepted on dedicated synthetic targets
+
+Verified the installed f4ef4a8 Release through normal UI after recording renewal:
+real selected-window capture, 2/2 separately confirmed memory effects with newer
+observations, movement invalidation, ordinary-window read-only coordinates,
+review acknowledgement, draft editing and fresh resubmission, and stop/reset.
+Detailed evidence is in TEST_PLAN. No cloud or native events. Home is idle with
+no source; the dedicated fixture is stopped. Live providers, global hardware
+stop and PR53 native posting still need their separate acceptance.
