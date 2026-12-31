@@ -10,5 +10,5 @@
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSScreenCaptureUsageDescription</key><string>SkyAgent uses your selected source locally for preview and optional on-device text recognition. It does not upload or save frames in M2.</string>
+<key>NSScreenCaptureUsageDescription</key><string>SkyAgent previews only the source you select and can recognize text locally. Cloud review requires a separate explicit confirmation.</string>
 </dict></plist>

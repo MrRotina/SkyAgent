@@ -112,3 +112,18 @@ Review the window number, normalized position and steps. Every confirmation chan
 With a local window task active, enter a short instruction using exact visible labels, for example `请先在 REPORT 输入 B 并选中，然后到 ARCHIVE 向下翻三行，最后查看 HOME`. For explicit spatial ordering, try `请从左到右依次点击 REPORT、HOME 和 ARCHIVE`. The workbench also offers **视觉示例 → 按当前画面理解** when the input is empty.
 
 This local interpreter recognizes a bounded Chinese vocabulary, names of at least two characters and one to four visible targets. It has no open-ended language model. Missing, overlapping or unsupported instructions stop before planning. For duplicates specify a side, or use the quoted form for an exact selector. Only anonymous slots, bounded intents and the permitted geometry enter the layout provider. Confirm each simulated action individually. Position changes can invalidate an approval. Previously verified goals are never reordered or replayed.
+
+### Preparing a release without replacing the current app
+
+Run `bash Scripts/build-app.sh release --stage` to build the normal app at
+`build/ReleaseCandidate/SkyAgent.app`. This does not launch it or replace
+`build/SkyAgent.app`, benchmark hosts or independently signed controllers.
+Keep that candidate location fixed for subsequent operator acceptance.
+
+Use `bash Scripts/build-app.sh release --stage-check` to verify that the staged
+signature and build inputs still match. Exit 0 means reuse is possible. Exit 3
+means a rebuild is needed. Signature verification failures remain errors.
+For the normal output location, use `release --check-build`.
+Repeated ordinary builds reuse a matching sealed bundle without signing again.
+Source or toolchain changes require a new build. Local ad hoc signing remains
+in use, so changed code may still need normal macOS permission renewal.

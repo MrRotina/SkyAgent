@@ -6,6 +6,7 @@ public struct TaskHome {
         let id = UUID()
         let text: String
         var allowsLayoutAdvice = false
+        var draft: String?
         var readOnly = false
         var instruction: WindowInstruction?
         var ollama: OllamaWindow?
@@ -57,13 +58,21 @@ public struct TaskHome {
         do {
             guard let resolve = resolve else { throw WindowInstruction.Failure.stale }
             let instruction = try resolve(input)
-            request = Request(text: instruction.canonical, readOnly: readOnly, instruction: instruction)
+            request = Request(text: instruction.canonical, draft: input, readOnly: readOnly, instruction: instruction)
             interpretationError = nil
             offerAdvisor = false
             input = ""
         } catch {
             interpretationError = (error as? WindowInstruction.Failure ?? .unsupported).hint
         }
+    }
+
+    mutating func edit(_ id: UUID) {
+        guard let item = request, item.id == id, let draft = item.draft else { return }
+        request = nil
+        input = draft
+        interpretationError = nil
+        offerAdvisor = false
     }
 
     @MainActor mutating func planLocally(model: String, image: WorkbenchImage?,
@@ -231,12 +240,12 @@ public struct TaskHome {
         .sheet(item: $home.request) { item in
             if item.readOnly {
                 if let instruction = item.instruction {
-                    ReadOnlyWindowPanel(instruction: instruction, feed: windowFeed, stopCapture: stopCapture)
+                    ReadOnlyWindowPanel(instruction: instruction, feed: windowFeed, stopCapture: stopCapture, edit: { home.edit(item.id) })
                         .id(item.id)
                 }
             } else if WindowQuery.handles(item.text) || WorkspaceProgram.handles(item.text) {
                 WorkspacePanel(taskID: item.id, goal: item.text, feed: workspace, windowFeed: item.instruction?.bind(windowFeed) ?? windowFeed, stepProvider: item.ollama ?? stepProvider, stepImage: item.stepImage, stopCapture: stopCapture,
-                               allowsLayoutAdvice: workbenchActive && item.allowsLayoutAdvice)
+                               allowsLayoutAdvice: workbenchActive && item.allowsLayoutAdvice, edit: item.draft == nil ? nil : { home.edit(item.id) })
             } else if item.visual {
                 HomeProposalPanel(goal: item.text, marker: marker, stopCapture: stopCapture)
             } else {
