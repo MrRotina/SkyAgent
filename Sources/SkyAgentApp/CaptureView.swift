@@ -61,7 +61,7 @@ struct CaptureView: View {
                 FixtureStatus(review: fixture)
             } else {
                 TaskComposer(home: $home, workbenchActive: model.workspaceActive, workspace: { [weak model] in model?.workspaceReading() },
-                             windowFeed: model.windowQueryFeed, resolver: model.instructionResolver, stepProvider: windowPlanner,
+                             windowFeed: model.windowQueryFeed, resolver: model.instructionResolver, stepProvider: windowPlanner, workbenchImage: model.workbenchImage,
                              marker: { [weak model] in model?.bindMarker() }, feed: { [weak model] in model?.taskReading() },
                              claim: { [weak model] in model?.claimSyntheticMatch() },
                              stopCapture: model.canStop ? { [weak model] in model?.stop() } : nil)

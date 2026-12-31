@@ -296,3 +296,5 @@ Candidate 00bda18 binds a bounded local Chinese request to the currently observe
 - Selected-window feedback now gates each memory approval through an injectable local/mock provider. New step-feedback regression and both host type checks passed. Controller teardown retains the last safe protocol milestone. Locked Mac prevented live GUI validation. Independent AX/post not rechecked, zero system deliveries. See Docs/TEST_PLAN.md.
 
 - Home selected-window review now uses a task-bound M3 router with injectable local/mock planning, generation invalidation and a non-renewable decision allowance. Offline integration and ordinary Home type checking passed. Live capture and real model planning were outside this check. The locked controller candidate remains separate.
+
+- Home now offers per-task resident Ollama visual review for the dedicated synthetic workbench only. Disabled by default. Offline loopback receiver and Home type check passed. Real model latency, results, GUI interaction and server-side cancellation remain unverified. No changes to the independent controller or cold-load draft.

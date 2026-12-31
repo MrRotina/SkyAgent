@@ -27,7 +27,7 @@ import SkyAgentModels
     private var generation = UUID()
     var deciding: Bool { stepTicket != nil }
     var planningSummary: String {
-        let label = planning.location == .mock ? "模拟" : planning.location == .local ? "本地" : "不可用"
+        let label = planning.modelName.map { "Ollama · " + $0 } ?? (planning.location == .mock ? "模拟" : planning.location == .local ? "本地" : "不可用")
         return "\(label)规划 · 本任务已申请 \(stepRequests)/\(planning.limit) 次 · 禁用云端"
     }
     private var stepJob: Task<Void, Never>?
@@ -774,6 +774,9 @@ import SkyAgentModels
                 switch error {
                 case .timeout: reason = "规划超时"
                 case .busy: reason = "上一规划尚未退出"
+                case .unsupported where session.modelName != nil: reason = "未找到匹配且已驻留的本地模型"
+                case .forbidden where session.modelName != nil: reason = "合成帧已失效或来源不符"
+                case .transport where session.modelName != nil: reason = "本机 Ollama 未响应"
                 case .forbidden, .unsupported: reason = "规划器权限或能力不匹配"
                 case .budget: reason = "规划额度已用完"
                 case .cancelled: reason = "规划已取消"

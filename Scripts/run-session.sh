@@ -5,6 +5,7 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 b=build/direct/session
 mkdir -p "$b/ModuleCache"
 extra=()
+runner=()
 case "${1:-demo}" in
 demo|interactive) entry=Sources/SessionCLI/Entry.swift ;;
 test) entry=Tests/Session/Checks.swift ;;
@@ -12,6 +13,11 @@ visual-test) entry=Tests/Session/VisualChecks.swift ;;
 live-marker) entry=Tests/Session/LiveMarker.swift ;;
 home-short) entry=Tests/Session/HomeShort.swift ;;
 
+ollama-receiver)
+    entry=Tests/Session/OllamaReceiver.swift
+    extra=(-D OLLAMA_RECEIVER_TEST Sources/SkyAgentPerception/*.swift Tests/Benchmark/WorkspacePattern.swift)
+    runner=(python3 Tests/Session/ollama_receiver.py)
+    ;;
 instruction-vision) entry=Tests/Session/InstructionVision.swift; extra=(Sources/SkyAgentPerception/*.swift Tests/Benchmark/WorkspacePattern.swift) ;;
 step-feedback) entry=Tests/Session/StepFeedback.swift ;;
 instruction) entry=Tests/Session/InstructionChecks.swift ;;
@@ -37,4 +43,4 @@ xcrun swiftc -I "$b" -L "$b" -lSkyAgentModels -sdk "$(xcrun --sdk macosx --show-
   -swift-version 5 -parse-as-library -module-cache-path "$b/ModuleCache" \
   Sources/ActionLab/Actions.swift Sources/ActionLab/SessionBoard.swift Sources/SkyAgentSession/*.swift ${extra[@]+"${extra[@]}"} "$entry" -o "$b/${1:-demo}"
 if [[ "${1:-demo}" == interactive ]]; then exec "$b/interactive" --interactive; fi
-exec "$b/${1:-demo}"
+exec ${runner[@]+"${runner[@]}"} "$b/${1:-demo}"
