@@ -18,6 +18,7 @@ ollama-receiver)
     extra=(-D OLLAMA_RECEIVER_TEST Sources/SkyAgentPerception/*.swift Tests/Benchmark/WorkspacePattern.swift)
     runner=(python3 Tests/Session/ollama_receiver.py)
     ;;
+window-readonly) entry=Tests/Session/ReadOnlyChecks.swift; extra=(Sources/SkyAgentPerception/*.swift Tests/Benchmark/WorkspacePattern.swift) ;;
 instruction-vision) entry=Tests/Session/InstructionVision.swift; extra=(Sources/SkyAgentPerception/*.swift Tests/Benchmark/WorkspacePattern.swift) ;;
 flash-steps) entry=Tests/Session/FlashSteps.swift ;;
 step-feedback) entry=Tests/Session/StepFeedback.swift ;;
