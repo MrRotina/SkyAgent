@@ -298,3 +298,6 @@ Candidate 00bda18 binds a bounded local Chinese request to the currently observe
 - Home selected-window review now uses a task-bound M3 router with injectable local/mock planning, generation invalidation and a non-renewable decision allowance. Offline integration and ordinary Home type checking passed. Live capture and real model planning were outside this check. The locked controller candidate remains separate.
 
 - Home now offers per-task resident Ollama visual review for the dedicated synthetic workbench only. Disabled by default. Offline loopback receiver and Home type check passed. Real model latency, results, GUI interaction and server-side cancellation remain unverified. No changes to the independent controller or cold-load draft.
+
+### Home · optional DeepSeek step review
+Home type check and offline flash-steps passed with two distinct images and two confirmed memory receipts, invalidation and shared request accounting. Explicit synthetic workbench grants only. No real cloud, credentials, live capture, GUI or native input tested here. The dedicated controller candidate remains separate.

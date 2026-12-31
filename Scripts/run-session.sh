@@ -19,6 +19,7 @@ ollama-receiver)
     runner=(python3 Tests/Session/ollama_receiver.py)
     ;;
 instruction-vision) entry=Tests/Session/InstructionVision.swift; extra=(Sources/SkyAgentPerception/*.swift Tests/Benchmark/WorkspacePattern.swift) ;;
+flash-steps) entry=Tests/Session/FlashSteps.swift ;;
 step-feedback) entry=Tests/Session/StepFeedback.swift ;;
 instruction) entry=Tests/Session/InstructionChecks.swift ;;
 window-query) entry=Tests/Session/WindowQueryChecks.swift; extra=(Sources/SkyAgentPerception/*.swift) ;;
@@ -39,6 +40,19 @@ xcrun swiftc -sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-ma
   -swift-version 5 -parse-as-library -module-cache-path "$b/ModuleCache" \
   -emit-library -static -emit-module -module-name SkyAgentModels -emit-module-path "$b/SkyAgentModels.swiftmodule" \
   Sources/SkyAgentModels/*.swift -o "$b/libSkyAgentModels.a"
+if [[ "${1:-}" == flash-steps ]]; then
+  kit="$b/step-kit"
+  mkdir -p "$kit"
+  for unit in SkyAgentPerception:SkyAgentPerception SkyAgentFlashKit:SkyAgentFlash; do
+    name=${unit%%:*}
+    src=${unit#*:}
+    xcrun swiftc -I "$b" -I "$kit" -sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.0 \
+      -swift-version 5 -parse-as-library -module-cache-path "$b/ModuleCache" -enable-testing \
+      -emit-library -static -emit-module -module-name "$name" -emit-module-path "$kit/$name.swiftmodule" \
+      Sources/"$src"/*.swift -o "$kit/lib$name.a"
+  done
+  extra=(-I "$kit" -L "$kit" -lSkyAgentFlashKit -lSkyAgentPerception)
+fi
 xcrun swiftc -I "$b" -L "$b" -lSkyAgentModels -sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.0 \
   -swift-version 5 -parse-as-library -module-cache-path "$b/ModuleCache" \
   Sources/ActionLab/Actions.swift Sources/ActionLab/SessionBoard.swift Sources/SkyAgentSession/*.swift ${extra[@]+"${extra[@]}"} "$entry" -o "$b/${1:-demo}"
