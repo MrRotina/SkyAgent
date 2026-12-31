@@ -3,6 +3,10 @@ import SkyAgentActions
 #endif
 import Foundation
 import Combine
+import CoreGraphics
+#if canImport(SkyAgentFlashKit)
+import SkyAgentFlashKit
+#endif
 import SkyAgentModels
 
 /// Local review owns one disposable memory board. A receipt requires both
@@ -24,9 +28,19 @@ import SkyAgentModels
     @Published private var program: WorkspaceProgram?
     private let provider: LayoutProvider
     let planning: WindowPlanningSession
+    let stepImage: WorkbenchImage?
+    struct FrozenStep {
+        let offer: WindowStepOffer
+        let image: CGImage
+    }
+    @Published private(set) var flashApproval: UUID?
+    @Published private(set) var frozen: FrozenStep?
     private var generation = UUID()
     var deciding: Bool { stepTicket != nil }
     var planningSummary: String {
+        if stepImage != nil {
+            return "DeepSeek · " + (deciding ? "本帧请求中" : "不会自动发送") + " · 工作台剩余 " + String(slots) + "/4 次"
+        }
         let label = planning.modelName.map { "Ollama · " + $0 } ?? (planning.location == .mock ? "模拟" : planning.location == .local ? "本地" : "不可用")
         return "\(label)规划 · 本任务已申请 \(stepRequests)/\(planning.limit) 次 · 禁用云端"
     }
@@ -175,7 +189,7 @@ import SkyAgentModels
 
     init(_ text: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, planner: @escaping Planner = WorkspacePlan.local,
          provider: LayoutProvider = LocalLayoutProvider(), stepProvider: ModelProvider = LocalWindowStepProvider(),
-         taskID: UUID = UUID(), stepBudget: Int = 12, route: ExecutionRoute = .memory,
+         stepImage: WorkbenchImage? = nil, taskID: UUID = UUID(), stepBudget: Int = 12, route: ExecutionRoute = .memory,
          allowedTools: Set<ReviewedTool> = ReviewedTool.memory,
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          date: @escaping () -> Date = Date.init) {
@@ -188,6 +202,7 @@ import SkyAgentModels
         self.route = route
         self.allowedTools = allowedTools
         self.provider = provider
+        self.stepImage = stepImage
         planning = WindowPlanningSession(task: taskID, provider: stepProvider, budget: stepBudget)
         if named {
             self.feed = {
@@ -663,6 +678,10 @@ import SkyAgentModels
             return
         }
         if phase == .review {
+            if let snapshot = frozen, !(0...1).contains(date().timeIntervalSince(snapshot.offer.captured)) {
+                discardPreview()
+                message = "预览已过期，请重新固定当前帧。"
+            }
             if stepTicket != nil && !(0..<1.5).contains(clock() - stepStarted) {
                 end(.failed, "逐步规划超时，未发出新动作。")
             } else if let boundary = waitAfter, frame.sequence > boundary, let approval = board.token {
@@ -729,6 +748,8 @@ import SkyAgentModels
     }
 
     private func revokeStep() {
+        frozen = nil
+        flashApproval = nil
         generation = UUID()
         stepTicket = nil
         waitAfter = nil
@@ -751,6 +772,18 @@ import SkyAgentModels
         else { end(.failed, "下一步的目标、动作范围、回执或请求限额不符。"); return }
         guard planning.limit - stepRequests >= total - completed else {
             end(.failed, "剩余规划额度不足以覆盖未完成步骤，已停止，未追加操作。")
+            return
+        }
+        if stepImage != nil {
+            #if canImport(SkyAgentFlashKit)
+            guard slots >= total - completed else {
+                end(.failed, "工作台名额不足以完成剩余步骤，未请求云端。"); return
+            }
+            flashApproval = approval
+            message = "仅审核当前一步。预览与发送均需手动操作。"
+            #else
+            end(.failed, "当前版本不支持逐帧审核。")
+            #endif
             return
         }
         stepRequests += 1
@@ -786,6 +819,80 @@ import SkyAgentModels
             }
         }
     }
+
+    func discardPreview() { frozen = nil }
+
+    #if canImport(SkyAgentFlashKit)
+    func freeze(_ approval: UUID) {
+        poll()
+        guard phase == .review, flashApproval == approval, token == nil, stepTicket == nil,
+              let image = stepImage, let frame = last, continuous(frame), stillFirst(frame),
+              let plan = plan, let step = plan.reviewedStep(verified),
+              board?.matches(step, approval: approval, revision: UInt64(completed)) == true,
+              let offer = WindowStepOffer(task: planning.task, generation: generation, plan: plan, reading: frame,
+                step: step, allowed: available.intersection(plan.goal.tools.dropFirst(verified)), verified: verifiedSteps)
+        else { return }
+        frozen = nil
+        guard AdviceAllowance.shared.stepReady else { message = "两次发送至少间隔 2 秒。"; return }
+        guard let pixels = image(offer), pixels.width == 960, pixels.height == 540 else {
+            message = "没有对应的合成帧，请等待下一帧。"; return
+        }
+        frozen = FrozenStep(offer: offer, image: pixels)
+        message = "只发送预览中的过滤帧和本步参数。1 秒内有效。"
+    }
+
+    private func eligible(_ offer: WindowStepOffer, _ approval: UUID) -> Bool {
+        guard phase == .review, route == .memory, !requiresReconciliation, released,
+              offer.task == planning.task, offer.generation == generation, verifiedSteps == offer.verified,
+              let live = feed(), live.source == offer.source, continuous(live), stillFirst(live),
+              live.sequence >= offer.observation, live.timestamp >= offer.captured,
+              (0...1).contains(date().timeIntervalSince(offer.captured)),
+              let plan = plan, plan.matches(live), let step = plan.reviewedStep(verified),
+              step.allowed(by: available),
+              board?.matches(step, approval: approval, revision: UInt64(completed)) == true else { return false }
+        return true
+    }
+
+    func submitFlash(_ advisor: FlashStepAdvisor, approval: UUID, ticket: UUID, credential: String) {
+        poll()
+        guard stepImage != nil, flashApproval == approval, let snapshot = frozen,
+              snapshot.offer.ticket == ticket, stepJob == nil, stepTicket == nil, token == nil,
+              (1...512).contains(credential.utf8.count), credential.utf8.allSatisfy({ (33...126).contains($0) })
+        else { return }
+        let offer = snapshot.offer
+        frozen = nil
+        guard eligible(offer, approval),
+              let query = try? WorkbenchQuery(ticket: ticket, image: snapshot.image, x: offer.x, y: offer.y,
+                tool: offer.tool, lines: offer.lines, sample: offer.sample, duration: offer.milliseconds,
+                verified: offer.verified.count),
+              slots >= total - completed, AdviceAllowance.shared.stepReady, AdviceAllowance.shared.reserve(ticket)
+        else { end(.failed, "帧、动作参数或云端名额失效，未发送。"); return }
+        flashApproval = nil
+        adviceCount += 1
+        stepRequests += 1
+        stepStarted = clock()
+        stepTicket = ticket
+        message = "正在审核本帧。停止后拒绝迟到结果，已发送的请求可能计费。"
+        stepJob = Task { @MainActor [weak self] in
+            guard !Task.isCancelled, self?.stepTicket == ticket else { return }
+            guard self?.eligible(offer, approval) == true else {
+                self?.end(.failed, "发送前观察失效。"); return
+            }
+            let reply = try? await advisor.decide(query, credential: credential)
+            guard !Task.isCancelled, let self = self, self.stepTicket == ticket else { return }
+            self.stepJob = nil
+            self.poll()
+            guard self.stepTicket == ticket, self.phase == .review, self.generation == offer.generation else { return }
+            guard let reply = reply, reply.ticket == ticket, reply.x == offer.x, reply.y == offer.y,
+                  let choice = WindowStepOffer.Decision(rawValue: reply.decision ?? ""),
+                  reply.tokens > 0, reply.tokens <= 1152, (0...AdviceAllowance.reserve).contains(reply.estimateUSD)
+            else { self.end(.failed, "云审核失败、超时或回执不符。未重试。"); return }
+            self.adviceTokens += reply.tokens
+            self.estimate += reply.estimateUSD
+            self.acceptStep(choice, offer: offer, approval: approval)
+        }
+    }
+    #endif
 
     private func acceptStep(_ decision: WindowStepOffer.Decision, offer: WindowStepOffer, approval: UUID) {
         stepTicket = nil

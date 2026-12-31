@@ -8,6 +8,7 @@ public struct TaskHome {
         var allowsLayoutAdvice = false
         var instruction: WindowInstruction?
         var ollama: OllamaWindow?
+        var stepImage: WorkbenchImage?
         var visual: Bool { text == "visual" || text.hasPrefix("visual ") }
     }
 
@@ -73,6 +74,22 @@ public struct TaskHome {
         request = item
     }
 
+    @MainActor mutating func planFlash(image: WorkbenchImage?, resolve: WindowInstruction.Resolver?) {
+        guard canSubmit, let image = image else { return }
+        let original = input
+        plan(using: resolve, workbench: true)
+        guard var item = request else { return }
+        guard WindowQuery(item.text) != nil else {
+            request = nil
+            input = original
+            interpretationError = "逐帧审核需要合成工作台文字定位任务。"
+            return
+        }
+        item.allowsLayoutAdvice = false
+        item.stepImage = image
+        request = item
+    }
+
     mutating func openArchive() {
         guard request == nil else { return }
         request = Request(text: "")
@@ -111,8 +128,14 @@ public struct TaskHome {
     }
 
     private var localModelOptions: some View {
-        DisclosureGroup("可选 · 本机 Ollama 视觉审核") {
-            Text("只用已驻留模型。请确认本机服务已禁用云端。读取观察后，每步把过滤后的合成工作台图发到本机，最多 12 次，仍需逐步确认。")
+        DisclosureGroup("可选模型审核 · 仅合成工作台") {
+            #if canImport(SkyAgentFlashKit)
+            Button("DeepSeek · 逐帧预览后单独授权") {
+                home.planFlash(image: workbenchImage, resolve: resolver)
+            }.disabled(!home.canSubmit)
+            Divider()
+            #endif
+            Text("本机 Ollama 只用已驻留模型。请确认本机服务已禁用云端。读取观察后，每步把过滤后的合成工作台图发到本机，最多 12 次，仍需逐步确认。")
                 .font(.caption).fixedSize(horizontal: false, vertical: true)
             HStack {
                 TextField("模型名:标签", text: $modelName)
@@ -168,7 +191,7 @@ public struct TaskHome {
                 Text(issue).font(.callout).foregroundStyle(.orange)
             }
             Text(WindowQuery.handles(home.input) || (windowFeed != nil && !workbenchActive)
-                 ? "按完整文字本地定位。只模拟，不发送窗口内容或系统输入。"
+                 ? "默认本地定位，仅模拟。只有合成工作台可另选模型，云审核逐帧授权。"
                  : workbenchActive && home.offerAdvisor
                  ? "仍由本地规划。核对仅限合成布局，每次发送需另行确认，不发送原图。"
                  : "仅使用合成样本和模拟画板。生成计划后需确认，再逐步执行。")
@@ -181,7 +204,7 @@ public struct TaskHome {
         }
         .sheet(item: $home.request) { item in
             if WindowQuery.handles(item.text) || WorkspaceProgram.handles(item.text) {
-                WorkspacePanel(taskID: item.id, goal: item.text, feed: workspace, windowFeed: item.instruction?.bind(windowFeed) ?? windowFeed, stepProvider: item.ollama ?? stepProvider, stopCapture: stopCapture,
+                WorkspacePanel(taskID: item.id, goal: item.text, feed: workspace, windowFeed: item.instruction?.bind(windowFeed) ?? windowFeed, stepProvider: item.ollama ?? stepProvider, stepImage: item.stepImage, stopCapture: stopCapture,
                                allowsLayoutAdvice: workbenchActive && item.allowsLayoutAdvice)
             } else if item.visual {
                 HomeProposalPanel(goal: item.text, marker: marker, stopCapture: stopCapture)

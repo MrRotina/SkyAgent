@@ -53,15 +53,31 @@ protocol WorkspaceAdvisor: Sendable {
     static let shared = AdviceAllowance()
     static let reserve = 0.0005
     private(set) var remaining = 4
+    private var lastGrant: TimeInterval?
+    var stepReady: Bool {
+        guard let last = lastGrant else { return true }
+        return ProcessInfo.processInfo.systemUptime - last >= 2
+    }
     private var used = Set<UUID>()
     func reserve(_ ticket: UUID) -> Bool {
         guard remaining > 0, used.insert(ticket).inserted else { return false }
+        lastGrant = ProcessInfo.processInfo.systemUptime
         remaining -= 1
         return true
     }
 }
 
 #if canImport(SkyAgentFlashKit)
+protocol FlashStepAdvisor: Sendable {
+    func decide(_ query: WorkbenchQuery, credential: String) async throws -> WorkbenchApproval
+}
+
+struct OfficialStepAdvisor: FlashStepAdvisor {
+    func decide(_ query: WorkbenchQuery, credential: String) async throws -> WorkbenchApproval {
+        try await WorkbenchFlash.propose(query, grant: query.ticket, credential: credential)
+    }
+}
+
 struct FlashLayoutAdvisor: WorkspaceAdvisor {
     func propose(_ input: AdviceInput, credential: String) async throws -> AdviceResult {
         guard let tag = WorkbenchQuery.Tag(rawValue: input.target.label.rawValue) else { throw ModelError.forbidden }

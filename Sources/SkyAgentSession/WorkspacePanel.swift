@@ -9,9 +9,9 @@ import SkyAgentModels
     private let allowsLayoutAdvice: Bool
     private let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
-    init(taskID: UUID, goal: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, stepProvider: ModelProvider, stopCapture: (@MainActor () -> Void)?, allowsLayoutAdvice: Bool = false) {
+    init(taskID: UUID, goal: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, stepProvider: ModelProvider, stepImage: WorkbenchImage? = nil, stopCapture: (@MainActor () -> Void)?, allowsLayoutAdvice: Bool = false) {
         self.allowsLayoutAdvice = allowsLayoutAdvice && !WindowQuery.handles(goal)
-        _review = StateObject(wrappedValue: WorkspaceReview(goal, feed: feed, windowFeed: windowFeed, stepProvider: stepProvider, taskID: taskID))
+        _review = StateObject(wrappedValue: WorkspaceReview(goal, feed: feed, windowFeed: windowFeed, stepProvider: stepProvider, stepImage: stepImage, taskID: taskID))
         self.stopCapture = stopCapture
     }
 
@@ -30,12 +30,17 @@ import SkyAgentModels
         if review.namedWindow {
             Text(review.planningSummary).font(.caption).foregroundStyle(.secondary).monospacedDigit()
         }
+        #if canImport(SkyAgentFlashKit)
+        if let id = review.flashApproval {
+            StepConsent(review: review, approval: id).id(id)
+        }
+        #endif
         Text(review.message).foregroundColor(review.phase == .failed ? .red : .primary)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label(review.namedWindow ? "选定窗口 · 仅本地文字定位" : "合成工作台 · 本地识别", systemImage: "viewfinder").font(.title2.bold())
+            Label(review.stepImage != nil ? "合成工作台 · DeepSeek 逐帧审核" : review.namedWindow ? "选定窗口 · 仅本地文字定位" : "合成工作台 · 本地识别", systemImage: "viewfinder").font(.title2.bold())
             Text("仅模拟操作。画板回执与新帧中的目标位置分别核验，不会改变窗口内容。")
                 .foregroundStyle(.secondary)
             ScrollView {
@@ -86,9 +91,9 @@ import SkyAgentModels
                         }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(height: 320)
+            }.frame(height: review.flashApproval == nil ? 320 : 105)
             if review.phase == .review, review.token != nil, review.steps.indices.contains(review.verified) {
-                Label((review.advised ? "云建议 · " : "本地 · ") + (review.focus ?? "") + " · " + review.steps[review.verified],
+                Label(((review.advised || review.stepImage != nil) ? "云建议 · " : "本地 · ") + (review.focus ?? "") + " · " + review.steps[review.verified],
                       systemImage: "scope").font(.headline)
                 Text(review.confirmationDetail).font(.caption).foregroundStyle(.secondary)
             }
@@ -105,7 +110,7 @@ import SkyAgentModels
             statusSection
             HStack {
                 if review.canBegin {
-                    Button(review.canRecover ? "本地恢复当前目标" : review.phase == .paused ? "重新定位并审核" : "读取新观察") { review.begin() }
+                    Button(review.canRecover ? "重新审核当前目标" : review.phase == .paused ? "重新定位并审核" : "读取新观察") { review.begin() }
                 }
                 if let id = review.token, review.phase == .review {
                     Button("确认并模拟第 \(review.completed + 1) 步") { review.approve(id) }
@@ -123,6 +128,43 @@ import SkyAgentModels
         .onDisappear { review.stop() }
     }
 }
+
+#if canImport(SkyAgentFlashKit)
+@MainActor private struct StepConsent: View {
+    @ObservedObject var review: WorkspaceReview
+    let approval: UUID
+    @State private var enabled = false
+    @State private var secret = ""
+    var body: some View {
+        VStack(alignment: .leading) {
+            Toggle("允许本步预览后发往 DeepSeek · 每次预留估算 $0.0005", isOn: $enabled)
+                .onChange(of: enabled) { if !$0 { secret = ""; review.discardPreview() } }
+            if enabled {
+                HStack {
+                    SecureField("仅本次使用的凭证", text: $secret)
+                    Button("固定预览") { review.freeze(approval) }.disabled(secret.isEmpty)
+                }
+                if let frozen = review.frozen {
+                    HStack {
+                        Image(decorative: frozen.image, scale: 1).resizable().scaledToFit().frame(height: 120)
+                        VStack(alignment: .leading) {
+                            Text("工作台 #\(frozen.offer.observation) · \(frozen.offer.captured, style: .time)")
+                            Text("\(review.steps.indices.contains(review.verified) ? review.steps[review.verified] : frozen.offer.tool) · (\(frozen.offer.x), \(frozen.offer.y))")
+                            Button("仅发送这帧一次") {
+                                let input = secret
+                                enabled = false
+                                secret = ""
+                                review.submitFlash(OfficialStepAdvisor(), approval: approval,
+                                                   ticket: frozen.offer.ticket, credential: input)
+                            }.disabled(secret.isEmpty)
+                        }.font(.caption)
+                    }
+                }
+            }
+        }.onDisappear { secret = ""; review.discardPreview() }
+    }
+}
+#endif
 
 /// Diagram drawn only from eligible regions. No pixels or OCR transcript.
 private struct WorkspaceMap: View {
