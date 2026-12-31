@@ -53,14 +53,17 @@ case "${1:-}" in
     statusfile="$folder/status"
     trap 'unlink "$statusfile" 2>/dev/null || :; rmdir "$folder" 2>/dev/null || :' EXIT
     : > "$statusfile"
-    /usr/bin/open -n -W --stdout "$statusfile" "$PWD/$app" --args --preflight || {
+    ticket=$(/usr/bin/uuidgen)
+    expected="$controller"
+    /usr/bin/open -n -W --stdout "$statusfile" "$PWD/$app" --args --preflight "$ticket" || {
       echo "Independent controller failed to launch" >&2
       exit 4
     }
     verify_host
+    [[ "$expected" == "$controller" ]] || exit 5
     for ax in true false; do
       for post in true false; do
-        if printf 'AX %s post %s\n' "$ax" "$post" | cmp -s - "$statusfile"; then
+        if printf 'P1 %s %s AX %s post %s\n' "$ticket" "$expected" "$ax" "$post" | cmp -s - "$statusfile"; then
           echo "Independent preflight AX $ax post $post"
           if [[ "$ax" == true && "$post" == true ]]; then exit 0; fi
           exit 3
@@ -84,7 +87,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 PLIST
 xcrun swiftc -sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.0 \
   -swift-version 5 -parse-as-library -module-cache-path "$b/ModuleCache" \
-  Sources/ActionLab/ClickTargetPolicy.swift Tests/PIDMouse/Controller.swift Tests/Benchmark/PIDCheck.swift "$b/FixtureHash.swift" \
+  Sources/ActionLab/{ClickTargetPolicy,ClickTargetPreflight}.swift Tests/PIDMouse/Controller.swift Tests/Benchmark/PIDCheck.swift "$b/FixtureHash.swift" \
   -o "$app/Contents/MacOS/SkyAgentPressController"
 codesign --force --sign - "$app"
 verify_pair

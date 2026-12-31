@@ -4,18 +4,11 @@ import Combine
 /// Benchmark-only attachment. The application never searches for a target by
 /// title or launches a controller. Only the owner of the existing child may bind.
 @MainActor public final class ClickTargetReview: ObservableObject {
-    /// Parse the controller's own preflight, bound to the paired binary.
-    /// An expired, incomplete or negative result cannot select a backend.
-    public struct PermissionReceipt {
-        fileprivate let hash: String
-        fileprivate let checked: TimeInterval
-        public init?(controllerHash: String, exitStatus: Int32, output: Data, checkedUptime: TimeInterval) {
-            guard exitStatus == 0, output == Data("AX true post true\n".utf8),
-                  controllerHash.utf8.count == 40, checkedUptime.isFinite, checkedUptime > 0,
-                  (0...15).contains(ProcessInfo.processInfo.systemUptime - checkedUptime) else { return nil }
-            hash = controllerHash
-            checked = checkedUptime
-        }
+    // Internal only. Only ClickTargetHost creates these after checking the
+    // independent process response against the fresh ticket and signed pin.
+    struct PermissionReceipt {
+        let hash: String
+        let checked: TimeInterval
     }
 
     public struct Attachment {
@@ -48,7 +41,7 @@ import Combine
 
         /// The caller owns the private pipes, build pins, READY record and
         /// independent controller preflight. Never substitute host AX trust.
-        @MainActor public init?(child: Process, ready: [String], fixtureHash: String, controllerHash: String, native: Bool = false,
+        @MainActor init?(child: Process, ready: [String], fixtureHash: String, controllerHash: String, native: Bool = false,
                      preflight: @escaping @MainActor () -> PermissionReceipt?) {
             let allowed: @MainActor () -> Bool = {
                 guard let receipt = preflight(), receipt.hash == controllerHash else { return false }
@@ -163,6 +156,10 @@ import Combine
         tick()
         guard phase == .review, approval == id, let session = session,
               let pending = session.preview, id == pending.approval else { return }
+        guard CGPreflightScreenCaptureAccess() else {
+            reject("录屏许可已失效，未提交")
+            return
+        }
         approval = nil
         phase = .pending
         job = Task { @MainActor [weak self] in

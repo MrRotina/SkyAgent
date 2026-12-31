@@ -3,7 +3,22 @@ import Security
 
 /// Only an explicitly paired benchmark bundle can supply the signed host.
 @MainActor public final class ClickTargetHost {
-    public enum Failure: Error { case pair, permission, target, timeout, unavailable }
+    public enum Failure: Error { case pair, permission, missingAX, missingPost, invalidPreflight, target, timeout, unavailable, exhausted }
+
+    // Scope is the entire operator host, including replacement windows and
+    // concurrent preparations. Never replenish after failure, stop or lost ACK.
+    private static var reserved = false
+    private static weak var reservedChild: Process?
+    public static var nativeAttemptAvailable: Bool {
+        ClickTargetPolicy.nativeEnabled && !reserved
+    }
+
+    static func consumeNativeAttempt(for child: Process) -> Bool {
+        guard ClickTargetPolicy.nativeEnabled, reserved, reservedChild === child,
+              child.isRunning else { return false }
+        reservedChild = nil
+        return true
+    }
     private let fixture: URL
     private let controller: URL
     private let fixtureHash: String
@@ -61,9 +76,10 @@ import Security
         defer { try? files.removeItem(at: folder) }
         guard files.createFile(atPath: status.path, contents: Data(), attributes: [.posixPermissions: 0o600])
         else { throw Failure.unavailable }
+        guard let challenge = ClickTargetPreflight(ticket: UUID(), digest: controllerHash) else { throw Failure.pair }
         let check = Process()
         check.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        check.arguments = ["-n", "-W", "--stdout", status.path, controller.path, "--args", "--preflight"]
+        check.arguments = ["-n", "-W", "--stdout", status.path, controller.path, "--args", "--preflight", challenge.ticket.uuidString]
         let start = ProcessInfo.processInfo.systemUptime
         try check.run()
         defer { if check.isRunning { check.terminate() } }
@@ -72,19 +88,36 @@ import Security
             try await Task.sleep(nanoseconds: 30_000_000)
         }
         try checkPair()
-        guard let receipt = ClickTargetReview.PermissionReceipt(controllerHash: controllerHash,
-              exitStatus: check.terminationStatus, output: try Data(contentsOf: status), checkedUptime: start)
-        else { throw Failure.permission }
-        return receipt
+        guard check.terminationReason == .exit else { throw Failure.invalidPreflight }
+        let handle = try FileHandle(forReadingFrom: status)
+        defer { try? handle.close() }
+        let bytes = try handle.read(upToCount: 129) ?? Data()
+        switch challenge.evaluate(bytes, status: check.terminationStatus,
+                                  elapsed: ProcessInfo.processInfo.systemUptime - start) {
+        case .allowed: return .init(hash: challenge.digest, checked: start)
+        case .missingAX: throw Failure.missingAX
+        case .missingPost: throw Failure.missingPost
+        case .missingBoth: throw Failure.permission
+        case .invalid: throw Failure.invalidPreflight
+        }
     }
 
     public func prepare(native: Bool = false) async throws -> ClickTargetReview.Attachment {
         guard !used, !cancelled, !native || ClickTargetPolicy.nativeEnabled else { throw Failure.unavailable }
+        if native && !Self.nativeAttemptAvailable { throw Failure.exhausted }
         used = true
         do {
             try checkPair()
             let receipt = try await preflight()
             let process = Process(), request = Pipe(), response = Pipe()
+            // Recheck after suspension. Bind to the actual Process, never a reusable PID.
+            try Task.checkCancellation()
+            guard !cancelled else { throw Failure.unavailable }
+            if native {
+                guard Self.nativeAttemptAvailable else { throw Failure.exhausted }
+                Self.reserved = true
+                Self.reservedChild = process
+            }
             child = process
             input = request
             output = response
@@ -123,6 +156,7 @@ import Security
 
     public func cancel() {
         cancelled = true
+        if let process = child, Self.reservedChild === process { Self.reservedChild = nil }
         try? input?.fileHandleForWriting.close()
         try? output?.fileHandleForReading.close()
         input = nil

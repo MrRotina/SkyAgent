@@ -182,3 +182,29 @@ Use one isolated checkout at a fixed location for the paired benchmark. Before a
 The stamp covers the build mode, paths, compiler and SDK versions, controller and fixture sources, posting policy and build scripts. The existing host seal and both binary pins must also validate. This is local build reuse, never a cached permission decision or proof of developer identity.
 
 For an existing pair, run `bash Scripts/build-pid-mouse.sh --preflight-only` from that checkout. It checks pairing before and after independent LaunchServices startup. Exit 0 requires the exact positive AX and event-posting result. Exit 3 indicates missing access, 4 a launch failure and 5 an invalid receipt. Other failures are blocking. Do not substitute a directly executed binary. This command neither requests access nor starts capture or event delivery. Native posting stays disabled regardless of the output.
+
+### Locked single-attempt review after PR 52
+
+The ordinary release and the paired benchmark are distinct artifacts. Only the benchmark built with both switches above includes the controller Home route and embedded pins. Both hosts identify as com.skyagent.local. Only the exact host being tested needs Screen Recording. The sibling com.skyagent.presscontroller independently requires AXIsProcessTrusted and CGPreflightPostEventAccess. A host capture grant, a matching bundle ID or an old AXPress grant proves neither. No Input Monitoring is requested.
+
+The current release failed capture preflight. The earlier sealed benchmark pair passed signature and pin checks but the independent controller returned AX false and post false. Recording access for that benchmark host was not established. Zero system deliveries. These ad hoc signatures check local consistency, not publisher identity. Before any enablement review the exact build provenance, executable hashes and sealed parent chain. Never assume an arbitrary ad hoc rebuild with the same identifiers is trusted.
+
+This review branch retains the shared source lock across host, fixture and controller. A successful independent preflight reserves at most one native preparation per host process, before launching the fixture. Another host object cannot replenish it. Only the identical child Process may consume the reservation before CONFIRM. Cancellation, launch failure after reservation and uncertain delivery do not restore it. After CONFIRM the fixture rechecks the live parent and pinned controller, then checks pipe cancellation, focus and geometry immediately before COMMIT. A stop after that boundary cannot retract events already submitted. Reconcile manually and do not replay, even after restart. Type checking passed for the fixture, action module and benchmark app. Runtime behavior of this change remains unverified.
+
+For one future acceptance pass, first complete a separate native policy and trust review. Freeze one final paired build before any permission work. Use --verify-host and --preflight-only with Scripts/build-pid-mouse.sh on that exact pair and verify capture preflight in its own host. Stop on any failure. Any required macOS authentication belongs to the operator. On one unobstructed 2× primary display, check the zero-event simulation first. Only under an independently reviewed native build and valid permission, approve one fresh dedicated marker in controller Home. Require matching generation and approval, one MARK 1 1, two subsequent blue frames, stop and verify child exit. A SUBMITTED response alone never proves delivery. Never use a production task or other window for this pass.
+
+### Frozen locked pair and independent preflight P1
+
+Code checkpoint 1be825f. The isolated paired Release build, strict signature and embedded pin checks, and reuse eligibility passed. The only controller-related executable run for testing was the Foundation-only parser check. No controller or host launch, live permission check, screen capture or input occurred. Older preflight results are not evidence for the new pair. This build remains simulation-only even if both permissions pass.
+
+The controller now obtains its own running code identity via Security.framework and returns the signed code digest, one fresh request UUID and two independent permission bits. The host checks the exact record against its own embedded digest, ticket and six-second monotonic launch deadline. The CLI verifier also checks the preflight ticket and unchanged pair. An exit code alone is never permission. The ticket correlates replies, not proof of publisher identity. The launch result is only a prerequisite. Live trust at commit is still mandatory. Capture access is checked again on approval and before CONFIRM. The controller is not permitted to request additional privileges.
+
+Reproduce the new offline checks without launching either app:
+
+```sh
+mkdir -p build/review-p1
+xcrun swiftc -parse-as-library Sources/ActionLab/ClickTargetPreflight.swift Sources/ActionLab/ClickTargetPolicy.swift Tests/PIDMouse/PreflightChecks.swift -o build/review-p1/check
+build/review-p1/check
+```
+
+Passed all four trust combinations, mismatched digest and ticket, obsolete, incomplete or extra bytes, invalid elapsed times, failed launcher and locked default. At operator time use the frozen pair in its original isolated checkout. Check --verify-host, then --preflight-only. If the independent result is negative or the paired host lacks capture permission, stop. Only the exact paired SkyAgent.app needs screen recording and only SkyAgentPressController.app needs Accessibility and effective post access. Do not grant either permission to the fixture, shell or a different build. The simulation must produce SIMULATED 0 0 and clean shutdown. A future native build would need a separate review and new identity checks.
