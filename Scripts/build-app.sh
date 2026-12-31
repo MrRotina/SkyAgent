@@ -38,7 +38,7 @@ if [[ "${PAIRED_HOME:-0}" == 1 ]]; then
       printf '%s\n' "$CONFIG" "$SDK" "$SWIFT" "$PWD" "${CLEANUP_FAULT:-0}"
       "$SWIFT" --version || exit 1
       xcrun --sdk macosx --show-sdk-build-version || exit 1
-      shasum -a 256 Scripts/{build-app,build-pid-mouse}.sh Sources/ActionLab/ClickTargetPolicy.swift \
+      shasum -a 256 Scripts/{build-app,build-pid-mouse}.sh Sources/ActionLab/{ClickTargetPolicy,ClickTargetPreflight}.swift \
         Tests/Benchmark/{ClickTarget,PIDCheck}.swift Tests/PIDMouse/Controller.swift
     } | shasum -a 256 | awk '{print $1}'
   )

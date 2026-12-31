@@ -282,8 +282,16 @@ final class CaptureViewModel: ObservableObject {
                     controllerNotice = "专用控制器握手超时，未投递。"
                 case ClickTargetHost.Failure.target:
                     controllerNotice = "无法确认专用目标身份或窗口，未投递。"
+                case ClickTargetHost.Failure.exhausted:
+                    controllerNotice = "本进程单次机会已使用，停止后也不会恢复。请核对上次结果，禁止重放。"
                 case ClickTargetHost.Failure.unavailable:
                     controllerNotice = "专用控制器不可用，未投递。"
+                case ClickTargetHost.Failure.invalidPreflight:
+                    controllerNotice = "预检回执与本次请求、签名或时限不符，未投递。"
+                case ClickTargetHost.Failure.missingAX:
+                    controllerNotice = "专用控制器未通过辅助功能检查，未投递。"
+                case ClickTargetHost.Failure.missingPost:
+                    controllerNotice = "专用控制器未通过事件投递检查，未投递。"
                 case ClickTargetHost.Failure.permission:
                     controllerNotice = "控制器未通过独立辅助功能及事件权限检查，未尝试更改权限。"
                 default:

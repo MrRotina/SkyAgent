@@ -19,24 +19,45 @@ private func permitted() -> Bool {
     AXIsProcessTrusted() && CGPreflightPostEventAccess()
 }
 
+// Read the running process signature. Do not echo a caller-supplied pin.
+private func runningDigest() -> String? {
+    let flags = SecCSFlags(rawValue: 0)
+    var me: SecCode?
+    var code: SecStaticCode?
+    var info: CFDictionary?
+    guard SecCodeCopySelf(flags, &me) == errSecSuccess, let me = me,
+          SecCodeCheckValidity(me, flags, nil) == errSecSuccess,
+          SecCodeCopyStaticCode(me, flags, &code) == errSecSuccess, let code = code,
+          SecCodeCopySigningInformation(code, flags, &info) == errSecSuccess,
+          let fields = info as? [String: Any],
+          fields[kSecCodeInfoIdentifier as String] as? String == "com.skyagent.presscontroller",
+          let hash = fields[kSecCodeInfoUnique as String] as? Data, hash.count == 20 else { return nil }
+    return hash.map { String(format: "%02x", $0) }.joined()
+}
+
 @main @MainActor enum Controller {
     static func main() {
         alarm(4)
         guard Bundle.main.bundleIdentifier == "com.skyagent.presscontroller",
-              CommandLine.arguments.count == 2 else { exit(2) }
+              CommandLine.arguments.count >= 2 else { exit(2) }
         let mode = CommandLine.arguments[1]
         if mode == "--preflight" {
+            guard CommandLine.arguments.count == 3,
+                  let id = UUID(uuidString: CommandLine.arguments[2]), id.uuidString == CommandLine.arguments[2],
+                  let digest = runningDigest(), let request = ClickTargetPreflight(ticket: id, digest: digest)
+            else { exit(2) }
             let app = NSApplication.shared
             _ = app.setActivationPolicy(.prohibited)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 let ax = AXIsProcessTrusted(), post = CGPreflightPostEventAccess()
-                print("AX", ax, "post", post)
+                print(request.line(ax: ax, post: post), terminator: "")
                 fflush(stdout)
-                exit(ax && post ? 0 : 3)
+                exit(0) // Report transport succeeded. Both grants must still be true.
             }
             app.run()
             exit(2)
         }
+        guard CommandLine.arguments.count == 2 else { exit(2) }
         _ = NSApplication.shared
         let mock = mode == "--simulate"
         let pid = getppid()

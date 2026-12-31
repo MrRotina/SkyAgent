@@ -19,6 +19,9 @@ struct CaptureView: View {
         if model.controllerHome {
             VStack(alignment: .leading, spacing: 14) {
                 Text("ClickTarget · 专用签名宿主").font(.title2.bold())
+                if !ClickTargetPolicy.nativeEnabled {
+                    Text("原生投递已由构建策略锁定 · 权限通过后仍仅可模拟").font(.caption)
+                }
                 Text(model.controllerNotice).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     if model.preparingController {
@@ -30,8 +33,12 @@ struct CaptureView: View {
                     } else {
                         Button("连接并准备模拟") { model.prepareController() }.disabled(!model.canConfigure)
                         if ClickTargetPolicy.nativeEnabled {
-                            Button("准备单次系统点击") { model.prepareController(native: true) }
-                                .disabled(!model.canConfigure)
+                            if ClickTargetHost.nativeAttemptAvailable {
+                                Button("准备单次系统点击") { model.prepareController(native: true) }
+                                    .disabled(!model.canConfigure)
+                            } else {
+                                Text("本进程单次机会已使用 · 请核对结果，禁止重放")
+                            }
                         }
                     }
                     Spacer()
