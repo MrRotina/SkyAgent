@@ -6,10 +6,19 @@ import SkyAgentActions
 
 /// Provider contract for a single named-window memory action. Only the host
 /// chooses a provider. It receives neither a credential nor an approval token.
-public protocol WindowStepProvider: Sendable {
-    var location: Location { get }
-    var capabilities: Set<Capability> { get }
+public protocol WindowStepProvider: ModelProvider {
     func decide(_ offer: WindowStepOffer) async throws -> Data
+}
+
+extension WindowStepProvider {
+    public func send(_ request: ModelRequest) async throws -> Data {
+        guard case .localReview(let task) = request.scope, location == .local || location == .mock,
+              let bytes = request.localOffer, bytes.count <= 4096,
+              let offer = try? JSONDecoder().decode(WindowStepOffer.self, from: bytes),
+              offer.scope == "memory-v1", offer.task == task, offer.allowed.contains(offer.tool)
+        else { throw ModelError.forbidden }
+        return try await decide(offer)
+    }
 }
 
 public struct WindowStepOffer: Codable, Sendable, Equatable {
@@ -21,6 +30,7 @@ public struct WindowStepOffer: Codable, Sendable, Equatable {
     public enum Decision: String, Codable, Sendable { case propose, observe, stop }
 
     public let scope: String
+    public let task, generation: UUID
     public let ticket, source, frame: UUID
     public let observation: Int
     public let captured: Date
@@ -48,13 +58,15 @@ public struct WindowStepOffer: Codable, Sendable, Equatable {
         return result.decision
     }
 
-    init?(plan: WorkspacePlan, reading: WorkspaceReading, step: BoardTask.ReviewedStep,
+    init?(task: UUID, generation: UUID, plan: WorkspacePlan, reading: WorkspaceReading, step: BoardTask.ReviewedStep,
           allowed: Set<ReviewedTool>, verified: [Verified]) {
         guard plan.goal.label.isSlot, plan.matches(reading), reading.window != nil,
               step.allowed(by: allowed), verified.count < 8,
               verified.enumerated().allSatisfy({ $0.element.revision == UInt64($0.offset + 1) }),
               (verified.last?.observation ?? 0) <= reading.sequence else { return nil }
         scope = "memory-v1"
+        self.task = task
+        self.generation = generation
         ticket = UUID()
         source = reading.source
         frame = UUID()
@@ -78,9 +90,6 @@ public struct LocalWindowStepProvider: WindowStepProvider {
     public let location = Location.local
     public let capabilities: Set<Capability> = [.structured, .observation]
     public func decide(_ offer: WindowStepOffer) async throws -> Data {
-        try evaluate(offer)
-    }
-    func evaluate(_ offer: WindowStepOffer) throws -> Data {
         try Task.checkCancellation()
         guard offer.scope == "memory-v1", offer.allowed.contains(offer.tool),
               (0..<320).contains(offer.x), (0..<160).contains(offer.y) else { return try offer.reply(.stop) }
@@ -88,15 +97,28 @@ public struct LocalWindowStepProvider: WindowStepProvider {
     }
 }
 
-/// A cancelled, noncooperative provider cannot accumulate detached jobs.
-actor WindowStepSlot {
-    private var busy = false
-    func resolve(_ offer: WindowStepOffer, using provider: WindowStepProvider) async -> WindowStepOffer.Decision? {
-        guard !busy, !Task.isCancelled, provider.location == .local || provider.location == .mock,
-              provider.capabilities.isSuperset(of: [.observation, .structured]) else { return nil }
-        busy = true
-        defer { busy = false }
-        guard let data = try? await provider.decide(offer), !Task.isCancelled else { return nil }
-        return offer.validate(data)
+/// One router per Home task. Pausing invalidates the decision generation,
+/// never the task budget. No credential, image or network fallback.
+struct WindowPlanningSession {
+    let task: UUID
+    let limit: Int
+    let router: ModelRouter
+    let location: Location
+
+    init(task: UUID, provider: ModelProvider, budget: Int, timeoutMS: Int = 1500) {
+        self.task = task
+        location = provider.location
+        limit = min(12, max(0, budget))
+        router = ModelRouter(provider: provider, budget: limit, timeoutMS: min(1500, timeoutMS),
+                             retries: 0, localTask: task)
+    }
+
+    func resolve(_ offer: WindowStepOffer) async throws -> WindowStepOffer.Decision {
+        guard offer.task == task else { throw ModelError.forbidden }
+        let request = ModelRequest(reviewing: try JSONEncoder().encode(offer), task: task)
+        return try await router.review(request) { bytes in
+            guard let decision = offer.validate(bytes) else { throw ModelError.invalidResponse }
+            return decision
+        }
     }
 }

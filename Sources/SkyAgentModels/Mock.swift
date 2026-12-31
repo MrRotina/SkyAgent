@@ -39,6 +39,7 @@ public actor MockTransport {
 
         let verdict: Verdict
         switch request.goal {
+        case .reviewStep: throw ModelError.forbidden
         case .describe: verdict = .described
         case .detectChange:
             if let count = observedChanges {

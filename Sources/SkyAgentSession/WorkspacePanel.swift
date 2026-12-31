@@ -1,4 +1,5 @@
 import SwiftUI
+import SkyAgentModels
 
 @MainActor struct WorkspacePanel: View {
     @Environment(\.dismiss) private var dismiss
@@ -8,10 +9,28 @@ import SwiftUI
     private let allowsLayoutAdvice: Bool
     private let ticker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
-    init(goal: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, stepProvider: WindowStepProvider, stopCapture: (@MainActor () -> Void)?, allowsLayoutAdvice: Bool = false) {
+    init(taskID: UUID, goal: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, stepProvider: ModelProvider, stopCapture: (@MainActor () -> Void)?, allowsLayoutAdvice: Bool = false) {
         self.allowsLayoutAdvice = allowsLayoutAdvice && !WindowQuery.handles(goal)
-        _review = StateObject(wrappedValue: WorkspaceReview(goal, feed: feed, windowFeed: windowFeed, stepProvider: stepProvider))
+        _review = StateObject(wrappedValue: WorkspaceReview(goal, feed: feed, windowFeed: windowFeed, stepProvider: stepProvider, taskID: taskID))
         self.stopCapture = stopCapture
+    }
+
+    @ViewBuilder private var statusSection: some View {
+        if review.requiresReconciliation {
+            Label("最后一步结果未核实，请核对后再提交。不会自动重放。", systemImage: "exclamationmark.triangle")
+                .foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+        } else if !review.recoveryNote.isEmpty {
+            Text(review.recoveryNote).font(.caption).foregroundStyle(.secondary)
+        }
+        if !review.continuityNote.isEmpty {
+            DisclosureGroup("观察诊断") {
+                Text(review.continuityNote).font(.caption).monospacedDigit()
+            }
+        }
+        if review.namedWindow {
+            Text(review.planningSummary).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+        }
+        Text(review.message).foregroundColor(review.phase == .failed ? .red : .primary)
     }
 
     var body: some View {
@@ -83,18 +102,7 @@ import SwiftUI
                     .font(.caption).monospacedDigit()
             }
             #endif
-            if review.requiresReconciliation {
-                Label("最后一步结果未核实，请核对后再提交。不会自动重放。", systemImage: "exclamationmark.triangle")
-                    .foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
-            } else if !review.recoveryNote.isEmpty {
-                Text(review.recoveryNote).font(.caption).foregroundStyle(.secondary)
-            }
-            if !review.continuityNote.isEmpty {
-                DisclosureGroup("观察诊断") {
-                    Text(review.continuityNote).font(.caption).monospacedDigit()
-                }
-            }
-            Text(review.message).foregroundColor(review.phase == .failed ? .red : .primary)
+            statusSection
             HStack {
                 if review.canBegin {
                     Button(review.canRecover ? "本地恢复当前目标" : review.phase == .paused ? "重新定位并审核" : "读取新观察") { review.begin() }

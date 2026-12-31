@@ -1,4 +1,5 @@
 import SwiftUI
+import SkyAgentModels
 
 public struct TaskHome {
     struct Request: Identifiable {
@@ -61,13 +62,13 @@ public struct TaskHome {
     let workspace: WorkspaceFeed
     let windowFeed: WindowQuery.Feed?
     let resolver: WindowInstruction.Resolver?
-    let stepProvider: WindowStepProvider
+    let stepProvider: ModelProvider
     let marker: MarkerSource
     let feed: SyntheticFeed
     let claim: @MainActor () -> SyntheticFeed?
     let stopCapture: (@MainActor () -> Void)?
 
-    public init(home: Binding<TaskHome>, workbenchActive: Bool = false, workspace: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, resolver: WindowInstruction.Resolver? = nil, stepProvider: WindowStepProvider = LocalWindowStepProvider(), marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
+    public init(home: Binding<TaskHome>, workbenchActive: Bool = false, workspace: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, resolver: WindowInstruction.Resolver? = nil, stepProvider: ModelProvider = LocalWindowStepProvider(), marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
                 claim: @escaping @MainActor () -> SyntheticFeed?,
                 stopCapture: (@MainActor () -> Void)?) {
         self._home = home
@@ -136,7 +137,7 @@ public struct TaskHome {
         }
         .sheet(item: $home.request) { item in
             if WindowQuery.handles(item.text) || WorkspaceProgram.handles(item.text) {
-                WorkspacePanel(goal: item.text, feed: workspace, windowFeed: item.instruction?.bind(windowFeed) ?? windowFeed, stepProvider: stepProvider, stopCapture: stopCapture,
+                WorkspacePanel(taskID: item.id, goal: item.text, feed: workspace, windowFeed: item.instruction?.bind(windowFeed) ?? windowFeed, stepProvider: stepProvider, stopCapture: stopCapture,
                                allowsLayoutAdvice: workbenchActive && item.allowsLayoutAdvice)
             } else if item.visual {
                 HomeProposalPanel(goal: item.text, marker: marker, stopCapture: stopCapture)

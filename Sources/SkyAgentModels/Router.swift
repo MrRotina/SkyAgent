@@ -13,6 +13,7 @@ public struct Usage: Sendable {
 public actor ModelRouter {
     private let provider: ModelProvider
     public nonisolated let cloudEnabled: Bool
+    private let localTask: UUID?
     private let windowGrant: UUID?
     private let cloudFixture: Capability?
     private let timeout: UInt64
@@ -25,8 +26,9 @@ public actor ModelRouter {
     private var waiter: CheckedContinuation<Data, Error>?
 
     public init(provider: ModelProvider = MockProvider(), cloudEnabled: Bool = false,
-                cloudFixture: Capability? = nil, windowGrant: UUID? = nil, budget: Int = 8, timeoutMS: Int = 500, retries: Int = 1) {
+                cloudFixture: Capability? = nil, windowGrant: UUID? = nil, budget: Int = 8, timeoutMS: Int = 500, retries: Int = 1, localTask: UUID? = nil) {
         self.provider = provider
+        self.localTask = localTask
         self.cloudEnabled = cloudEnabled
         self.windowGrant = windowGrant
         self.cloudFixture = cloudFixture
@@ -40,6 +42,7 @@ public actor ModelRouter {
     public func run(_ request: ModelRequest) async throws -> ModelResponse {
         totals.requests += 1
         guard !request.cancelled, !Task.isCancelled else { throw ModelError.cancelled }
+        guard localTask == nil, request.goal != .reviewStep else { throw ModelError.forbidden }
         let permitted = provider.location == .cloud && cloudEnabled &&
             cloudFixture == request.context.capability && [.image, .observation].contains(request.context.capability)
         switch request.scope {
@@ -47,13 +50,32 @@ public actor ModelRouter {
             guard permitted, cloudFixture == .image, windowGrant == id else { throw ModelError.forbidden }
         case .syntheticOnly:
             guard windowGrant == nil, provider.location == .mock || permitted else { throw ModelError.forbidden }
-        case .denied: throw ModelError.forbidden
+        case .denied, .localReview: throw ModelError.forbidden
         }
+        return try await perform(request, retries: retryLimit) { try validate($0, for: request) }
+    }
+
+    /// A task-bound router cannot service regular fixtures or window grants.
+    /// Use the same attempt slot, timeout and accounting, without any retry.
+    public func review<Decision: Sendable>(_ request: ModelRequest,
+        decode: @Sendable (Data) throws -> Decision) async throws -> Decision {
+        totals.requests += 1
+        guard !Task.isCancelled else { throw ModelError.cancelled }
+        guard !cloudEnabled, cloudFixture == nil, windowGrant == nil,
+              case .localReview(let task) = request.scope, localTask == task, request.goal == .reviewStep,
+              provider.location == .local || provider.location == .mock,
+              let offer = request.localOffer, (1...4096).contains(offer.count)
+        else { throw ModelError.forbidden }
+        return try await perform(request, retries: 0, decode: decode)
+    }
+
+    private func perform<Result: Sendable>(_ request: ModelRequest, retries: Int,
+        decode: @Sendable (Data) throws -> Result) async throws -> Result {
         guard request.required.isSubset(of: provider.capabilities) else { throw ModelError.unsupported }
         guard !running, active == nil else { throw ModelError.busy }
         running = true
         defer { running = false }
-        for index in 0...retryLimit {
+        for index in 0...retries {
             guard !Task.isCancelled else { throw ModelError.cancelled }
             guard totals.remaining > 0 else { throw ModelError.budget }
             // Reserve atomically before suspension. Failed attempts also use a simulated unit.
@@ -64,13 +86,13 @@ public actor ModelRouter {
             do {
                 let bytes = try await attempt(request)
                 guard !Task.isCancelled else { throw ModelError.cancelled }
-                let response = try validate(bytes, for: request)
+                let response = try decode(bytes)
                 totals.successes += 1
                 return response
             } catch {
                 if Task.isCancelled || error is CancellationError { throw ModelError.cancelled }
                 let failure = error as? ModelError ?? .invalidResponse
-                guard failure == .transient, index < retryLimit else { throw failure }
+                guard failure == .transient, index < retries else { throw failure }
             }
         }
         throw ModelError.transient

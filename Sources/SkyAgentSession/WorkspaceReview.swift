@@ -23,8 +23,13 @@ import SkyAgentModels
     let namedWindow: Bool
     @Published private var program: WorkspaceProgram?
     private let provider: LayoutProvider
-    private let stepProvider: WindowStepProvider
-    private let stepSlot = WindowStepSlot()
+    let planning: WindowPlanningSession
+    private var generation = UUID()
+    var deciding: Bool { stepTicket != nil }
+    var planningSummary: String {
+        let label = planning.location == .mock ? "模拟" : planning.location == .local ? "本地" : "不可用"
+        return "\(label)规划 · 本任务已申请 \(stepRequests)/\(planning.limit) 次 · 禁用云端"
+    }
     private var stepJob: Task<Void, Never>?
     private var stepTicket: UUID?
     private var stepStarted = 0.0
@@ -169,7 +174,8 @@ import SkyAgentModels
     var active: Bool { [.locating, .planning, .review, .pending, .checking].contains(phase) }
 
     init(_ text: String, feed: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, planner: @escaping Planner = WorkspacePlan.local,
-         provider: LayoutProvider = LocalLayoutProvider(), stepProvider: WindowStepProvider = LocalWindowStepProvider(), route: ExecutionRoute = .memory,
+         provider: LayoutProvider = LocalLayoutProvider(), stepProvider: ModelProvider = LocalWindowStepProvider(),
+         taskID: UUID = UUID(), stepBudget: Int = 12, route: ExecutionRoute = .memory,
          allowedTools: Set<ReviewedTool> = ReviewedTool.memory,
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          date: @escaping () -> Date = Date.init) {
@@ -182,7 +188,7 @@ import SkyAgentModels
         self.route = route
         self.allowedTools = allowedTools
         self.provider = provider
-        self.stepProvider = stepProvider
+        planning = WindowPlanningSession(task: taskID, provider: stepProvider, budget: stepBudget)
         if named {
             self.feed = {
                 guard let binding = binding, let reading = windowFeed?(binding), reading.window != nil else { return nil }
@@ -386,6 +392,7 @@ import SkyAgentModels
                 end(.stopped, "已有步骤提交，已停止。请核对结果，不会自动重放。")
                 return
             }
+            revokeStep()
             suspended = Suspended(receipt: receipt, observation: frame, step: nextStep)
             token = nil
             phase = .paused
@@ -722,6 +729,7 @@ import SkyAgentModels
     }
 
     private func revokeStep() {
+        generation = UUID()
         stepTicket = nil
         waitAfter = nil
         stepJob?.cancel()
@@ -734,36 +742,51 @@ import SkyAgentModels
         guard namedWindow else { token = approval; return }
         token = nil
         guard route == .memory, phase == .review, stepJob == nil, stepTicket == nil,
-              stepRequests < 12, !requiresReconciliation, released, !draining,
+              !requiresReconciliation, released, !draining,
               let plan = plan, let step = plan.reviewedStep(verified), let board = board,
               board.matches(step, approval: approval, revision: UInt64(completed)),
               verifiedSteps.count == completed, continuous(frame), stillFirst(frame),
-              let offer = WindowStepOffer(plan: plan, reading: frame, step: step,
+              let offer = WindowStepOffer(task: planning.task, generation: generation, plan: plan, reading: frame, step: step,
                 allowed: available.intersection(plan.goal.tools.dropFirst(verified)), verified: verifiedSteps)
         else { end(.failed, "下一步的目标、动作范围、回执或请求限额不符。"); return }
+        guard planning.limit - stepRequests >= total - completed else {
+            end(.failed, "剩余规划额度不足以覆盖未完成步骤，已停止，未追加操作。")
+            return
+        }
         stepRequests += 1
         stepStarted = clock()
         stepTicket = offer.ticket
-        if let local = stepProvider as? LocalWindowStepProvider {
-            let decision = (try? local.evaluate(offer)).flatMap { offer.validate($0) }
-            acceptStep(decision, offer: offer, approval: approval)
-            return
-        }
         message = "根据最新画面与已核验回执评估下一步…"
-        let provider = stepProvider, slot = stepSlot
+        let session = planning
         stepJob = Task { @MainActor [weak self] in
-            let result = await slot.resolve(offer, using: provider)
+            let result: Result<WindowStepOffer.Decision,ModelError>
+            do { result = .success(try await session.resolve(offer)) }
+            catch { result = .failure(error as? ModelError ?? .invalidResponse) }
             guard !Task.isCancelled, let self = self, self.stepTicket == offer.ticket else { return }
             self.stepJob = nil
             self.poll()
-            self.acceptStep(result, offer: offer, approval: approval)
+            guard self.stepTicket == offer.ticket, self.phase == .review,
+                  session.task == offer.task, self.generation == offer.generation else { return }
+            switch result {
+            case .success(let choice): self.acceptStep(choice, offer: offer, approval: approval)
+            case .failure(let error):
+                let reason: String
+                switch error {
+                case .timeout: reason = "规划超时"
+                case .busy: reason = "上一规划尚未退出"
+                case .forbidden, .unsupported: reason = "规划器权限或能力不匹配"
+                case .budget: reason = "规划额度已用完"
+                case .cancelled: reason = "规划已取消"
+                default: reason = "规划响应无效"
+                }
+                self.end(.failed, reason + "，已停止，未授权新动作。")
+            }
         }
     }
 
-    private func acceptStep(_ decision: WindowStepOffer.Decision?, offer: WindowStepOffer, approval: UUID) {
-        guard stepTicket == offer.ticket, phase == .review else { return }
+    private func acceptStep(_ decision: WindowStepOffer.Decision, offer: WindowStepOffer, approval: UUID) {
         stepTicket = nil
-        guard let decision = decision, (0..<1.5).contains(clock() - stepStarted),
+        guard (0..<1.5).contains(clock() - stepStarted),
               let frame = feed(), continuous(frame), frame.source == offer.source,
               frame.sequence >= offer.observation, frame.timestamp >= offer.captured,
               (0...2).contains(date().timeIntervalSince(offer.captured)),
