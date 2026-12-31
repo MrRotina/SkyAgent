@@ -47,10 +47,21 @@ public final class PerceptionPipeline: @unchecked Sendable {
     private let overrideRead: ((CGImage) throws -> [TextRegion])?
 
     private var refineLocalLabels = false
+    private var keepWorkbenchImage = false
+    private var workbenchImage: CGImage?
 
-    public convenience init(rate: Int, masked: [CGRect], refineLocalLabels: Bool = false) {
+    public func filteredWorkbenchImage(sequence: Int, timestamp: Date) -> CGImage? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed, keepWorkbenchImage, result.completed == sequence,
+              result.observation?.timestamp == timestamp else { return nil }
+        return workbenchImage
+    }
+
+    public convenience init(rate: Int, masked: [CGRect], refineLocalLabels: Bool = false, keepWorkbenchImage: Bool = false) {
         self.init(rate: rate, masked: masked, read: nil)
         self.refineLocalLabels = refineLocalLabels
+        self.keepWorkbenchImage = keepWorkbenchImage
     }
 
     init(rate: Int, masked: [CGRect], read: ((CGImage) throws -> [TextRegion])?) {
@@ -83,6 +94,7 @@ public final class PerceptionPipeline: @unchecked Sendable {
     public func cancel() {
         lock.lock()
         closed = true
+        workbenchImage = nil
         pending = nil
         finishes.removeAll()
         result = PerceptionSnapshot()
@@ -100,6 +112,7 @@ public final class PerceptionPipeline: @unchecked Sendable {
 
     private func drain() {
         while let input = take() {
+            var filtered: CGImage?
             let observation: ScreenObservation? = autoreleasepool {
                 guard let safe = filter.redact(input.image) else { return nil }
                 lock.lock()
@@ -111,6 +124,7 @@ public final class PerceptionPipeline: @unchecked Sendable {
                     if refineLocalLabels && overrideRead == nil {
                         items = try reader.refine(items, in: safe)
                     }
+                    if keepWorkbenchImage { filtered = safe }
                     return ScreenObservation(timestamp: input.timestamp,
                         elements: items, changedRegions: detector.changes(safe),
                         latencyMS: max(0, ProcessInfo.processInfo.systemUptime - input.arrival) * 1000)
@@ -119,6 +133,7 @@ public final class PerceptionPipeline: @unchecked Sendable {
             lock.lock()
             defer { lock.unlock() }
             guard !closed else { return }
+            workbenchImage = filtered
             result.observation = observation
             if observation != nil {
                 result.completed += 1

@@ -104,10 +104,12 @@ struct WindowPlanningSession {
     let limit: Int
     let router: ModelRouter
     let location: Location
+    let modelName: String?
 
     init(task: UUID, provider: ModelProvider, budget: Int, timeoutMS: Int = 1500) {
         self.task = task
         location = provider.location
+        modelName = (provider as? OllamaWindow)?.model
         limit = min(12, max(0, budget))
         router = ModelRouter(provider: provider, budget: limit, timeoutMS: min(1500, timeoutMS),
                              retries: 0, localTask: task)

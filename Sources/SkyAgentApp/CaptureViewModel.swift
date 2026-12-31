@@ -139,6 +139,19 @@ final class CaptureViewModel: ObservableObject {
         return SyntheticSource.selectedWindow(selectedID)
     }
 
+    var workbenchImage: WorkbenchImage? {
+        guard workspaceActive, synthetic.id == selectedID else { return nil }
+        let generation = epoch, id = selectedID
+        return { [weak self] offer in
+            guard let self = self, self.epoch == generation, self.selectedID == id,
+                  self.workspaceActive, self.synthetic.id == id, !self.exiting,
+                  let window = self.observationWindow() else { return nil }
+            self.workbenchEpoch.observe(window, at: Date())
+            guard self.workbenchEpoch.source(for: offer.captured, now: Date()) == offer.source else { return nil }
+            return self.pipeline?.filteredWorkbenchImage(sequence: offer.observation, timestamp: offer.captured)
+        }
+    }
+
     var windowQueryFeed: WindowQuery.Feed? {
         guard workspaceActive || localQueryActive else { return nil }
         let generation = epoch, id = selectedID
@@ -501,7 +514,7 @@ final class CaptureViewModel: ObservableObject {
         if named { localQuerySource = selectedID }
         if attached == nil && (local || named || ocrRate > 0) {
             let mask = CGRect(x: 0, y: !local && maskTop ? 0 : 0.5, width: 1, height: 0.5)
-            let worker = PerceptionPipeline(rate: (local || named) ? 2 : ocrRate, masked: [mask], refineLocalLabels: named)
+            let worker = PerceptionPipeline(rate: (local || named) ? 2 : ocrRate, masked: [mask], refineLocalLabels: named, keepWorkbenchImage: local)
             pipeline = worker
             capture.frameSink = { [weak worker] image, date, arrival in
                 worker?.offer(image, timestamp: date, arrival: arrival)

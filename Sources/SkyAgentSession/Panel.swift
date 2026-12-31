@@ -7,6 +7,7 @@ public struct TaskHome {
         let text: String
         var allowsLayoutAdvice = false
         var instruction: WindowInstruction?
+        var ollama: OllamaWindow?
         var visual: Bool { text == "visual" || text.hasPrefix("visual ") }
     }
 
@@ -49,6 +50,29 @@ public struct TaskHome {
         }
     }
 
+    @MainActor mutating func planLocally(model: String, image: WorkbenchImage?,
+                                          resolve: WindowInstruction.Resolver?,
+                                          transport: OllamaTransport = OllamaLoopback()) {
+        guard canSubmit else { return }
+        guard let image = image, OllamaWindow.validTag(model) else {
+            interpretationError = "需要当前合成工作台和完整的本机模型名及标签。"
+            return
+        }
+        let original = input
+        plan(using: resolve, workbench: true)
+        guard var item = request else { return }
+        guard WindowQuery(item.text) != nil,
+              let planner = OllamaWindow(model: model, task: item.id, transport: transport, image: image) else {
+            request = nil
+            input = original
+            interpretationError = "本地视觉规划只接受工作台文字定位任务，请使用“按当前画面理解”。"
+            return
+        }
+        item.ollama = planner
+        item.allowsLayoutAdvice = false
+        request = item
+    }
+
     mutating func openArchive() {
         guard request == nil else { return }
         request = Request(text: "")
@@ -56,6 +80,7 @@ public struct TaskHome {
 }
 
 @MainActor public struct TaskComposer: View {
+    @State private var modelName = ""
     @State private var reviewingBoard = false
     @Binding private var home: TaskHome
     let workbenchActive: Bool
@@ -63,12 +88,13 @@ public struct TaskHome {
     let windowFeed: WindowQuery.Feed?
     let resolver: WindowInstruction.Resolver?
     let stepProvider: ModelProvider
+    let workbenchImage: WorkbenchImage?
     let marker: MarkerSource
     let feed: SyntheticFeed
     let claim: @MainActor () -> SyntheticFeed?
     let stopCapture: (@MainActor () -> Void)?
 
-    public init(home: Binding<TaskHome>, workbenchActive: Bool = false, workspace: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, resolver: WindowInstruction.Resolver? = nil, stepProvider: ModelProvider = LocalWindowStepProvider(), marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
+    public init(home: Binding<TaskHome>, workbenchActive: Bool = false, workspace: @escaping WorkspaceFeed, windowFeed: WindowQuery.Feed? = nil, resolver: WindowInstruction.Resolver? = nil, stepProvider: ModelProvider = LocalWindowStepProvider(), workbenchImage: WorkbenchImage? = nil, marker: @escaping MarkerSource, feed: @escaping SyntheticFeed,
                 claim: @escaping @MainActor () -> SyntheticFeed?,
                 stopCapture: (@MainActor () -> Void)?) {
         self._home = home
@@ -77,10 +103,25 @@ public struct TaskHome {
         self.windowFeed = windowFeed
         self.resolver = resolver
         self.stepProvider = stepProvider
+        self.workbenchImage = workbenchImage
         self.marker = marker
         self.feed = feed
         self.claim = claim
         self.stopCapture = stopCapture
+    }
+
+    private var localModelOptions: some View {
+        DisclosureGroup("可选 · 本机 Ollama 视觉审核") {
+            Text("只用已驻留模型。请确认本机服务已禁用云端。读取观察后，每步把过滤后的合成工作台图发到本机，最多 12 次，仍需逐步确认。")
+                .font(.caption).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                TextField("模型名:标签", text: $modelName)
+                Button("仅本任务使用 Ollama") {
+                    home.planLocally(model: modelName, image: workbenchImage, resolve: resolver)
+                    if home.request != nil { modelName = "" }
+                }.disabled(!home.canSubmit || !OllamaWindow.validTag(modelName))
+            }
+        }
     }
 
     public var body: some View {
@@ -120,6 +161,9 @@ public struct TaskHome {
                     .buttonStyle(.borderedProminent)
                     .disabled(!home.canSubmit)
             }.controlSize(.large)
+            if workbenchActive && workbenchImage != nil && !home.offerAdvisor {
+                localModelOptions
+            }
             if let issue = home.interpretationError {
                 Text(issue).font(.callout).foregroundStyle(.orange)
             }
@@ -131,13 +175,13 @@ public struct TaskHome {
                 .font(.callout).foregroundStyle(.secondary)
         }
         .onChange(of: home.input) { _ in home.interpretationError = nil }
-        .onChange(of: workbenchActive) { _ in home.offerAdvisor = false }
+        .onChange(of: workbenchActive) { _ in home.offerAdvisor = false; modelName = "" }
         .sheet(isPresented: $reviewingBoard) {
             BoardReviewPanel(feed: feed, stopCapture: stopCapture)
         }
         .sheet(item: $home.request) { item in
             if WindowQuery.handles(item.text) || WorkspaceProgram.handles(item.text) {
-                WorkspacePanel(taskID: item.id, goal: item.text, feed: workspace, windowFeed: item.instruction?.bind(windowFeed) ?? windowFeed, stepProvider: stepProvider, stopCapture: stopCapture,
+                WorkspacePanel(taskID: item.id, goal: item.text, feed: workspace, windowFeed: item.instruction?.bind(windowFeed) ?? windowFeed, stepProvider: item.ollama ?? stepProvider, stopCapture: stopCapture,
                                allowsLayoutAdvice: workbenchActive && item.allowsLayoutAdvice)
             } else if item.visual {
                 HomeProposalPanel(goal: item.text, marker: marker, stopCapture: stopCapture)
