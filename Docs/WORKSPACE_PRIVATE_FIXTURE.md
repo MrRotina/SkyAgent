@@ -20,9 +20,25 @@ two-way transcript on the dedicated channel. These keys are channel-bound
 test keys, not independently provisioned production keys. Each fixed-length
 command and signed receipt is verified against the session, sequence,
 operation and exact command digest. The only command reads a constant
-synthetic value. Two separate processes exchange two successful receipts;
+synthetic value under an endpoint-local, one-use in-memory lease. Two
+separate processes exchange two successful receipts;
 wrong role pins on either side, replayed command, unknown operation and
 corrupted receipt fail closed. The real application remains unconnected.
+
+A detached monotonic watchdog can release the lease while the endpoint's
+socket read is blocked. Normal completion, a distinct signed session-bound
+Stop, disconnect, and timeout each require release exactly once, observed
+independently in the fixture's own protected state. Stop replies authenticate
+the exact Stop frame and release result; the final ACK keeps the peer alive
+for the read-only identity measurement but cannot renew the lease. An idle
+connected host sees the endpoint close its transport after timer expiry.
+Both processes' exit status and the independently observed release count
+are asserted, including failure paths. None of this constitutes a native
+event, input release, permanent helper, or production authorization.
+
+`bash Scripts/run-workspace-stop-watchdog.sh` also tests pre-start Stop,
+cancellation, single use, uncertain attempts/releases, timeout races and
+independent subprocess release using private pipes.
 
 Production requires independently provisioned non-ad-hoc role identities,
 key custody, a trusted private transport that can measure each original
