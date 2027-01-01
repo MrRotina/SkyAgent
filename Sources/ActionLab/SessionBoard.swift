@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// Fixed, in-memory target. No injection point for a native executor or arbitrary actions.
 @MainActor public final class SessionBoard {
