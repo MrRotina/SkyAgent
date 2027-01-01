@@ -49,7 +49,7 @@ import ApplicationServices
 
 /// A normal local application, not a privileged service or an independent
 /// controller. Its only permitted sink is its *own* dedicated test view.
-@MainActor private final class AcceptanceController: NSObject, NSWindowDelegate {
+@MainActor private final class AcceptanceController: NSObject, NSWindowDelegate, NSApplicationDelegate {
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 345),
                           styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
     let board = AcceptanceBoard(frame: CGRect(x: 120, y: 115, width: 320, height: 160))
@@ -59,6 +59,19 @@ import ApplicationServices
     private var approval: LocalInputGate.Review?
     private var currentTarget: LocalInputSnapshot?
     private var submittedAt: TimeInterval?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        show()
+        DispatchQueue.main.async { [weak self] in self?.requestFocus() }
+    }
+
+    @objc private func requestFocus() {
+        guard gate.state == .idle else { return }
+        let accepted = NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
+        window.makeKeyAndOrderFront(nil)
+        if NSApp.isActive && window.isKeyWindow { window.makeFirstResponder(board) }
+        status.stringValue = accepted ? "已请求激活专用画板。准备前仍须权限、前台与焦点全部通过。" : "系统未接受激活请求，未发事件。"
+    }
 
     func show() {
         window.title = "SkyAgent 本机原生事件专用验收（非正式应用）"
@@ -71,8 +84,9 @@ import ApplicationServices
         let permission = NSButton(title: "只读检查权限", target: self, action: #selector(preflight))
         let mouse = NSButton(title: "准备中心单击", target: self, action: #selector(prepareMouse))
         let key = NSButton(title: "准备空格", target: self, action: #selector(prepareKey))
+        let focus = NSButton(title: "激活画板", target: self, action: #selector(requestFocus))
         let stop = NSButton(title: "停止", target: self, action: #selector(cancel))
-        for (button, x, width) in [(permission, 15, 115), (mouse, 136, 115), (key, 257, 90), (stop, 450, 85)] {
+        for (button, x, width) in [(permission, 15, 115), (mouse, 136, 115), (key, 257, 90), (focus, 353, 90), (stop, 450, 85)] {
             button.frame = CGRect(x: x, y: 80, width: width, height: 26); container.addSubview(button)
         }
         confirmButton.target = self; confirmButton.action = #selector(confirm)
@@ -98,7 +112,6 @@ import ApplicationServices
                        name: NSApplication.didResignActiveNotification, object: NSApp)
         window.center()
         window.makeKeyAndOrderFront(nil); window.makeFirstResponder(board)
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -133,7 +146,11 @@ import ApplicationServices
     @objc private func prepareMouse() { prepare(.centerClick) }
     @objc private func prepareKey() { prepare(.spaceTap) }
     private func prepare(_ op: LocalInputOperation) {
-        guard gate.state == .idle, NSApp.isActive, window.isKeyWindow else { return }
+        guard gate.state == .idle else { return }
+        guard NSApp.isActive, window.isKeyWindow else {
+            status.stringValue = "专用画板未激活，请点激活画板。未准备、未发事件。"
+            return
+        }
         window.makeFirstResponder(board)
         guard let sample = snapshot(), let next = gate.prepare(op, snapshot: sample, now: now) else {
             status.stringValue = "未准备：权限、窗口焦点、遮挡或几何不满足。没有发事件。"
@@ -186,7 +203,7 @@ import ApplicationServices
         up.postToPid(getpid())
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, self.gate.state == .attempted else { return }
-            self.cancel()
+            self.stop("等待回执超时")
         }
     }
 
@@ -195,18 +212,24 @@ import ApplicationServices
         if gate.confirm(receipt) {
             status.stringValue = "本机自有窗口已收到一次按下与释放；仍不代表跨应用控制验收。"
         } else {
-            status.stringValue = "回执异常：结果未知，禁止重试。"
+            status.stringValue = "回执异常：结果未知，禁止重试。按下 \(receipt.down)，释放 \(receipt.up)。"
         }
         board.record = nil; currentTarget = nil
     }
 
     @objc private func invalidateNotification(_ note: Notification) {
-        if gate.state == .review || gate.state == .reserved || gate.state == .attempted { cancel() }
+        if gate.state == .review || gate.state == .reserved || gate.state == .attempted {
+            let reason = note.name == NSApplication.didResignActiveNotification ? "应用失去前台" :
+                note.name == NSWindow.didResignKeyNotification ? "窗口失去焦点" : "窗口几何或可见状态改变"
+            stop(reason)
+        }
     }
-    @objc private func cancel() {
+    @objc private func cancel() { stop("操作员停止") }
+    private func stop(_ reason: String) {
+        let down = board.record?.down ?? 0, up = board.record?.up ?? 0
         gate.stop(); approval = nil; confirmButton.isEnabled = false
         board.record = nil; currentTarget = nil
-        status.stringValue = gate.state == .unknown ? "提交结果未知，已停止；没有自动重放。" : "已停止，未提交新事件。"
+        status.stringValue = gate.state == .unknown ? "提交结果未知，已停止；没有自动重放。\(reason) · 匹配按下 \(down)，释放 \(up)。" : "已停止，未提交新事件。\(reason)。"
     }
     func windowWillClose(_ notification: Notification) {
         cancel()
@@ -222,7 +245,7 @@ import ApplicationServices
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         let controller = AcceptanceController()
-        controller.show()
+        app.delegate = controller
         withExtendedLifetime(controller) { app.run() }
     }
 }
