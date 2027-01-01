@@ -18,6 +18,9 @@ case "${1:-build}" in
     workspace-port)
         xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,SessionBoard,WorkspaceGrant}.swift Tests/Actions/{FixtureWorkspacePort,WorkspacePortChecks}.swift -o "$build/WorkspacePortChecks"
         exec "$build/WorkspacePortChecks" ;;
+    workspace-handshake)
+        xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,SessionBoard,WorkspaceHandshake}.swift Tests/Actions/WorkspaceHandshakeChecks.swift -o "$build/WorkspaceHandshakeChecks"
+        exec "$build/WorkspaceHandshakeChecks" ;;
     calibration)
         xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,Guarded,NativeBoard}.swift Tests/Actions/Calibration.swift -o "$build/Calibration"
         exec "$build/Calibration" ;;
