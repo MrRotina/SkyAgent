@@ -371,3 +371,14 @@ Recorded the boundary in LOCAL_NATIVE_ACCEPTANCE. Added source-only stop-cause
 and matching-callback counts, typechecked without another live run. Ordinary
 Home and old controller gates are unchanged. Native reception and cross-app
 control remain unverified.
+
+### Native mouse routing correction
+
+No-posting AppKit checks reproduced windowNumber zero on the old raw mouse event
+and preserved explicit window association on the new event construction. The
+center-click branch now uses window-local coordinates and NSEvent's official
+window-number constructor before extracting and posting the CGEvents. Shared
+event number, token, permission/focus checks and one-use gate remain intact.
+New object-level regression and executable compilation passed. No new native
+attempt occurred. The cause of the prior unknown receipt is not conclusively
+proven and live reception remains unverified.

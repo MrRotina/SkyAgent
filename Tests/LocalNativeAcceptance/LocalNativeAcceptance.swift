@@ -167,15 +167,17 @@ import ApplicationServices
         window.makeFirstResponder(board)
         approval = nil
         guard let sample = snapshot(), let ticket = gate.consume(candidate, current: sample, now: now),
-              let screen = window.screen, let source = CGEventSource(stateID: .privateState) else {
+              window.screen != nil, let source = CGEventSource(stateID: .privateState) else {
             cancel(); return
         }
         let down, up: CGEvent?
         switch ticket.operation {
         case .centerClick:
-            let quartz = CGPoint(x: sample.point.x, y: screen.frame.height - sample.point.y)
-            down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: quartz, mouseButton: .left)
-            up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: quartz, mouseButton: .left)
+            let local = window.convertPoint(fromScreen: sample.point)
+            guard let pair = LocalMouseEvents.make(window: sample.window, pointInWindow: local, token: ticket.token)
+            else { cancel(); return }
+            down = pair.down
+            up = pair.up
         case .spaceTap:
             down = CGEvent(keyboardEventSource: source, virtualKey: 49, keyDown: true)
             up = CGEvent(keyboardEventSource: source, virtualKey: 49, keyDown: false)

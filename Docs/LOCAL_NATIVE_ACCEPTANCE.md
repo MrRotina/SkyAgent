@@ -85,3 +85,27 @@ change displays that cause and matching down/up counts. It passed Swift
 typechecking, but has not been rebuilt or run for another live attempt.
 The next genuine trial must be separately authorized and record those counters
 and cause without weakening focus checks or repeating an uncertain action.
+
+## Window-associated mouse construction
+
+A no-posting AppKit object probe reproduced a concrete routing difference.
+Converting the former raw CGEvent mouse pair to NSEvent produced windowNumber
+zero. Setting the public under-pointer window hints did not restore AppKit's
+window association in that probe. An NSEvent mouse event constructed with an
+explicit window number retained it after a CGEvent roundtrip.
+
+The center-click branch now creates the two NSEvent mouse objects with the
+current own window number and the center converted into that window's base
+coordinates, then posts their CGEvents through the existing process-specific
+boundary. Both events retain a shared event number and the attempt token.
+No event is dispatched directly to the view and no AppKit-simulated receipt is
+substituted for the receiver's callback. The keyboard branch is unchanged.
+
+The check mode additionally validates exact window, local point, token, event
+number, type, click count and rejected parameters without creating a window,
+dispatching or posting. It passed with the gate checks and actual executable
+compilation. This confirms a construction defect and a corrected object
+representation; the historical unknown attempt has no sufficient diagnostic
+trace to establish a single proven cause. Native reception still needs a fresh
+explicitly approved attempt on the corrected artifact. The previous unknown
+attempt must not be replayed.

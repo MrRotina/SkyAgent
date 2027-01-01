@@ -12,7 +12,9 @@ flags=(-sdk "$(xcrun --sdk macosx --show-sdk-path)" -target arm64-apple-macos13.
        -swift-version 5 -parse-as-library -module-cache-path "$tmp/cache")
 xcrun swiftc "${flags[@]}" Tests/LocalNativeAcceptance/{LocalInputGate,GateChecks}.swift -o "$tmp/GateChecks"
 "$tmp/GateChecks" || exit 1
-xcrun swiftc "${flags[@]}" -D LOCAL_NATIVE_ACCEPTANCE Tests/LocalNativeAcceptance/{LocalInputGate,LocalNativeAcceptance}.swift -o "$tmp/LocalNativeAcceptance"
+xcrun swiftc "${flags[@]}" Tests/LocalNativeAcceptance/{LocalMouseEvents,EventChecks}.swift -o "$tmp/EventChecks"
+"$tmp/EventChecks" || exit 1
+xcrun swiftc "${flags[@]}" -D LOCAL_NATIVE_ACCEPTANCE Tests/LocalNativeAcceptance/{LocalInputGate,LocalMouseEvents,LocalNativeAcceptance}.swift -o "$tmp/LocalNativeAcceptance"
 if [[ "${1:-check}" == check ]]; then
     echo "PASS local native test executable compiled, not launched. No system event or permission change."
     exit 0
