@@ -109,3 +109,41 @@ representation; the historical unknown attempt has no sufficient diagnostic
 trace to establish a single proven cause. Native reception still needs a fresh
 explicitly approved attempt on the corrected artifact. The previous unknown
 attempt must not be replayed.
+
+## Clean-install operator acceptance after PR69
+
+The operator explicitly approved clearing installed SkyAgent applications and
+their old permissions, reinstalling the corrected candidate, and testing mouse
+then keyboard while the other project's foreground automation was paused by Dot.
+Only this session operated the foreground during the trial. The application's
+own eligibility checks required its active/key window and first responder.
+
+One ordinary installed SkyAgent bundle was quit and moved to Trash. Four
+SkyAgent-related Accessibility entries and one SkyAgent recording entry were
+removed through normal System Settings UI. Input Monitoring had zero entries.
+Other applications' permissions, source worktrees, build archives and frozen
+PR53 were preserved. Only the already compiled PR69 artifact was copied to the
+user Applications directory, without rebuilding or signing it again. Only its
+Accessibility entry was added. Its own runtime preflight reported AX and event
+posting both allowed. Screen recording was not requested.
+
+In the first fresh process, the operator activated the own test board, prepared
+the fixed center mouse action and confirmed once. The normal postToPid path
+produced the matching down/up receipt and the marker visibly became blue.
+The UI stated that the own window received one press and release. The process
+was then closed. In a second fresh process of the same installed binary, the
+operator prepared and confirmed one Space tap. Its actual matching keyDown and
+keyUp callbacks also passed. Each process retained its single-use gate; neither
+prior uncertain attempt was replayed.
+
+This pass therefore verified two new native submission pairs: one left mouse
+down/up and one Space down/up, addressed only to the app's own PID. It used
+neither NSWindow.sendEvent nor a simulated receipt. The test exited, and the
+running-app inventory showed no remaining SkyAgent process. No screenshot,
+private content, model input, audio or runtime log was persisted in the repo.
+
+The combined change includes corrected window-associated events, clean
+permission renewal and exclusive foreground use. The pass does not isolate
+which factor caused the previous unknown result. It establishes genuine
+own-window event reception, not generic cross-app control, other keys,
+scrolling, continuous tasks or ordinary Home's production execution endpoint.
