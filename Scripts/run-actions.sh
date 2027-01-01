@@ -24,6 +24,8 @@ case "${1:-build}" in
     workspace-mutual)
         xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,SessionBoard,WorkspaceHandshake,WorkspaceMutualHandshake}.swift Tests/Actions/WorkspaceMutualHandshakeChecks.swift -o "$build/WorkspaceMutualHandshakeChecks"
         exec "$build/WorkspaceMutualHandshakeChecks" ;;
+    workspace-private-fixture)
+        exec bash Scripts/run-workspace-private-fixture.sh ;;
     workspace-identity)
         xcrun swiftc "${flags[@]}" -D WORKSPACE_CODE_FIXTURE Sources/ActionLab/WorkspaceCodeIdentity.swift Tests/Actions/WorkspaceCodeIdentityChecks.swift -o "$build/WorkspaceCodeIdentityChecks"
         fixture="$build/WorkspaceCodeIdentityChecks"
