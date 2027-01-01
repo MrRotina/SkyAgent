@@ -69,6 +69,16 @@ The separately authorized AppKit probe passed foreground activation, single conf
 
 Branch m4/desktop-board, based on the verified tree of main 26b974f. Main app simulation, local Esc, signature and eight test groups passed. One local AppKit center click verified and allowance stayed at zero after reopening. No new permissions or system events. See Docs/M4_LAB.md. M5 has not started.
 
+### M4 isolated press research
+
+After PR #10 at d6a9488, branch m4/isolated-press adds a compile-only synthetic receiver, AXPress port and global stop adapter. The fake-only driver passed 16 cases. No live permission, shortcut or external action was used. See Docs/M4_ISOLATED.md for controller and live acceptance prerequisites.
+
+M4 isolated controller checkpoint. Scripts/build-press.sh and Scripts/test-isolated.sh passed. The signed SkyAgentPressController GUI passed offline child confirmation with zero sends and a separate cancellation trial. Live AXPress and global stop require explicit approval for this controller only. No permission was changed. Resume with Docs/M4_ISOLATED.md on the existing signed build.
+
+M4 controller follow-up. One operator-confirmed semantic press verified Mark 1 on the bundled test button and consumed the single allowance. Do not repeat. The default build now isolates stop testing without linking the press adapter. App-directed chord testing reached only the local fallback. A separate physical shortcut trial ended without a verified global callback. Keep PR #11 draft pending global evidence.
+
+PR #11 follow-up. Scripts/test-stop.sh passed the real Carbon handler using in-process notifications. Hardware routing is a separate check. Use the existing stop-only build and do not repeat AXPress.
+
 ### M5 independent offline prototype
 
 Branch m5/offline-session derives from the verified main tree at d6a9488 while PR #11 hardware routing is pending. The demo and fault tests passed with synthetic inputs. See Docs/M5_OFFLINE.md. No system integration or M5 acceptance is claimed.
