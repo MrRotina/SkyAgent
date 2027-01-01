@@ -356,3 +356,18 @@ implementation. Ordinary task click/scroll/type/chord system execution is not
 implemented or accepted by this change.
 Verified incremental type checking for the action module, ordinary Home, paired
 Home and dedicated target. No runtime native behavior is claimed.
+
+### Local native test resumed from PR67
+
+Created independent worktrees from main 8826f23 while preserving the old checkout
+and frozen PR53. Built the dedicated own-window candidate, obtained its scoped
+Accessibility approval through normal settings, and verified positive runtime
+AX/post checks after restart. Fixed its inactive startup with a launch-delegate
+and explicit idle focus button. The corrected candidate made one approved center
+click submission attempt, then reported unknown with a red marker. No matching
+down/up receipt was accepted and no retry occurred. The test exited.
+
+Recorded the boundary in LOCAL_NATIVE_ACCEPTANCE. Added source-only stop-cause
+and matching-callback counts, typechecked without another live run. Ordinary
+Home and old controller gates are unchanged. Native reception and cross-app
+control remain unverified.

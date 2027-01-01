@@ -56,3 +56,32 @@ reception, not a general cross-application or Windows interaction guarantee.
 The next legitimate integration step after successful explicit acceptance is
 a separately reviewed, user-selected own target process and fresh visual
 feedback, before extending ordinary Home's empty system tool allowlist.
+
+## First operator pass and focus correction
+
+The latest main baseline was 8826f23. Its candidate was built and opened using
+LaunchServices. The operator explicitly approved Accessibility for this exact
+test app and one center-click attempt. Normal system settings and one restart
+produced positive AX and event-posting preflight results.
+
+The first candidate's window was inactive and Prepare silently returned without
+sending. A small source correction moves window creation to
+applicationDidFinishLaunching, makes one deferred activation request and exposes
+an idle-only Activate Board button. It preserves all active/key/first-responder,
+geometry and one-use checks. The original artifact was retained. The corrected
+candidate 949dfe6 was built in an independent worktree and its same-scope
+Accessibility entry renewed using normal UI. Its own post-restart checks passed.
+
+The operator then prepared and confirmed the single approved center click.
+The UI entered the attempted state and ended at unknown, stopped, no replay.
+The marker remained red. This records one attempted down/up submission pair,
+not a verified receipt or successful control. No second attempt was made.
+The window was closed and the test process was confirmed exited. No user
+application, screen capture, model, private data or cross-process target was used.
+
+The original message did not distinguish receipt timeout from focus/geometry
+invalidation. The exact cause is therefore unverified. A follow-up source-only
+change displays that cause and matching down/up counts. It passed Swift
+typechecking, but has not been rebuilt or run for another live attempt.
+The next genuine trial must be separately authorized and record those counters
+and cause without weakening focus checks or repeating an uncertain action.
