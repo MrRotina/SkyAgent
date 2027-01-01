@@ -159,6 +159,30 @@ enum WorkspaceCodeIdentityVerifier {
                                                 pin: pin)
     }
 
+    #if WORKSPACE_CODE_FIXTURE
+    /// Cross-process fixture only. A connected private Darwin Unix socket's
+    /// kernel peer audit token is retrieved from the fd, not from the wire.
+    /// This is not an XPC-message attestation or production fallback. The
+    /// test must create dedicated connections and never transfer their fds.
+    static func verifyFixtureSocketPeer(_ fd: Int32, pin: WorkspaceCodeIdentityPin) -> WorkspaceCodeIdentityMeasurement? {
+        guard pin.fixtureOnly else { return nil }
+        var token = audit_token_t()
+        var length = socklen_t(MemoryLayout<audit_token_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &length) == 0,
+              length == MemoryLayout<audit_token_t>.size else { return nil }
+        let audit = withUnsafeBytes(of: &token) { Data($0) }
+        var guest: SecCode?, disk: SecStaticCode?
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit as String: audit] as CFDictionary,
+                  flags, &guest) == errSecSuccess, let guest = guest,
+              SecCodeCheckValidity(guest, flags, pin.requirement) == errSecSuccess,
+              SecCodeCopyStaticCode(guest, flags, &disk) == errSecSuccess, let disk = disk,
+              matches(disk, pin: pin),
+              SecCodeCheckValidity(guest, flags, pin.requirement) == errSecSuccess
+        else { return nil }
+        return WorkspaceCodeIdentityMeasurement(scope: .fixtureSender, pin: pin)
+    }
+    #endif
+
     /// The original dictionary received via XPC is required. Security derives
     /// the sender from the message-associated kernel audit token. Contents,
     /// advertised PID, paths and peer-provided token bytes are never used.
