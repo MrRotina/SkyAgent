@@ -382,3 +382,18 @@ event number, token, permission/focus checks and one-use gate remain intact.
 New object-level regression and executable compilation passed. No new native
 attempt occurred. The cause of the prior unknown receipt is not conclusively
 proven and live reception remains unverified.
+
+### Native own-window mouse and keyboard accepted
+
+After the user's explicit clean-install/exclusive-foreground authorization,
+installed only the precompiled PR69 test binary and renewed its own
+Accessibility permission through normal UI. Runtime AX/Post were positive.
+One fresh mouse-center attempt produced the matching down/up receipt and blue
+marker. A separate fresh process passed one Space down/up receipt. Both used
+actual process-targeted CGEvents. No old uncertain action was retried.
+
+Cleaned one old installed app, four old SkyAgent AX entries and one recording
+entry, preserving sources, archives, frozen candidates and all other apps.
+Both trial processes exited and no SkyAgent process remained. Dot may resume
+the other project's foreground work. Generic cross-app/Home execution is still
+unverified and is not enabled by this test. See LOCAL_NATIVE_ACCEPTANCE.
