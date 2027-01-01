@@ -12,6 +12,12 @@ case "${1:-build}" in
         if [[ "$1" == guard-test ]]; then entry=Tests/Actions/GuardChecks.swift; fi
         xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,Panel,Guarded,NativeBoard}.swift "$entry" -o "$build/Checks"
         exec "$build/Checks" ;;
+    workspace-grant)
+        xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,SessionBoard,WorkspaceGrant}.swift Tests/Actions/WorkspaceGrantChecks.swift -o "$build/WorkspaceGrantChecks"
+        exec "$build/WorkspaceGrantChecks" ;;
+    workspace-port)
+        xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,SessionBoard,WorkspaceGrant}.swift Tests/Actions/{FixtureWorkspacePort,WorkspacePortChecks}.swift -o "$build/WorkspacePortChecks"
+        exec "$build/WorkspacePortChecks" ;;
     calibration)
         xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,Guarded,NativeBoard}.swift Tests/Actions/Calibration.swift -o "$build/Calibration"
         exec "$build/Calibration" ;;
