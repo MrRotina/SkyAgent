@@ -1,0 +1,58 @@
+# Local macOS native event acceptance path
+
+A normal local macOS application can use the public
+[CGEvent](https://developer.apple.com/documentation/coregraphics/cgevent)
+API, including its process-specific event posting method. Apple's
+[Xcode local run guidance](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
+does not generally require developer-account signing for a local Mac run.
+[Code signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)
+explain why local ad-hoc signing ties an identity to a particular version.
+None of this removes macOS privacy protection.
+
+The prior independent-controller requirement is a SkyAgent design boundary,
+not an Apple Developer Program requirement for this local test. The existing
+controller gate and ordinary Home system allowlist remain unchanged.
+
+## Current code, not live acceptance
+
+`bash Scripts/run-local-native-acceptance.sh check` runs offline admission,
+one-use receipt, expiry, focus, geometry, permission and stop checks and
+compiles the actual native executable without launching it. No native event
+has been sent by this test. The ordinary application never links this test
+source.
+
+When an operator is ready for a separate genuine acceptance, the `build`
+mode creates a dedicated local test application at a fixed new path, refusing
+to overwrite an existing exact candidate. It is not installed or opened
+by the build script. This is a local ad-hoc test artifact, not a production
+signing identity. Use only that unchanged artifact for acceptance. Any
+authorization must be explicitly for that application, not inherited from
+a shell or another application.
+
+The operator can use the application's non-prompting read-only preflight,
+which requires both `AXIsProcessTrusted` and `CGPreflightPostEventAccess`
+to be positive before preparing an action. If negative, grant the precise
+app the needed access through Apple's normal
+[Accessibility settings](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
+and confirm the actual runtime result; do not try to substitute terminal or
+other-app trust. Screen recording is separate and would be required for
+independent screen-capture visual verification, not for the own-window
+event callback test.
+
+Choose either one center click or one Space key tap in the visible synthetic
+window. Prepare and explicitly confirm within eight seconds. Only the
+unchanged foreground own-process target, window instance, owner point,
+fresh geometry and current permission can pass. Both down/up event objects
+are created before submission; the same PID receives the pair, without
+global posting, arbitrary text, coordinates, target discovery or focus
+transfer to another app. The view must actually receive the matching token,
+operation and ordered pair at the fixed center or key, then render a marker.
+A void posting result alone never constitutes success. A stopped or
+uncertain attempt cannot be retried automatically; closing the app ends
+the test.
+
+This same-process window test can establish system event posting and event
+reception, not a general cross-application or Windows interaction guarantee.
+The next legitimate integration step after successful explicit acceptance is
+a separately reviewed, user-selected own target process and fresh visual
+feedback, before extending ordinary Home's empty system tool allowlist.

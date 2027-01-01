@@ -2,6 +2,14 @@ import Foundation
 
 @main @MainActor enum HomeShort {
     static func main() async {
+        let ordinary = HomeControlReadiness.current
+        precondition(ReviewedTool.workspaceSystem.isEmpty && ordinary == .noConfiguredTools)
+        precondition(ordinary.title == "真实键鼠未连接" && ordinary.detail.contains("内存画板"))
+        precondition(ordinary.diagnostic.contains("不是对录屏或辅助功能权限的检测结果"))
+        let configured = HomeControlReadiness(configuredTools: [.click, .scroll])
+        precondition(configured == .noVerifiedEndpoint(configuredTools: 2))
+        precondition(configured.title == ordinary.title && configured.diagnostic.contains("真实输入操作类型 2") && configured.diagnostic.contains("不代表授权或连接成功"))
+        print("PASS Home readiness remains disconnected even for configured shapes; no permission claim")
         var now = 10.0
         for (goal, count, point) in [("visual click red", 1, "79, 79"), ("visual scroll blue 3", 2, "239, 79")] {
             var home = TaskHome()
