@@ -24,6 +24,18 @@ case "${1:-build}" in
     workspace-mutual)
         xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,SessionBoard,WorkspaceHandshake,WorkspaceMutualHandshake}.swift Tests/Actions/WorkspaceMutualHandshakeChecks.swift -o "$build/WorkspaceMutualHandshakeChecks"
         exec "$build/WorkspaceMutualHandshakeChecks" ;;
+    workspace-identity)
+        xcrun swiftc "${flags[@]}" -D WORKSPACE_CODE_FIXTURE Sources/ActionLab/WorkspaceCodeIdentity.swift Tests/Actions/WorkspaceCodeIdentityChecks.swift -o "$build/WorkspaceCodeIdentityChecks"
+        fixture="$build/WorkspaceCodeIdentityChecks"
+        # Independently pin only this newly built ad-hoc synthetic executable.
+        # Never use this discovery in an ordinary application or real peer.
+        signing="$(codesign -d -r- --verbose=4 "$fixture" 2>&1)"
+        name="$(printf '%s\n' "$signing" | sed -n 's/^Identifier=//p')"
+        hash="$(printf '%s\n' "$signing" | sed -n 's/^CDHash=//p')"
+        designated="$(printf '%s\n' "$signing" | sed -n 's/^# designated => //p')"
+        [[ -n "$name" && "$hash" =~ ^[0-9a-f]{40}$ && -n "$designated" ]]
+        [[ "$(printf '%s\n' "$signing" | sed -n 's/^Signature=//p')" == adhoc ]]
+        exec "$fixture" "$name" "$hash" "$designated" "${@:2}" ;;
     calibration)
         xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,Guarded,NativeBoard}.swift Tests/Actions/Calibration.swift -o "$build/Calibration"
         exec "$build/Calibration" ;;
