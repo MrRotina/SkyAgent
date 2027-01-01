@@ -397,3 +397,19 @@ entry, preserving sources, archives, frozen candidates and all other apps.
 Both trial processes exited and no SkyAgent process remained. Dot may resume
 the other project's foreground work. Generic cross-app/Home execution is still
 unverified and is not enabled by this test. See LOCAL_NATIVE_ACCEPTANCE.
+
+### Next cross-app target changed to existing TextEdit
+
+Per the user's preference, stopped the custom receiver route and isolated its
+unaccepted draft. Prepared a dedicated normal local sender targeting only a
+new disposable system TextEdit window, recorded after startup and excluded
+from the prior window list. It fixes PID/window/geometry, requires own AX/Post
+and explicit per-step confirmation, first proposes one x then a separate
+first-line click, and checks actual new-document text and caret through AX.
+Unknown outcomes stop without replay.
+
+New state regressions and final sender compilation/package passed offline.
+No app was installed or launched, no permission changed, no document accessed
+and no event sent. The one-pass operator path and boundaries are documented
+in TEXTEDIT_NATIVE_ACCEPTANCE. Real TextEdit layout, editor accessibility and
+cross-app effects remain unverified pending an exclusive test slot.
