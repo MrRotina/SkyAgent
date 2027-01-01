@@ -231,6 +231,18 @@ public struct TaskHome {
                  ? "仍由本地规划。核对仅限合成布局，每次发送需另行确认，不发送原图。"
                  : "仅使用合成样本和模拟画板。生成计划后需确认，再逐步执行。")
                 .font(.callout).foregroundStyle(.secondary)
+            let readiness = HomeControlReadiness.current
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Label(readiness.title, systemImage: "lock")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(readiness.detail)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            if home.diagnostics {
+                Text(readiness.diagnostic).font(.caption2).foregroundStyle(.secondary)
+            }
         }
         .onChange(of: home.input) { _ in home.interpretationError = nil }
         .onChange(of: workbenchActive) { _ in home.offerAdvisor = false; modelName = "" }
