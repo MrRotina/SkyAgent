@@ -109,9 +109,32 @@ struct WorkspaceHelloPayload: Equatable {
 
 /// Facts established by this offline protocol check only. This does not
 /// create a WorkspacePort, native permission, per-action grant or active route.
-struct WorkspaceHandshakeResult: Equatable {
-    let connection, endpointSession: UUID
+@MainActor final class WorkspaceHandshakeResult {
+    let connection, hostSession, endpointSession: UUID
+    let verifiedHelloDigest, verifiedEndpointKeyDigest, verifiedArtifactDigest: Data
+    let verifiedAt: TimeInterval
     let mutuallySupportedShapes: Set<ReviewedTool>
+    private var hostProofClaimed = false
+
+    // The result is a reference, not a copyable proof token: one verified
+    // hello may reserve only one host signature continuation.
+    func claimHostProof() -> Bool {
+        guard !hostProofClaimed else { return false }
+        hostProofClaimed = true
+        return true
+    }
+
+    fileprivate init(connection: UUID, hostSession: UUID, endpointSession: UUID, verifiedHelloDigest: Data,
+                     verifiedEndpointKeyDigest: Data, verifiedArtifactDigest: Data, verifiedAt: TimeInterval, mutuallySupportedShapes: Set<ReviewedTool>) {
+        self.connection = connection
+        self.hostSession = hostSession
+        self.endpointSession = endpointSession
+        self.verifiedHelloDigest = verifiedHelloDigest
+        self.verifiedEndpointKeyDigest = verifiedEndpointKeyDigest
+        self.verifiedArtifactDigest = verifiedArtifactDigest
+        self.verifiedAt = verifiedAt
+        self.mutuallySupportedShapes = mutuallySupportedShapes
+    }
 }
 
 /// Verifies possession of a configured public key for one short-lived
@@ -158,7 +181,9 @@ struct WorkspaceHandshakeResult: Equatable {
               peer.artifactDigest == artifactDigest, hello.artifactDigest == artifactDigest,
               let message = hello.signingBytes(), key.isValidSignature(signature, for: message)
         else { return nil }
-        return WorkspaceHandshakeResult(connection: hello.connection, endpointSession: hello.endpointSession,
-                                        mutuallySupportedShapes: hello.offered)
+        return WorkspaceHandshakeResult(connection: hello.connection, hostSession: hello.hostSession,
+            endpointSession: hello.endpointSession, verifiedHelloDigest: Data(SHA256.hash(data: packet)),
+            verifiedEndpointKeyDigest: Data(SHA256.hash(data: key.rawRepresentation)),
+            verifiedArtifactDigest: artifactDigest, verifiedAt: tick, mutuallySupportedShapes: hello.offered)
     }
 }

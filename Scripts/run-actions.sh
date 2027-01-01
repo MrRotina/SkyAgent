@@ -21,6 +21,9 @@ case "${1:-build}" in
     workspace-handshake)
         xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,SessionBoard,WorkspaceHandshake}.swift Tests/Actions/WorkspaceHandshakeChecks.swift -o "$build/WorkspaceHandshakeChecks"
         exec "$build/WorkspaceHandshakeChecks" ;;
+    workspace-mutual)
+        xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,SessionBoard,WorkspaceHandshake,WorkspaceMutualHandshake}.swift Tests/Actions/WorkspaceMutualHandshakeChecks.swift -o "$build/WorkspaceMutualHandshakeChecks"
+        exec "$build/WorkspaceMutualHandshakeChecks" ;;
     calibration)
         xcrun swiftc "${flags[@]}" Sources/ActionLab/{Actions,Guarded,NativeBoard}.swift Tests/Actions/Calibration.swift -o "$build/Calibration"
         exec "$build/Calibration" ;;

@@ -41,8 +41,10 @@ import CryptoKit
         let packet = f.packet(hello)
         precondition(packet.count == WorkspaceHelloPayload.packetSize)
         precondition(WorkspaceHelloPayload.decode(packet)?.0 == hello)
-        precondition(v.verify(packet, peer: f.peer()) == WorkspaceHandshakeResult(connection: f.connection,
-            endpointSession: f.endpoint, mutuallySupportedShapes: [.click]))
+        let proof = v.verify(packet, peer: f.peer())
+        precondition(proof?.connection == f.connection && proof?.hostSession == f.host &&
+            proof?.endpointSession == f.endpoint && proof?.mutuallySupportedShapes == [.click] &&
+            proof?.verifiedHelloDigest == Data(SHA256.hash(data: packet)) && proof?.verifiedAt == f.clock.now)
         precondition(v.consumed && v.verify(packet, peer: f.peer()) == nil)
         let next = f.verifier()
         precondition(next.challenge.nonce != v.challenge.nonce && next.verify(packet, peer:f.peer()) == nil)
