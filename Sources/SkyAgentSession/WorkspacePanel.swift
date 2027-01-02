@@ -18,6 +18,10 @@ import SkyAgentModels
     }
 
     @ViewBuilder private var statusSection: some View {
+        if review.layoutBusy && review.phase != .planning {
+            Text("后台规划正在退出，旧结果不会采用。停止已生效；退出前不能启动替代规划。")
+                .font(.caption).foregroundStyle(.secondary)
+        }
         if review.requiresReconciliation {
             Label("最后一步结果未核实，请核对后再提交。不会自动重放。", systemImage: "exclamationmark.triangle")
                 .foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)

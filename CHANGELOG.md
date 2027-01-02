@@ -1,5 +1,10 @@
 # Changelog
 
+## Home planner cancellation reliability
+
+- Retain a cancelled synchronous layout worker until its actual exit. Pause/recovery/relocation cannot overlap replacement work; old results remain revoked.
+- Show the draining reason independently of the stopped task status. No permission or native-input change.
+
 ## Home draft recovery
 
 - Keep five bounded recent user-authored task drafts in memory; restore only to an empty composer and clear explicitly.

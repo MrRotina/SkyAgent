@@ -99,3 +99,19 @@ Each send requires an individual ticket, a preview at most one second old and a 
 After explicit window selection, opt-in local text recognition and capture start, Home defaults to read-only review. Enter and the read-only button bind both quoted and interpreted targets to the submission observation, window identity and source epoch. The panel receives aliases, normalized geometry and counters. It displays only the requested target names, proposed operations and window-relative centers after a second matching observation. Review never creates a dispatch token or calls a provider. The separate simulation button retains memory-only review. Cloud image review still requires the app-owned workbench.
 
 A missing, ambiguous or moved target, changed window, source replacement, perception loss, stale or skipped observation clears the proposal. Marking reviewed rechecks the live observation. Closing review leaves capture running as labeled. Stop capture ends both. No screenshots or transcripts are persisted by this route.
+
+## Layout worker lifetime during cancellation
+
+WorkspaceReview retains its synchronous layout worker after cancellation until
+the task actually returns. `layoutBusy` publishes that lifetime separately from
+the task phase and board draining. End/pause/timeout immediately revoke pending
+request and approval identity; the completion releases the slot first, then
+checks ticket, phase and cancellation before accepting any result. A cancelled
+result cannot stage a plan. Resume/edit replacement waits for actual exit.
+A relocation may cancel and enter locating, but a later fresh observation
+cannot start a second provider until the retained slot is released, and waiting
+does not spend a request attempt. There is no automatic execution or replay.
+
+This bounds concurrent layout calls within one review. Swift cancellation cannot
+kill an uncooperative synchronous provider; it does not guarantee remote-server
+termination, process-wide resource limits, or reclamation on closing a sheet.

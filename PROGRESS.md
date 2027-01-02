@@ -413,3 +413,26 @@ five-entry and 4096-byte retention limits, deduplication, explicit clear,
 non-overwrite and fresh-source resolution after a source change. No foreground,
 system permission, native input or cloud call was used. GUI operator acceptance
 is not claimed. See HOME_DRAFTS for the exact retention boundary.
+
+### Home layout-worker exit tracking
+
+Code review found that cancellation cleared the layout-worker reference before
+a synchronous provider necessarily returned. Pause/recovery or target relocation
+could therefore overlap replacement work. Retain the per-review slot until
+actual exit, publish its busy state, and prevent resume/edit replacement while
+it drains. Relocation waits without consuming another request attempt. Stop
+still immediately revokes the token, pending request and board; late output
+cannot stage a plan or advance execution.
+
+The new planner-drain test uses a manually released synchronous provider that
+ignores cancellation. Pause, stop, timeout and relocation all passed: no accepted
+late result, no receipt, maximum one concurrent layout call per review, and a
+new frame plus explicit review required for replacement. Ordinary app modules
+were typechecked, including the Flash branch. No real capture, GUI, native
+input, system permission or model call was used.
+
+This is per-review admission control, not forcible termination of arbitrary
+provider code or a process-global worker limit. A provider that never returns
+keeps this review blocked; closing a task is not proof its synchronous work
+ceased. UI rendering remains for the next planned GUI acceptance. Frozen PR53
+and the blocked PR71 test are unchanged.

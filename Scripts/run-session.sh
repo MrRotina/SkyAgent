@@ -13,6 +13,7 @@ visual-test) entry=Tests/Session/VisualChecks.swift ;;
 live-marker) entry=Tests/Session/LiveMarker.swift ;;
 home-short) entry=Tests/Session/HomeShort.swift ;;
 home-drafts) entry=Tests/Session/HomeDrafts.swift ;;
+planner-drain) entry=Tests/Session/PlannerDrain.swift ;;
 
 ollama-receiver)
     entry=Tests/Session/OllamaReceiver.swift
