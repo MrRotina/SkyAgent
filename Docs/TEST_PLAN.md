@@ -251,3 +251,12 @@ Generic Home system tasks require an independently scoped production
 WorkspacePort and grants for each supported tool. The dedicated mouse-only pipe
 cannot be reused as that port. No authorization for new ordinary application
 targets or further real tools is inferred from the ClickTarget trial.
+
+### Home draft recovery
+
+Run `bash Scripts/run-session.sh home-drafts` for bounded in-memory retention,
+restore-to-composer only, new task identity, stale edit refusal and fresh-source
+resolution. No native permission or model is required. At the next planned GUI
+acceptance, submit a task, close it, restore from 最近草稿, confirm text only was
+restored, edit/re-submit against a new observation, then clear the list. Do not
+interpret restoration as resumed execution or a successful prior task.

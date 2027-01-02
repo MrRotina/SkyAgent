@@ -1,5 +1,10 @@
 # Changelog
 
+## Home draft recovery
+
+- Keep five bounded recent user-authored task drafts in memory; restore only to an empty composer and clear explicitly.
+- Preserve original instructions for the existing workspace edit action; restore never retains source bindings, providers or approvals.
+
 ## M5 offline tasks (partial)
 
 - Added a local synthetic workbench with live Vision, per-step memory receipts, target-change cancellation and explicit recovery. The separate system controller remains locked.

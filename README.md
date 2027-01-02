@@ -2,6 +2,12 @@
 
 A native, vendor-neutral macOS real-time desktop AI Agent foundation. M3 includes an offline provider simulation. The macOS app retains optional on-device visual perception. The desktop panel and DeepSeek CLI can send a built-in synthetic image with explicit opt-in. The desktop panel can also freeze an explicitly selected window for local analysis. Sending its full unmasked PNG to DeepSeek requires a separate per-frame confirmation. The desktop 动作试验 window defaults to a simulated center click on its own blank board. Explicit confirmation permits one in-window AppKit center click per process. No cross-app input is available. A separate M4 lab simulates actions in memory.
 
+The Home “最近草稿” menu keeps up to five submitted user instructions in memory
+for this run only. It restores text to an empty composer without resuming any
+plan, capture, provider or authorization. Re-submit against a fresh selected
+source and review again. Clear the list from the same menu. See
+[Home draft recovery](Docs/HOME_DRAFTS.md) for retention and verification limits.
+
 ## Offline task preview
 
 Type 检查 2, 比较 3 or 标记中心 on the home screen and choose **生成计划**. Review the proposed steps, click 确认计划, then 执行下一步. The task uses synthetic samples and a memory board. Pause, resume and stop controls stay in the task sheet. Closing clears the in-memory task. Open **任务与存档** for manual save, restore or deletion. A restored task requires fresh approval.
