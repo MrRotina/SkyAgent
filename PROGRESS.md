@@ -397,3 +397,19 @@ entry, preserving sources, archives, frozen candidates and all other apps.
 Both trial processes exited and no SkyAgent process remained. Dot may resume
 the other project's foreground work. Generic cross-app/Home execution is still
 unverified and is not enabled by this test. See LOCAL_NATIVE_ACCEPTANCE.
+
+### Home task draft recovery (independent of native authorization)
+
+The existing archive covers only the legacy offline sample session. Ordinary
+Home previously cleared the submitted input and most routes lacked an original
+draft for editing. Added a bounded in-memory recent-draft menu and preserved
+the exact user instruction for existing workspace edit callbacks. Restore only
+fills an empty composer; it neither reads a window nor starts a task. New
+submission resolves the current source and requires fresh review. No request,
+image, OCR, credential, provider choice or authorization is retained in the list.
+
+New home-drafts checks passed for close/edit/recovery, fresh request identity,
+five-entry and 4096-byte retention limits, deduplication, explicit clear,
+non-overwrite and fresh-source resolution after a source change. No foreground,
+system permission, native input or cloud call was used. GUI operator acceptance
+is not claimed. See HOME_DRAFTS for the exact retention boundary.

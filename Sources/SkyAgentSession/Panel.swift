@@ -14,6 +14,32 @@ public struct TaskHome {
         var visual: Bool { text == "visual" || text.hasPrefix("visual ") }
     }
 
+    // User-authored text only, bounded to this Home instance. Never persist
+    // observations, provider credentials, requests, approvals or execution state.
+    struct RecentDraft: Identifiable, Equatable {
+        let id = UUID()
+        let text: String
+    }
+    private(set) var recentDrafts: [RecentDraft] = []
+
+    private mutating func remember(_ text: String) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              text.utf8.count <= 4096 else { return }
+        recentDrafts.removeAll { $0.text == text }
+        recentDrafts.insert(RecentDraft(text: text), at: 0)
+        if recentDrafts.count > 5 { recentDrafts.removeLast(recentDrafts.count - 5) }
+    }
+
+    mutating func restoreDraft(_ id: UUID) {
+        guard request == nil, input.isEmpty,
+              let item = recentDrafts.first(where: { $0.id == id }) else { return }
+        input = item.text
+        interpretationError = nil
+        offerAdvisor = false
+    }
+
+    mutating func clearDrafts() { recentDrafts.removeAll() }
+
     public var diagnostics = false
     var offerAdvisor = false
     var input = ""
@@ -33,7 +59,8 @@ public struct TaskHome {
     mutating func submit() {
         guard canSubmit else { return }
         // Forward the exact input to the existing strict parser.
-        request = Request(text: input, allowsLayoutAdvice: offerAdvisor && !WindowQuery.handles(input) && WorkspaceProgram.handles(input))
+        request = Request(text: input, allowsLayoutAdvice: offerAdvisor && !WindowQuery.handles(input) && WorkspaceProgram.handles(input), draft: input)
+        remember(input)
         offerAdvisor = false
         input = ""
     }
@@ -45,7 +72,8 @@ public struct TaskHome {
               input != "visual", !input.hasPrefix("visual ") else { submit(); return }
         do {
             let result = try resolve(input)
-            request = Request(text: result.canonical, instruction: result)
+            request = Request(text: result.canonical, draft: input, instruction: result)
+            remember(input)
             offerAdvisor = false
             input = ""
         } catch {
@@ -59,6 +87,7 @@ public struct TaskHome {
             guard let resolve = resolve else { throw WindowInstruction.Failure.stale }
             let instruction = try resolve(input)
             request = Request(text: instruction.canonical, draft: input, readOnly: readOnly, instruction: instruction)
+            remember(input)
             interpretationError = nil
             offerAdvisor = false
             input = ""
@@ -204,6 +233,17 @@ public struct TaskHome {
                     Button("色块画板") { home.input = "visual blue 3 B" }
                 }
                     .disabled(!home.input.isEmpty)
+                if !home.recentDrafts.isEmpty {
+                    Menu("最近草稿") {
+                        Text("仅本次运行保留；恢复后需重新生成和确认。")
+                        ForEach(home.recentDrafts) { draft in
+                            Button(String(draft.text.prefix(36))) { home.restoreDraft(draft.id) }
+                                .disabled(home.request != nil || !home.input.isEmpty)
+                        }
+                        Divider()
+                        Button("清除最近草稿", role: .destructive) { home.clearDrafts() }
+                    }
+                }
                 Button("任务与存档") { home.openArchive() }
             }
             HStack {
