@@ -260,3 +260,14 @@ resolution. No native permission or model is required. At the next planned GUI
 acceptance, submit a task, close it, restore from 最近草稿, confirm text only was
 restored, edit/re-submit against a new observation, then clear the list. Do not
 interpret restoration as resumed execution or a successful prior task.
+
+### Cancelled layout worker exit
+
+Run `bash Scripts/run-session.sh planner-drain`. A held synchronous provider
+returns only when explicitly released by the test. Verify pause, stop, timeout
+and target relocation revoke approval immediately, retain the busy slot until
+actual exit, reject late results and keep maximum layout concurrency at one
+within a review. Relocation needs another fresh observation and review after
+the old worker exits. The test does not start an app, inspect a real window,
+contact a model or send input. At the next planned GUI acceptance, check the
+background-exit hint and disabled recovery while a slow provider drains.

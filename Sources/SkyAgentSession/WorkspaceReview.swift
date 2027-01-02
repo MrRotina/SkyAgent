@@ -100,6 +100,7 @@ import SkyAgentModels
     var completed: Int { evidence.count }
     private var pendingRequest: LayoutRequest?
     private var worker: Task<WorkspacePlan?, Never>?
+    @Published private(set) var layoutBusy = false
     private var adviceJob: Task<Void, Never>?
     @Published private(set) var advising = false
     @Published private(set) var advised = false
@@ -222,11 +223,11 @@ import SkyAgentModels
         }
     }
 
-    var canBegin: Bool { goal != nil && (phase == .idle || phase == .paused || (phase == .failed && canRecover)) && !draining && released }
+    var canBegin: Bool { goal != nil && (phase == .idle || phase == .paused || (phase == .failed && canRecover)) && !draining && released && !layoutBusy }
 
     var editable: Bool {
         !namedWindow && (phase == .paused || (phase == .failed && canRecover)) &&
-            !committed && !requiresReconciliation && released && !draining
+            !committed && !requiresReconciliation && released && !draining && !layoutBusy
     }
 
     @discardableResult func amend(_ remaining: String) -> Bool {
@@ -384,8 +385,9 @@ import SkyAgentModels
         adviceJob = nil
         advising = false
         advised = false
+        // Synchronous providers may ignore cancellation. Retain the slot until
+        // their actual exit; revocation below still takes effect immediately.
         worker?.cancel()
-        worker = nil
         canRecover = false
         anchors = []
         phase = state
@@ -495,7 +497,11 @@ import SkyAgentModels
     }
 
     private func requestPlan(_ frame: WorkspaceReading, program: WorkspaceProgram) {
-        guard attempts < 8, worker == nil else { end(.failed, "已达到本轮规划上限。"); return }
+        guard worker == nil else {
+            message = "上一规划正在退出，等待新的观察后再规划。旧结果不会采用。"
+            return
+        }
+        guard attempts < 8 else { end(.failed, "已达到本轮规划上限。"); return }
         attempts += 1
         let request = LayoutRequest(reading: frame, program: program, index: receipts.count, prior: receipts,
                                     capabilities: available.intersection(program.goals.dropFirst(receipts.count).flatMap { $0.tools }))
@@ -513,11 +519,14 @@ import SkyAgentModels
             return WorkspacePlan.checked(request, provider: provider)
         }
         worker = job
+        layoutBusy = true
         Task { @MainActor [weak self] in
             let result = await job.value
-            guard let self = self, self.pendingRequest?.ticket == request.ticket,
-                  self.phase == .planning, !job.isCancelled else { return }
+            guard let self = self else { return }
             self.worker = nil
+            self.layoutBusy = false
+            guard self.pendingRequest?.ticket == request.ticket,
+                  self.phase == .planning, !job.isCancelled else { return }
             self.poll()
             guard self.phase == .planning, self.pendingRequest?.ticket == request.ticket else { return }
             self.pendingRequest = nil
@@ -579,8 +588,9 @@ import SkyAgentModels
         }
         revokeStep()
         pendingRequest = nil
+        // Synchronous providers may ignore cancellation. Retain the slot until
+        // their actual exit; revocation below still takes effect immediately.
         worker?.cancel()
-        worker = nil
         board?.stop()
         token = nil
         steps = []
